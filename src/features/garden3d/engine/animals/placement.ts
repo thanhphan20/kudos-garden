@@ -5,7 +5,7 @@ export type Ground = [x: number, z: number];
 export type Point = [x: number, y: number, z: number];
 export type Pond = { x: number; z: number; a: number; b: number };
 
-const COUNTS = { bees: 12, birds: 4, frogs: 3, koi: 4, hens: 5, hedgehog: 1, snail: 1 };
+const COUNTS = { bees: 12, birds: 4, frogs: 3, koi: 4, hens: 5, hedgehog: 1, snail: 1, owls: 4, eagle: 1 };
 
 export function spawnCounts(totalFlowers: number, seed: string) {
   const unlocked = new Set(unlockedAnimals(totalFlowers));

@@ -59,7 +59,7 @@ export function vignetteFor(lot: Lot): Vignette | Accent | null {
 }
 
 // countryside props that already fill their lot
-const LARGE = ["pond", "woods", "orchard", "shed"];
+const LARGE = ["pond", "woods", "orchard", "shed", "paddock", "farmyard"];
 // not a second of the same, and no stone bird bath where the snail looks for a rock
 const NOT_BESIDE: Record<string, readonly Vignette[]> = {
   picnic: ["picnic", "bench"],

@@ -55,7 +55,7 @@ type ViewHandle = {
 };
 type GardenHandle = {
   root: THREE.Group;
-  islands: Map<string, { scenery: Scenery; nav: Nav }>;
+  islands: Map<string, { scenery: Scenery; nav: Nav; centre?: { solidMesh?: THREE.Mesh } | null }>;
   life: { headsByPlot: Map<string, Point[]> };
   plots: Map<string, { heads: Omit<Head, "pid">[] }>;
   open: string | null;
@@ -211,28 +211,26 @@ export function createStage(
     animals.sync(synced, garden.islands, garden.life.headsByPlot, total);
   }
 
+  // /dev/garden3d: "Find animal" and "Whole island"
   if (process.env.NODE_ENV === "development") {
-    const demo = host.closest("[data-animal-flower-count]");
-    if (demo) {
-      previewTotal = Number(demo.getAttribute("data-animal-flower-count"));
-      canvas.addEventListener("garden-animal-preview", (event) => {
-        const { total, focus } = (event as CustomEvent<AnimalPreview>).detail;
-        if (total !== undefined) {
-          previewTotal = total;
-          syncAnimals();
+    canvas.addEventListener("garden-animal-preview", (event) => {
+      const { total, focus } = (event as CustomEvent<AnimalPreview>).detail;
+      if (total !== undefined) {
+        previewTotal = total;
+        syncAnimals();
+      }
+      if (focus === "island") frameAll(state.calm ? 0 : 0.7);
+      else if (focus) {
+        const subject = animals.subject(focus);
+        if (subject) {
+          const x = subject.x - subject.y * VIEW_F.x / VIEW_F.y;
+          const z = subject.z - subject.y * VIEW_F.z / VIEW_F.y;
+          // the eagle covers ground quickly: stand further back
+          view.flyTo(x, z, focus === "eagle" ? 70 : view.maxPpm, state.calm ? 0 : 0.55);
         }
-        if (focus === "island") frameAll(state.calm ? 0 : 0.7);
-        else if (focus) {
-          const subject = animals.subject(focus);
-          if (subject) {
-            const x = subject.x - subject.y * VIEW_F.x / VIEW_F.y;
-            const z = subject.z - subject.y * VIEW_F.z / VIEW_F.y;
-            view.flyTo(x, z, view.maxPpm, state.calm ? 0 : 0.55);
-          }
-        }
-        invalidate();
-      });
-    }
+      }
+      invalidate();
+    });
   }
 
   function resize() {

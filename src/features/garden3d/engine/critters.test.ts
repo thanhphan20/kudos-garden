@@ -1,0 +1,72 @@
+import type * as Engine from "./critters";
+import * as THREE from "three";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { buildModel } from "../model";
+import { countrysideReserved, FIELD_HALF, isField } from "../placement";
+import { LOT } from "../layout";
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+let engine: any;
+beforeAll(async () => {
+  vi.stubGlobal("window", {});
+  engine = (await import("./critters")) as typeof Engine;
+  vi.unstubAllGlobals();
+});
+
+const members = (n: number) =>
+  Array.from({ length: n }, (_, i) => ({ id: `m${i}`, display_name: `M ${i}`, palette: ["#d9623b"], hidden: false }));
+const islandFor = (n: number) => buildModel(members(n), [], Date.now()).islands[0]!;
+
+describe("the small farm", () => {
+  it("has one paddock and one farmyard, clear of the stream and the windmill", () => {
+    for (const n of [1, 10, 30, 60]) {
+      const island = islandFor(n);
+      const fields = island.lots.filter((lot) => isField(lot.feature));
+      expect(fields.map((lot) => lot.feature).sort()).toEqual(["farmyard", "paddock"]);
+      for (const lot of fields)
+        for (const c of countrysideReserved(island.tid, island.wild)) {
+          const dx = Math.max(0, Math.abs(c.x - lot.a * LOT) - FIELD_HALF),
+            dz = Math.max(0, Math.abs(c.z - lot.b * LOT) - FIELD_HALF);
+          expect(Math.hypot(dx, dz)).toBeGreaterThan(c.r);
+        }
+    }
+  });
+
+  it("keeps every animal where it belongs while they go about", () => {
+    const island = islandFor(30);
+    const nav = new engine.NavGrid(island.half);
+    nav.each(() => 1);
+    const fields = island.lots.filter((lot) => isField(lot.feature));
+    for (const lot of fields)
+      nav.box(lot.a * LOT - FIELD_HALF, lot.b * LOT - FIELD_HALF, lot.a * LOT + FIELD_HALF, lot.b * LOT + FIELD_HALF);
+    const critters = new engine.Critters(new THREE.Group());
+    critters.populate({ half: island.half, ponds: [], home: null }, nav, island.wild, false, 5, island.lots);
+
+    const kinds = (kind: string) => critters.list.filter((c: any) => c.kind === kind);
+    expect(new Set(kinds("cat").map((c: any) => c.look.coat))).toEqual(
+      new Set(["tuxedo", "ginger", "tabby", "siamese"]),
+    );
+    expect(kinds("dog").filter((c: any) => c.look.pom)).toHaveLength(1);
+    expect(kinds("sheep")).toHaveLength(5);
+    expect(kinds("goat")).toHaveLength(3);
+    expect(kinds("pig").length + kinds("piglet").length + kinds("cow").length).toBe(6);
+
+    const seen = new Set<string>(),
+      strayed = new Set<string>();
+    for (let step = 0; step < 6000; step++) {
+      critters.update(0.05, step * 0.05, true);
+      if (step % 10) continue;
+      for (const c of critters.list) {
+        seen.add(`${c.kind}:${c.mode}`);
+        if (c.field) {
+          if (Math.max(Math.abs(c.x), Math.abs(c.z)) > FIELD_HALF - 0.3) strayed.add(c.kind);
+        } else
+          for (const lot of fields)
+            if (Math.max(Math.abs(c.x - lot.a * LOT), Math.abs(c.z - lot.b * LOT)) < FIELD_HALF - 0.6) strayed.add(c.kind);
+      }
+    }
+    expect([...strayed]).toEqual([]);
+    for (const what of ["cat:sit", "cat:groom", "cat:stretch", "cat:loaf", "sheep:lie", "sheep:sniff", "goat:stand"])
+      expect(seen).toContain(what);
+  }, 60_000);
+});

@@ -179,3 +179,28 @@ export function countrysideReserved(seed: string, wild: number): Circle[] {
     { ...mill, r: 3 },
   ];
 }
+
+// ------------------------------------------------------------- the small farm
+
+/** Half the side of a fenced field, centred on its countryside lot. */
+export const FIELD_HALF = 4.8;
+
+/**
+ * What stands in each field, from the lot's middle: the animals walk round it.
+ * Sheep and goats share the paddock (a goat likes the rock); the pigs and the
+ * cow have the farmyard.
+ */
+export const FIELDS = {
+  paddock: {
+    feeder: { x: -2.6, z: -2.9, r: 0.95 },
+    rock: { x: 2.5, z: -1.9, r: 0.75 },
+  },
+  farmyard: {
+    trough: { x: -2.5, z: -3.1, r: 0.9 },
+    mud: { x: 2.0, z: 1.8, r: 1.6 },
+    bales: { x: -3.1, z: 2.6, r: 0.9 },
+  },
+} as const;
+export type Field = keyof typeof FIELDS;
+export const isField = (feature: string | undefined): feature is Field =>
+  feature === "paddock" || feature === "farmyard";
