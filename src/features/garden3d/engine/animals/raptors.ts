@@ -1,5 +1,6 @@
 /** The owls, perched and turning their heads, and the eagle soaring over the island. */
 import * as THREE from "three";
+import { clock } from "../moods";
 import type { RNG } from "../rng";
 import type { Point } from "./placement";
 import type { Population } from "./index";
@@ -13,8 +14,8 @@ export function face(body: THREE.Object3D, dx: number, dz: number) {
 
 /**
  * A little owl stays where it is; a barn owl glides to another perch now and
- * then. Both look slowly about and blink. There is no night in the garden's
- * lighting, so they keep the same hours all day.
+ * then. Both look slowly about and blink. At night they are wide awake: their
+ * clocks run three times as fast.
  */
 export function owl(pop: Population, rnd: RNG, barn: boolean, perches: Point[], start: Point, taken: Set<Point>) {
   taken.add(start);
@@ -51,7 +52,8 @@ export function owl(pop: Population, rnd: RNG, barn: boolean, perches: Point[], 
   pop.actors.push({
     body,
     tick(dt, t) {
-      lookIn -= dt;
+      const pace = clock.night ? 3 : 1;
+      lookIn -= dt * pace;
       if (lookIn <= 0) {
         lookIn = rnd.range(2.5, 6);
         look = rnd.range(-1.7, 1.7);
@@ -63,7 +65,7 @@ export function owl(pop: Population, rnd: RNG, barn: boolean, perches: Point[], 
       if (!barn) return;
 
       if (!duration) {
-        rest -= dt;
+        rest -= dt * pace;
         if (rest > 0) return;
         // somewhere no other owl is sitting, a fair glide away
         const next = rnd.pick(

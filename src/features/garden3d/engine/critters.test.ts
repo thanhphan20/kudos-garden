@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { buildModel } from "../model";
 import { countrysideReserved, FIELD_HALF, isField } from "../placement";
+import { clock } from "./moods";
 import { LOT } from "../layout";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -69,4 +70,29 @@ describe("the small farm", () => {
     for (const what of ["cat:sit", "cat:groom", "cat:stretch", "cat:loaf", "sheep:lie", "sheep:sniff", "goat:stand"])
       expect(seen).toContain(what);
   }, 60_000);
+});
+
+describe("after dark", () => {
+  const parts = () => (parent: THREE.Object3D) => {
+    const part = new THREE.Object3D();
+    parent.add(part);
+    return part;
+  };
+  const nav = { pick: () => [6, 0], route: () => [[0, 0], [6, 0]] };
+
+  it.each(["sheep", "cat"])("a %s lies down where it is, and gets up in the morning", (kind) => {
+    const animal = new engine.Critter(kind, {}, () => 0.5, parts);
+    const run = (seconds: number) => {
+      for (let t = 0; t < seconds; t += 0.1) animal.update(0.1, t, nav, null, null, true);
+    };
+
+    clock.night = true;
+    run(30);
+    expect(animal.x).toBe(0);
+    expect(animal.lie).toBeCloseTo(1);
+
+    clock.night = false;
+    run(30);
+    expect(animal.x).toBeGreaterThan(0);
+  });
 });

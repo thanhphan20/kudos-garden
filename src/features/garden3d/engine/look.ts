@@ -128,7 +128,8 @@ void main(){
 
 const GOUACHE_FRAG = /* glsl */`
 ${GLSL_COMMON}
-uniform vec3 uColor, uLight, uShellColor;
+uniform vec3 uColor, uLight, uShellColor, uShadeTint;
+uniform float uShading;
 uniform sampler2D uCloud, uShadowMap;
 uniform mat4 uShadowMat;
 uniform float uShadowOn, uShadowTexel;
@@ -200,9 +201,9 @@ void main(){
 #ifdef SHELL
   if (vShell > 0.5) {
   #ifdef PER_VERTEX
-    gl_FragColor = vec4(vCol, 1.0);
+    gl_FragColor = vec4(vCol * uGrade, 1.0);
   #else
-    gl_FragColor = vec4(uShellColor, 1.0);
+    gl_FragColor = vec4(uShellColor * uGrade, 1.0);
   #endif
     return;
   }
@@ -220,10 +221,10 @@ void main(){
 #endif
   float tint = clamp(length(uPaper - pig) * 5.0, 0.0, 1.0);          // 0: white card, 1: a colour
   vec3 c = pig;
-  c = mix(c, vec3(1.0, 0.97, 0.9), clamp((1.0 - uLit) * 1.6, 0.0, 0.28) * lit);    // a touch of warm white toward the sun
+  c = mix(c, vec3(1.0, 0.97, 0.9), clamp((1.0 - uLit) * 1.6, 0.0, 0.28) * lit * min(uShading, 1.0));    // a touch of warm white toward the sun
   float inShade = sunShadow(vWp, n) * (1.0 - away);          // ('cast' is a reserved word in GLSL)
   float g = max(away * mix(max(uShade, 0.6), 0.5 + uDeep * 1.3, tint), inShade * mix(0.65, 0.52 + uDeep * 1.3, tint));
-  c *= mix(vec3(1.0), vec3(0.7, 0.71, 0.88), clamp(g, 0.0, 1.0));             // a cool violet layer in the shade
+  c *= mix(vec3(1.0), uShadeTint, clamp(g * uShading, 0.0, 1.0));             // a cool violet layer in the shade
   // laid on in strokes: tops along the ground, walls up and down, round things on a slant
   vec2 d = uFlat < 0.5 ? vec2(0.6, 0.8) : (n.y > 0.5 ? vec2(0.878, -0.478) : vec2(0.0, 1.0));
   float seed = uFlat < 0.5 ? 4.0 : (n.y > 0.5 ? 1.0 : (abs(n.x) >= abs(n.z) ? 2.0 : 3.0));
@@ -234,7 +235,7 @@ void main(){
   float amt = mix(0.45, 1.0, tint) * (uFlat > 0.5 && n.y > 0.5 ? 0.6 : 1.0);
   c = pow(max(c, vec3(0.001)), vec3(1.0 - b.x * 1.4 * amt));
   c *= mix(vec3(1.0), vec3(1.04, 1.0, 0.93), min(1.0, b.y * 10.0) * amt);
-  gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+  gl_FragColor = vec4(clamp(c, 0.0, 1.0) * uGrade, 1.0);
 }`;
 
 function gouacheUniforms(extra) {

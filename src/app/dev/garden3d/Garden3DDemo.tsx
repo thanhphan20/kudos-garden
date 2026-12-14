@@ -9,10 +9,12 @@ import {
 } from "../../../features/garden2d/data";
 import { RNG } from "../../../features/garden3d/engine/rng";
 import type { AnimalPreview } from "../../../features/garden3d/stage";
-import { useGarden3DStore } from "../../../features/garden3d/store";
+import { MOOD_NAMES } from "../../../features/garden3d/engine/moods";
+import { setMood, useGarden3DStore } from "../../../features/garden3d/store";
 import { ANIMALS, unlockedAnimals } from "../../../features/garden3d/unlocks";
 import { PlotPanel } from "../../../features/plots/PlotPanel";
 import { randomFlower } from "../../../lib/ai/flower";
+import { GardenZoomControls } from "../../../components/ui/GardenOverlays";
 
 const Garden3D = dynamic(() => import("../../../features/garden3d/Garden3D"), {
   ssr: false,
@@ -164,6 +166,7 @@ export default function Garden3DDemo() {
   const [plotOpen, setPlotOpen] = useState(false);
   const plotMember = members.find((member) => member.id === selectedId);
   const garden = useRef<HTMLElement>(null);
+  const mood = useGarden3DStore((state) => state.mood);
   const species = unlockedAnimals(total);
 
   function preview(detail: AnimalPreview) {
@@ -185,7 +188,11 @@ export default function Garden3DDemo() {
         paused={paused}
       />
       <Tip kudos={kudos} />
-      <div className="absolute right-4 bottom-4 left-4 flex flex-wrap items-center justify-end gap-2 text-sm">
+      <GardenZoomControls
+        paused={paused}
+        onToggleMotion={() => setPaused((p) => !p)}
+      />
+      <div className="absolute right-20 bottom-4 left-4 flex flex-wrap items-center justify-end gap-2 text-sm">
         <span className="bg-white/85 px-2 py-1">
           {members.filter((m) => !m.hidden).length} people, {kudos.length}{" "}
           flowers
@@ -220,6 +227,19 @@ export default function Garden3DDemo() {
               }}
             >
               Plot {n}
+            </button>
+          ))}
+        </div>
+        <div role="group" aria-label="Mood" className="flex gap-1">
+          {(["auto", ...MOOD_NAMES] as const).map((name) => (
+            <button
+              key={name}
+              type="button"
+              className={`${button} capitalize aria-pressed:bg-ink aria-pressed:text-white`}
+              aria-pressed={mood === name}
+              onClick={() => setMood(name)}
+            >
+              {name}
             </button>
           ))}
         </div>

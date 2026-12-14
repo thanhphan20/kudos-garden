@@ -97,6 +97,7 @@ ${GLSL_COMMON}
 ${GLSL_TOOTH}
 ${GLSL_GRAIN}
 uniform vec3 uColor, uLight, uShadeColor;
+uniform float uShading;
 #ifdef PER_VERTEX
 varying vec4 vSurf; varying float vFlatV;
 #define uFill vSurf.x
@@ -141,12 +142,12 @@ void main(){
     #else
     vec3 lc = uShellColor;
     #endif
-    gl_FragColor = vec4(mix(uPaper, lc, 0.8 + 0.2 * smoothstep(0.08, 0.5, tooth)), 1.0); return;
+    gl_FragColor = vec4(mix(uPaper, lc, 0.8 + 0.2 * smoothstep(0.08, 0.5, tooth)) * uGrade, 1.0); return;
   }
 #endif
 #ifdef HULL
   float c = smoothstep(0.08, 0.5, tooth);
-  gl_FragColor = vec4(mix(uPaper, uColor, 0.8 + 0.2 * c), 1.0);
+  gl_FragColor = vec4(mix(uPaper, uColor, 0.8 + 0.2 * c) * uGrade, 1.0);
 #else
   float grain = mix(tooth, grainAt(pic), 0.7);
   vec3 n = normalize(vN);
@@ -168,10 +169,10 @@ void main(){
   float f = uFill + blotch * 0.05 - (1.0 - uLit) * lit * 0.25;
   float cover = mix(1.0, smoothstep(1.0 - f - 0.1, 1.0 - f + 0.1, grain), coloured);
   vec3 base = mix(uPaper, pig, cover);
-  base = mix(base, base * uShadeColor, away * uShade * (0.9 + 0.2 * (tooth - 0.5)));
-  base = mix(base, base * mix(vec3(1.0), uShadeColor, 0.45), (1.0 - lit) * (1.0 - away) * uShade);
+  base = mix(base, base * uShadeColor, away * uShade * uShading * (0.9 + 0.2 * (tooth - 0.5)));
+  base = mix(base, base * mix(vec3(1.0), uShadeColor, 0.45), (1.0 - lit) * (1.0 - away) * uShade * uShading);
   base *= 1.0 - 0.025 * (tooth - 0.5);
-  gl_FragColor = vec4(base, 1.0);
+  gl_FragColor = vec4(base * uGrade, 1.0);
 #endif
 }`;
 

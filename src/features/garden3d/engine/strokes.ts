@@ -130,7 +130,7 @@ void main(){
   float cover = smoothstep(th - uCrisp, th + uCrisp, field) * step(0.004, body);
   cover *= vFade * uOpacity;
   if (cover < 0.004) discard;
-  vec3 pig = vColor * mix(1.05, 0.93, breath);
+  vec3 pig = vColor * mix(1.05, 0.93, breath) * uGrade;
 #ifdef CHALK
   gl_FragColor = vec4(pig, cover);
 #else

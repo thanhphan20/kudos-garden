@@ -11,6 +11,8 @@ const paths = {
   out: "M6 12h12",
   pause: "M9 6.5v11M15 6.5v11",
   play: "M8.5 6v12l9.5-6z",
+  // a sun half set, for the time of day
+  mood: "M3.5 16.5h17M7 16.5a5 5 0 0 1 10 0M12 6v2.5M5.6 9.6l1.7 1.7M18.4 9.6l-1.7 1.7M7.5 19.8h9",
 } as const;
 
 export function GardenIcon({ name }: { name: keyof typeof paths }) {
