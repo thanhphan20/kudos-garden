@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { LIGHT, U, VIEW_F, loadTextureAsync, setLighting } from "./engine/shared";
 import { MOODS, blendMoods, clock, type Mood, type MoodName } from "./engine/moods";
 import { createNight } from "./engine/night";
+import { createSky } from "./engine/sky";
 import type { NightLights } from "./engine/light-layout";
 import { FLAT_BIAS } from "./engine/strokes";
 import { Sun, seesStrokes } from "./engine/look";
@@ -131,10 +132,11 @@ export function createStage(
   const scene = new THREE.Scene();
   const view = new (View as unknown as new (c: HTMLCanvasElement) => ViewHandle)(canvas);
   seesStrokes(view.camera);
-  const sun = new (Sun as unknown as new (r: THREE.WebGLRenderer) => { render(s: THREE.Scene, c: THREE.Camera, v: ViewHandle, redraw: boolean): void; rt: THREE.WebGLRenderTarget })(renderer);
+  const sun = new (Sun as unknown as new (r: THREE.WebGLRenderer) => { render(s: THREE.Scene, c: THREE.Camera, v: ViewHandle, redraw: boolean, sky: THREE.Scene): void; rt: THREE.WebGLRenderTarget })(renderer);
   const garden = new (Garden as unknown as new (s: THREE.Scene) => GardenHandle)(scene);
   const animals = new GardenAnimals(garden.root);
   const night = createNight(scene);
+  const sky = createSky();
   let previewTotal: number | undefined;
   let mood: MoodName | null = null;
   let shown: Mood = MOODS.day;
@@ -181,6 +183,7 @@ export function createStage(
     const wide = view.w > view.h * 1.1;
     const ppm = view.fitPpm * (wide ? 1.16 : narrow ? 1.38 : 1.1);
     const { x, z } = view.fitCenter;
+    sky.frame(view.fitCenter, ppm);
     if (seconds <= 0) {
       view.target.set(x, 0, z);
       view.ppm = ppm;
@@ -258,7 +261,6 @@ export function createStage(
     renderer.setPixelRatio(dpr);
     renderer.setSize(w, h, false);
     view.resize(w, h, dpr);
-    night.resize(w, h);
     if (synced) frameAll(0, true);
     else sync();
     invalidate();
@@ -388,7 +390,8 @@ export function createStage(
     const shadowKey = `${view.target.x},${view.target.z},${view.ppm},${view.w},${view.h},${version},${LIGHT.x}`;
     const redraw = state.calm || shadowKey !== shadow.key || now - shadow.at >= 1000 / 15;
     if (redraw) Object.assign(shadow, { key: shadowKey, at: now });
-    sun.render(scene, view.camera, view, redraw);
+    sky.update(view, dt, wind, state.calm);
+    sun.render(scene, view.camera, view, redraw, sky.scene);
     // The view slid under a still pointer: what it points at may have changed.
     if (moving && hover.inside && !view.dragging) point();
     publish();
@@ -469,6 +472,7 @@ export function createStage(
       observer.disconnect();
       animals.dispose();
       night.dispose();
+      sky.dispose();
       scene.traverse((object) => {
         const mesh = object as THREE.Mesh;
         mesh.geometry?.dispose();

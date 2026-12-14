@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { PAL, deep, rgb } from "./palette";
 import { GLSL_COMMON, LIGHT, U } from "./shared";
 import { StrokeSet, TOOLS } from "./strokes";
+import { CLOUD_LAYOUT } from "./sky-motion";
 
 // ---- 05-look.js
 // =====================================================================================================
@@ -68,6 +69,7 @@ const seesStrokes = cam => { cam.layers.enable(0); cam.layers.enable(STROKE_LAYE
 // ------------------------------------------------------------------------------------------ the sun's shadows
 const SUN = {
   uShadowMap: { value: null }, uShadowMat: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 }, uShadowTexel: { value: 1 / 2048 },
+  uCloudShadows: { value: CLOUD_LAYOUT.map(() => new THREE.Vector4()) },
 };
 
 // ------------------------------------------------------------------------------------------ the paint
@@ -126,13 +128,48 @@ void main(){
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
 
+const GLSL_BRUSH = /* glsl */`
+// One layer of brush strokes, w world units wide, running along d on the page.
+vec2 brush(vec2 pic, vec2 d, float w, float seed){
+  vec2 nn = vec2(-d.y, d.x);
+  float u = dot(pic, nn) / w, v = dot(pic, d) / w;
+  u += (vnoise(v * 0.9 + seed * 13.1) - 0.5) * 0.35;
+  float lane = floor(u), f = u - lane;
+  float len = 2.2 + 2.8 * hash11(lane * 5.3 + seed);
+  float vv = v / len + hash11(lane * 7.1 + seed) + (f - 0.5) * (f - 0.5) * 0.6;
+  float stroke = floor(vv), g = vv - stroke;
+  float id = lane * 31.7 + stroke * 7.3 + seed, prev = id - 7.3;
+  float k = smoothstep(0.0, 0.2, g);
+  float val = mix(hash11(prev), hash11(id), k) - 0.5;
+  float warm = mix(hash11(prev + 17.1), hash11(id + 17.1), k) - 0.5;
+  val = val * 0.08 + (0.5 - g) * 0.03;
+  val += (vnoise(f * 6.0 + id) - 0.5) * 0.025;
+  return vec2(val, max(0.0, warm) * 0.09);
+}
+`;
+
 const GOUACHE_FRAG = /* glsl */`
 ${GLSL_COMMON}
+${GLSL_BRUSH}
 uniform vec3 uColor, uLight, uShellColor, uShadeTint;
 uniform float uShading;
 uniform sampler2D uCloud, uShadowMap;
 uniform mat4 uShadowMat;
 uniform float uShadowOn, uShadowTexel;
+uniform vec4 uCloudShadows[${CLOUD_LAYOUT.length}];
+float cloudShade(vec3 wp, vec3 n) {
+  if (uShadowOn < 0.5 || abs(wp.y) > 0.22 || n.y < 0.55) return 0.0;
+  // Broad ellipses in world space, clipped by the lawn and path surfaces.
+  float shade = 0.0;
+  for (int i = 0; i < ${CLOUD_LAYOUT.length}; i++) {
+    vec4 cloud = uCloudShadows[i];
+    vec2 delta = (wp.xz - cloud.xy) * cloud.z;
+    vec2 ellipse = vec2(delta.x - delta.y, (delta.x + delta.y) * 1.7);
+    float falloff = max(0.0, 1.0 - dot(ellipse, ellipse) * 0.5);
+    shade = max(shade, falloff * falloff * cloud.w);
+  }
+  return shade;
+}
 // how far this point is in the shade of something between it and the sun (0..1, a little soft)
 float sunShadow(vec3 wp, vec3 n){
   if (uShadowOn < 0.5) return 0.0;
@@ -166,26 +203,6 @@ varying vec3 vWp;
 #ifdef USE_COLOR
 varying vec3 vCol;
 #endif
-
-// one layer of brush strokes, w world units wide, running along d on the page, each two to five brush-widths
-// long: how much lighter or darker each bit of paint is (x), and how much warmer or cooler (y)
-vec2 brush(vec2 pic, vec2 d, float w, float seed){
-  vec2 nn = vec2(-d.y, d.x);
-  float u = dot(pic, nn) / w, v = dot(pic, d) / w;
-  u += (vnoise(v * 0.9 + seed * 13.1) - 0.5) * 0.35;                 // the hand wavers across
-  float lane = floor(u), f = u - lane;
-  float len = 2.2 + 2.8 * hash11(lane * 5.3 + seed);
-  float vv = v / len + hash11(lane * 7.1 + seed) + (f - 0.5) * (f - 0.5) * 0.6;   // rounded ends
-  float stroke = floor(vv), g = vv - stroke;
-  float id = lane * 31.7 + stroke * 7.3 + seed, prev = id - 7.3;
-  // where one stroke starts it still overlaps the end of the last one
-  float k = smoothstep(0.0, 0.2, g);
-  float val = mix(hash11(prev), hash11(id), k) - 0.5;
-  float warm = mix(hash11(prev + 17.1), hash11(id + 17.1), k) - 0.5;
-  val = val * 0.08 + (0.5 - g) * 0.03;                            // more paint where the brush comes down
-  val += (vnoise(f * 6.0 + id) - 0.5) * 0.025;                    // faint lines of the bristles
-  return vec2(val, max(0.0, warm) * 0.09);                         // some strokes a little warmer, none colder
-}
 
 void main(){
   vec2 pic = pictureOf(vWp);
@@ -235,7 +252,7 @@ void main(){
   float amt = mix(0.45, 1.0, tint) * (uFlat > 0.5 && n.y > 0.5 ? 0.6 : 1.0);
   c = pow(max(c, vec3(0.001)), vec3(1.0 - b.x * 1.4 * amt));
   c *= mix(vec3(1.0), vec3(1.04, 1.0, 0.93), min(1.0, b.y * 10.0) * amt);
-  gl_FragColor = vec4(clamp(c, 0.0, 1.0) * uGrade, 1.0);
+  gl_FragColor = vec4(clamp(c, 0.0, 1.0) * uGrade * (1.0 - cloudShade(vWp, n)), 1.0);
 }`;
 
 function gouacheUniforms(extra) {
@@ -324,7 +341,7 @@ class Sun {
   }
   // the garden, painted, with the sun's shadows in it
   // Port change: redraw = false reuses the last shadow map (half the triangles).
-  render(scene, camera, view, redraw = true) {
+  render(scene, camera, view, redraw = true, sky) {
     const r = this.renderer;
     if (redraw) {
       this._aim(view);
@@ -336,11 +353,20 @@ class Sun {
       scene.overrideMaterial = null;
       r.setRenderTarget(null);
     }
+    if (sky) {
+      r.render(sky, camera);
+      r.clearDepth();
+      r.autoClear = false;
+    }
     SUN.uShadowOn.value = 1;
-    r.render(scene, camera);
-    SUN.uShadowOn.value = 0;
+    try {
+      r.render(scene, camera);
+    } finally {
+      r.autoClear = true;
+      SUN.uShadowOn.value = 0;
+    }
   }
 }
 
 
-export { GOUACHE_FRAG, GOUACHE_VERT, STROKE_LAYER, SUN, Sun, _gouacheShared, gouacheCache, gouacheMaterial, gouacheStroke, gouacheUniforms, multiGouache, seesStrokes };
+export { GLSL_BRUSH, GOUACHE_FRAG, GOUACHE_VERT, STROKE_LAYER, SUN, Sun, _gouacheShared, gouacheCache, gouacheMaterial, gouacheStroke, gouacheUniforms, multiGouache, seesStrokes };

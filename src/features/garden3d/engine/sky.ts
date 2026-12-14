@@ -1,137 +1,516 @@
 import * as THREE from "three";
-import { STROKE_LAYER } from "./look";
+import { GLSL_BRUSH, SUN } from "./look";
+import { MOODS, type Vec3 } from "./moods";
 import { hashStr, RNG } from "./rng";
-import { U } from "./shared";
+import { GLSL_COMMON, GLSL_TOOTH, U, VIEW_F, VIEW_R, VIEW_U } from "./shared";
+import {
+  CLOUD_LAYOUT,
+  cloudWrap,
+  SHOOT_DURATION,
+  shootingStarSchedule,
+  skyPose,
+} from "./sky-motion";
+import {
+  cloudShape,
+  meteorShape,
+  moonShape,
+  rayShape,
+  starShape,
+  sunShape,
+} from "./sky-shapes";
+import { TOOLS } from "./strokes";
 
 const PAPER = /* glsl */ `
 uniform sampler2D uTooth;
 uniform vec3 uSky;
-uniform float uAspect, uDpr;
+uniform float uDpr;
 varying vec2 vUv;
-
-float disc(float radius, float distanceToCenter, float roughness) {
-  return 1.0 - smoothstep(radius - 0.001, radius + 0.002, distanceToCenter + roughness);
-}
 vec3 gradient(vec3 bottom, vec3 middle, vec3 top) {
   return mix(mix(bottom, middle, smoothstep(0.0, 0.56, vUv.y)),
              top, smoothstep(0.48, 1.0, vUv.y));
 }
 void main() {
   float tooth = texture2D(uTooth, gl_FragCoord.xy / (512.0 * uDpr)).r - 0.5;
-  float roughness = tooth * 0.0025;
-  vec2 corner = vec2(mix(0.76, 0.875, step(1.1, uAspect)), 0.89);
-  vec2 p = (vUv - corner) * vec2(uAspect, 1.0);
-  float compact = clamp(uAspect + 0.32, 0.68, 1.0);
-
+  vec3 day = gradient(vec3(1.0), vec3(0.94, 0.97, 0.99), vec3(0.74, 0.85, 0.95));
   vec3 morning = gradient(vec3(0.99, 0.86, 0.71), vec3(0.98, 0.79, 0.79), vec3(0.73, 0.85, 0.96));
-  vec2 dawn = p + vec2(0.0, 0.036);
-  float dawnDistance = length(dawn);
-  float rays = pow(0.5 + 0.5 * cos(atan(dawn.y, dawn.x) * 13.0), 16.0);
-  morning = mix(morning, vec3(1.0, 0.94, 0.72),
-    rays * smoothstep(0.04, 0.057, dawnDistance) * (1.0 - smoothstep(0.065, 0.106, dawnDistance)) * (0.6 + tooth));
-  morning = mix(morning, vec3(0.97, 0.69, 0.45), disc(0.047 * compact, dawnDistance, roughness));
-  morning = mix(morning, vec3(1.0, 0.93, 0.67), disc(0.044 * compact, dawnDistance, roughness));
-
   vec3 dusk = gradient(vec3(0.98, 0.69, 0.40), vec3(0.87, 0.48, 0.48), vec3(0.44, 0.39, 0.63));
-  vec2 sunset = p + vec2(0.0, 0.033);
-  float sunsetDistance = length(sunset);
-  float horizon = smoothstep(-0.016, 0.012, sunset.y + roughness);
-  dusk = mix(dusk, vec3(0.99, 0.57, 0.31), 0.32 * (1.0 - smoothstep(0.035, 0.18, sunsetDistance)));
-  dusk = mix(dusk, vec3(1.0, 0.73, 0.37), horizon * disc(0.071 * compact, sunsetDistance, roughness));
-  dusk = mix(dusk, vec3(1.0, 0.55, 0.23), horizon * disc(0.068 * compact, sunsetDistance, roughness));
-  float haze = exp(-abs(sunset.y + 0.015) * 63.0) * exp(-abs(sunset.x) * 5.0);
-  dusk = mix(dusk, vec3(1.0, 0.72, 0.53), haze * (0.37 + tooth * 0.2));
-
   vec3 night = gradient(vec3(0.23, 0.26, 0.46), vec3(0.14, 0.17, 0.34), vec3(0.066, 0.088, 0.20));
-  p /= compact;
-  float moonDistance = length(p);
-  float cut = length(p - vec2(0.023, 0.010));
-  float crescent = disc(0.049, moonDistance, roughness) * (1.0 - disc(0.043, cut, roughness));
-  float chalk = crescent - disc(0.046, moonDistance, roughness) * (1.0 - disc(0.046, cut, roughness));
-  night += vec3(0.06, 0.08, 0.15) * exp(-moonDistance * moonDistance * 120.0);
-  night = mix(night, mix(vec3(0.98, 0.91, 0.73), vec3(0.74, 0.76, 0.88), clamp(chalk, 0.0, 1.0)), crescent);
-
-  vec3 paper = vec3(1.0) * (1.0 - uSky.x - uSky.y - uSky.z) + morning * uSky.x + dusk * uSky.y + night * uSky.z;
-  paper += tooth * (0.10 * uSky.x + 0.13 * uSky.y + 0.09 * uSky.z);
+  float dayWeight = 1.0 - uSky.x - uSky.y - uSky.z;
+  vec3 paper = day * dayWeight + morning * uSky.x + dusk * uSky.y + night * uSky.z;
+  paper += tooth * (0.045 * dayWeight + 0.10 * uSky.x + 0.13 * uSky.y + 0.09 * uSky.z);
   gl_FragColor = vec4(paper, 1.0);
 }`;
 
-const STAR_VERT = /* glsl */ `
-uniform float uDpr, uDrift;
+const PAINT_VERT = /* glsl */ `
 uniform vec3 uSky;
-attribute float phase;
-varying float vLight, vPhase;
+uniform float uElapsed, uOpacity;
+attribute vec3 aRound;
+attribute float aPaint, aTrail;
+#ifdef USE_INSTANCING
+attribute vec2 aStyle;
+#endif
+varying vec3 vNormal, vRound, vWorld;
+varying float vPaint, vOpacity, vY;
 void main() {
-  gl_Position = vec4(position.xy, 0.999, 1.0);
-  gl_PointSize = position.z * uDpr;
-  float night = uSky.z * (0.58 + 0.26 * sin(uDrift * (0.9 + phase * 0.13) + phase));
-  float dusk = uSky.y * step(5.7, phase) * smoothstep(-0.1, 0.9, position.y) * 0.23;
-  vLight = (night + dusk) * min(1.0, position.z / 3.0);
-  vPhase = phase;
+  vec3 p = position;
+  vOpacity = uOpacity * aTrail;
+#ifdef USE_INSTANCING
+  vOpacity *= aStyle.x;
+#endif
+#ifdef STAR
+  float phase = aStyle.y;
+  float pulse = sin(uElapsed * (1.05 + phase * 0.20) + phase);
+  p *= 0.9 + 0.13 * pulse;
+  vOpacity *= uSky.z * (0.72 + 0.23 * pulse) + uSky.y * step(5.35, phase) * 0.38;
+#endif
+  mat4 world = modelMatrix;
+#ifdef USE_INSTANCING
+  world *= instanceMatrix;
+#endif
+  vWorld = (world * vec4(p, 1.0)).xyz;
+  mat3 rotation = mat3(viewMatrix * world);
+  vNormal = normalize(rotation * normal);
+  vRound = normalize(rotation * aRound);
+  vPaint = aPaint;
+  vY = p.y;
+  gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
 }`;
 
-const STAR_FRAG = /* glsl */ `
-varying float vLight, vPhase;
+const PAINT_FRAG =
+  /* glsl */ `
+` +
+  GLSL_COMMON +
+  GLSL_TOOTH +
+  GLSL_BRUSH +
+  /* glsl */ `
+uniform vec3 uColor, uSky;
+uniform float uRim, uHaze, uChalkRag;
+varying vec3 vNormal, vRound, vWorld;
+varying float vPaint, vOpacity, vY;
 void main() {
-  vec2 p = (gl_PointCoord - 0.5) * 2.0;
-  float chalk = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233)) + vPhase) * 43758.5453);
-  float distanceToCenter = length(p) + (chalk - 0.5) * 0.3;
-  gl_FragColor = vec4(vec3(0.80, 0.86, 1.0) * vLight * (1.0 - smoothstep(0.1, 1.0, distanceToCenter)), 1.0);
+  if (vOpacity < 0.005) discard;
+  vec2 picture = pictureOf(vWorld);
+  float tooth = toothAt(picture);
+  vec3 n = normalize(vNormal);
+  float shade = 0.77 + 0.23 * max(0.0, dot(n, vec3(-0.43, 0.76, 0.49)));
+  vec3 pigment = uColor * vPaint * shade;
+#ifndef STAR
+  vec2 bristle = brush(picture, vec2(0.6, 0.8), uUpp * uDpr * 14.0, 4.0);
+  pigment *= 1.0 + bristle.x * 0.8;
+#endif
+#ifdef CLOUD
+  float underside = smoothstep(-0.65, 0.30, n.y);
+  vec3 lower = mix(vec3(0.71, 0.76, 0.90), vec3(0.56, 0.49, 0.74), uSky.y + uSky.z * 0.35);
+  pigment *= mix(lower, vec3(1.08, 1.04, 1.03), underside);
+#endif
+  vec3 roundNormal = normalize(vRound);
+  float rim = 1.0 - smoothstep(0.04, 0.31, roundNormal.z + (tooth - 0.5) * uChalkRag);
+  float edgeLight = smoothstep(-0.76, 0.92, roundNormal.y);
+  vec3 chalk = mix(vec3(0.98, 0.95, 0.94), vec3(0.64, 0.77, 1.0), uSky.z);
+  pigment = mix(pigment, chalk, rim * (0.24 + 0.76 * edgeLight) * uRim);
+  float haze = (1.0 - smoothstep(-0.9, 0.24, vY)) * uHaze;
+  pigment = mix(pigment, vec3(1.0, 0.63, 0.48), haze * 0.58);
+  gl_FragColor = vec4(pigment * (0.88 + 0.23 * tooth), vOpacity * (1.0 - haze * 0.85));
 }`;
 
-export function createSky(scene: THREE.Scene, uniforms: {
-  uSky: { value: THREE.Vector3 };
-  uDrift: { value: number };
-}) {
-  const uAspect = { value: 1 };
-  const paper = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-    uniforms: { ...U, ...uniforms, uAspect },
-    vertexShader: /* glsl */ `
+const HALO_FRAG = /* glsl */ `
+uniform vec3 uColor;
+uniform float uOpacity, uHaze;
+varying vec2 vUv;
+void main() {
+  vec2 p = vUv * 2.0 - 1.0;
+  float light = pow(max(0.0, 1.0 - dot(p, p)), 3.4);
+  float haze = pow(max(0.0, 1.0 - abs(p.x)), 1.5) * exp(-pow((p.y + 0.18) * 7.0, 2.0));
+  gl_FragColor = vec4(uColor, uOpacity * (light + uHaze * haze * 0.72));
+}`;
+
+const BODY_UV = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+
+type SkyView = {
+  camera: THREE.OrthographicCamera;
+  target: THREE.Vector3;
+  w: number;
+  h: number;
+  ppm: number;
+};
+
+const STARS = 154;
+const TAU = Math.PI * 2;
+const paintColor = (r: number, g: number, b: number) => ({
+  value: new THREE.Vector3(r, g, b),
+});
+
+export function createSky() {
+  const scene = new THREE.Scene();
+  const elapsed = { value: 0 };
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  const track = shootingStarSchedule("garden meteors");
+  const anchor = new THREE.Vector3();
+  const world = new THREE.Vector3();
+  const offset = new THREE.Vector3();
+  const temp = new THREE.Object3D();
+  const starBasis = new THREE.Quaternion();
+  const viewAxis = new THREE.Vector3(0, 0, 1);
+  const tint = new THREE.Vector3();
+  const cloudCenter = new THREE.Vector3();
+  const light = new THREE.Vector3();
+  const cloudColor = paintColor(1, 1, 1);
+  let referencePpm = 9;
+  let windDistance = 0;
+  let starView = "";
+
+  function add<M extends THREE.Mesh>(mesh: M, order: number) {
+    mesh.renderOrder = order;
+    mesh.raycast = () => {};
+    mesh.frustumCulled = false;
+    geometries.add(mesh.geometry);
+    materials.add(mesh.material as THREE.Material);
+    scene.add(mesh);
+    return mesh;
+  }
+
+  const quad = new THREE.PlaneGeometry(2, 2);
+  add(
+    new THREE.Mesh(
+      quad,
+      new THREE.ShaderMaterial({
+        uniforms: U,
+        vertexShader: /* glsl */ `
       varying vec2 vUv;
       void main() { vUv = uv; gl_Position = vec4(position.xy, 0.999, 1.0); }
     `,
-    fragmentShader: PAPER,
-    depthTest: false,
-    depthWrite: false,
-  }));
-  const random = new RNG(hashStr("stars"));
-  const dots: number[] = [], phases: number[] = [];
-  for (let i = 0; i < 380; i++) {
-    dots.push(random.f() * 2 - 1, random.f() * 2 - 1, 1.65 + random.f() ** 3 * 3.6);
-    phases.push(random.f() * Math.PI * 2);
+        fragmentShader: PAPER,
+        depthTest: false,
+        depthWrite: false,
+      }),
+    ),
+    0,
+  );
+
+  function paint(
+    color: ReturnType<typeof paintColor>,
+    rim: number,
+    defines = {},
+  ) {
+    return new THREE.ShaderMaterial({
+      vertexShader: PAINT_VERT,
+      fragmentShader: PAINT_FRAG,
+      defines,
+      uniforms: {
+        ...U,
+        uElapsed: elapsed,
+        uColor: color,
+        uRim: { value: rim },
+        uChalkRag: { value: TOOLS.chalk.uRag },
+        uOpacity: { value: 1 },
+        uHaze: { value: 0 },
+      },
+      transparent: true,
+    });
   }
-  const starGeometry = new THREE.BufferGeometry();
-  starGeometry.setAttribute("position", new THREE.Float32BufferAttribute(dots, 3));
-  starGeometry.setAttribute("phase", new THREE.Float32BufferAttribute(phases, 1));
-  const stars = new THREE.Points(starGeometry, new THREE.ShaderMaterial({
-    vertexShader: STAR_VERT,
-    fragmentShader: STAR_FRAG,
-    uniforms: { ...U, ...uniforms },
-    blending: THREE.AdditiveBlending,
-    depthTest: false,
-    depthWrite: false,
-  }));
-  paper.renderOrder = -100;
-  stars.renderOrder = -99;
-  for (const object of [paper, stars]) {
-    object.frustumCulled = false;
-    object.layers.set(STROKE_LAYER);
-    scene.add(object);
+
+  function halo(color: ReturnType<typeof paintColor>) {
+    return add(
+      new THREE.Mesh(
+        quad,
+        new THREE.ShaderMaterial({
+          uniforms: {
+            uColor: color,
+            uOpacity: { value: 0 },
+            uHaze: { value: 0 },
+          },
+          vertexShader: BODY_UV,
+          fragmentShader: HALO_FRAG,
+          blending: THREE.AdditiveBlending,
+          transparent: true,
+          depthWrite: false,
+        }),
+      ),
+      2,
+    );
+  }
+
+  const sunHalo = halo(paintColor(1, 0.52, 0.17));
+  const moonHalo = halo(paintColor(0.46, 0.63, 1));
+  const sunPaint = paint(paintColor(1, 0.85, 0.43), 0.66);
+  const sun = add(new THREE.Mesh(sunShape(), sunPaint), 3);
+  const rays = add(new THREE.Mesh(rayShape(), sunPaint), 3);
+  const moon = add(
+    new THREE.Mesh(moonShape(), paint(paintColor(0.92, 0.92, 0.82), 0.45)),
+    3,
+  );
+  const meteor = add(
+    new THREE.Mesh(meteorShape(), paint(paintColor(0.79, 0.89, 1), 0.08)),
+    4,
+  );
+  const clouds = add(
+    new THREE.InstancedMesh(
+      cloudShape(),
+      paint(cloudColor, 0.82, { CLOUD: 1 }),
+      CLOUD_LAYOUT.length,
+    ),
+    5,
+  );
+  const cloudStyle = new THREE.InstancedBufferAttribute(
+    new Float32Array(CLOUD_LAYOUT.length * 2),
+    2,
+  );
+  clouds.geometry.setAttribute("aStyle", cloudStyle);
+  cloudStyle.setUsage(THREE.DynamicDrawUsage);
+  clouds.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+
+  const stars = add(
+    new THREE.InstancedMesh(
+      starShape(),
+      paint(paintColor(0.82, 0.89, 1), 0, { STAR: 1 }),
+      STARS,
+    ),
+    1,
+  );
+  const starStyle = new THREE.InstancedBufferAttribute(
+    new Float32Array(STARS * 2),
+    2,
+  );
+  stars.geometry.setAttribute("aStyle", starStyle);
+  const rng = new RNG(hashStr("garden star dome"));
+  const constellation = Array.from({ length: STARS }, (_, i) => {
+    starStyle.setXY(i, rng.range(0.46, 1), rng.range(0, TAU));
+    const x = rng.range(-1.11, 1.11),
+      y = rng.range(-0.06, 1.12);
+    const depth = 207 - 30 * (x * x + y * y) + rng.range(-22, 22);
+    return {
+      x,
+      y,
+      depth,
+      twist: rng.range(-0.55, 0.55),
+      radius: 0.002 + rng.f() ** 3 * 0.0053,
+    };
+  });
+
+  // The fixed-angle orthographic camera has no depth parallax. Ease the sky
+  // layers' pan by different amounts to keep the most distant shapes on screen.
+  function position(
+    view: SkyView,
+    x: number,
+    y: number,
+    depth: number,
+    parallax: number,
+    out: THREE.Vector3,
+  ) {
+    return out
+      .copy(view.target)
+      .addScaledVector(offset, parallax)
+      .addScaledVector(VIEW_R, ((x * view.w) / view.ppm) * 0.5)
+      .addScaledVector(VIEW_U, ((y * view.h) / view.ppm) * 0.5)
+      .addScaledVector(VIEW_F, depth);
+  }
+
+  function body(
+    view: SkyView,
+    mesh: typeof sun,
+    glow: typeof sunHalo,
+    pose: ReturnType<typeof skyPose>["sun"],
+    depth: number,
+    tilt: number,
+    bob: number,
+    strength: number,
+    haze: number,
+  ) {
+    mesh.visible = glow.visible = pose.opacity > 0.004;
+    if (!mesh.visible) return;
+    const diameter = pose.size * Math.min(view.h, view.w * 1.35);
+    const xLimit = 1 - (diameter / view.w) * (mesh === sun ? 1.65 : 1);
+    const x = THREE.MathUtils.clamp(pose.x, -xLimit, xLimit);
+    position(view, x, pose.y + bob, depth, 0.18, mesh.position);
+    mesh.quaternion.copy(view.camera.quaternion);
+    mesh.rotateY(tilt);
+    const size = diameter * 0.5 / view.ppm;
+    mesh.scale.setScalar(size);
+    mesh.material.uniforms.uOpacity.value = pose.opacity;
+    mesh.material.uniforms.uHaze.value = haze;
+    glow.position.copy(mesh.position).addScaledVector(VIEW_F, size * 1.2);
+    glow.quaternion.copy(view.camera.quaternion);
+    glow.scale.set(size * (2.8 + haze * 1.2), size * 2.8, 1);
+    glow.material.uniforms.uOpacity.value = pose.opacity * strength;
+    glow.material.uniforms.uHaze.value = haze;
   }
 
   return {
-    resize(w: number, h: number) { uAspect.value = w / h; },
-    show() {
-      const { x, y, z } = uniforms.uSky.value;
-      paper.visible = x + y + z > 0.001;
-      stars.visible = y + z > 0.001;
+    scene,
+    frame(center: { x: number; z: number }, ppm: number) {
+      anchor.set(center.x, 0, center.z);
+      referencePpm = ppm;
+    },
+    update(view: SkyView, dt: number, wind: number, calm: boolean) {
+      if (!calm) {
+        elapsed.value += dt;
+        windDistance += dt * wind * 0.017;
+      }
+      const t = elapsed.value;
+      const weights = U.uSky.value.toArray() as Vec3;
+      const [dawn, dusk, night] = weights;
+      const day = 1 - dawn - dusk - night;
+      offset.subVectors(anchor, view.target);
+      // Keep distant subjects in frame even when inspecting an individual plot.
+      const panLimit = (Math.min(view.w, view.h) * 0.55) / view.ppm;
+      offset.clampLength(0, panLimit);
+
+      const pose = skyPose(weights);
+      sunPaint.uniforms.uColor.value.set(
+        1,
+        0.85 - dusk * 0.28,
+        0.43 - dusk * 0.19,
+      );
+      body(
+        view,
+        sun,
+        sunHalo,
+        pose.sun,
+        105,
+        0.06 * t,
+        0.044 * dawn * Math.sin(t * 0.13),
+        0.29,
+        dusk * 0.83,
+      );
+      rays.visible = sun.visible;
+      if (rays.visible) {
+        rays.position.copy(sun.position);
+        rays.quaternion.copy(view.camera.quaternion);
+        rays.rotateZ(0.09 * t);
+        rays.scale
+          .copy(sun.scale)
+          .multiplyScalar(1 + 0.055 * Math.sin(t * 1.4));
+      }
+      body(
+        view,
+        moon,
+        moonHalo,
+        pose.moon,
+        122,
+        0.22 * Math.sin(t * 0.18),
+        0.027 * Math.sin(t * 0.66),
+        0.32,
+        0,
+      );
+
+      stars.visible = night + dusk > 0.004;
+      if (stars.visible) {
+        const key = [
+          view.target.x,
+          view.target.z,
+          view.w,
+          view.h,
+          view.ppm,
+          anchor.x,
+          anchor.z,
+        ].join();
+        if (key !== starView) {
+          starView = key;
+          for (let i = 0; i < constellation.length; i++) {
+            const { x, y, depth, twist, radius } = constellation[i];
+            position(
+              view,
+              x,
+              y,
+              depth,
+              0.08 + (212 - depth) * 0.003,
+              temp.position,
+            );
+            starBasis.setFromAxisAngle(viewAxis, twist);
+            temp.quaternion.copy(view.camera.quaternion).multiply(starBasis);
+            temp.scale.setScalar((radius * view.h) / view.ppm);
+            temp.updateMatrix();
+            stars.setMatrixAt(i, temp.matrix);
+          }
+          stars.instanceMatrix.needsUpdate = true;
+        }
+      }
+
+      const shot = track(t);
+      meteor.visible = !!shot && night > 0.15 && !calm;
+      if (meteor.visible && shot) {
+        const progress = (t - shot.start) / SHOOT_DURATION;
+        position(
+          view,
+          shot.x + progress * 0.44,
+          shot.y - progress * 0.32,
+          144,
+          0.12,
+          meteor.position,
+        );
+        meteor.quaternion.copy(view.camera.quaternion);
+        meteor.rotateZ(Math.atan2(-0.32 * view.h, 0.44 * view.w));
+        meteor.scale.setScalar((0.0045 * view.h) / view.ppm);
+        meteor.material.uniforms.uOpacity.value =
+          Math.sin(progress * Math.PI) * night;
+      }
+
+      tint
+        .set(0.99, 0.99, 1)
+        .multiplyScalar(day)
+        .addScaledVector(world.set(1, 0.79, 0.72), dawn)
+        .addScaledVector(world.set(0.99, 0.59, 0.48), dusk)
+        .addScaledVector(world.set(0.37, 0.44, 0.59), night);
+      cloudColor.value.copy(tint);
+      light
+        .set(...MOODS.day.sun)
+        .multiplyScalar(day)
+        .addScaledVector(world.set(...MOODS.morning.sun), dawn)
+        .addScaledVector(world.set(...MOODS.dusk.sun), dusk)
+        .addScaledVector(world.set(...MOODS.night.sun), night);
+      const halfW = (view.w * 0.5) / referencePpm;
+      const halfH = (view.h * 0.5) / referencePpm;
+      for (let i = 0; i < CLOUD_LAYOUT.length; i++) {
+        const [start, row, height, span] = CLOUD_LAYOUT[i];
+        const { x, opacity } = cloudWrap(
+          start + windDistance * (0.8 + i * 0.075),
+        );
+        // Solve for depth at the chosen altitude. This keeps the visual cloud
+        // and the center of its projected ground shadow in the same world.
+        cloudCenter
+          .copy(anchor)
+          .addScaledVector(VIEW_R, x * halfW)
+          .addScaledVector(
+            VIEW_U,
+            (row + 0.017 * Math.sin(t * 0.35 + i)) * halfH,
+          );
+        cloudCenter.addScaledVector(
+          VIEW_F,
+          (height - cloudCenter.y) / VIEW_F.y,
+        );
+        temp.position.copy(cloudCenter);
+        temp.quaternion.copy(view.camera.quaternion);
+        temp.rotateY(i * 0.97 + 0.08 * Math.sin(t * 0.18 + i));
+        const size = Math.min(halfH, halfW * 1.4) * 0.123 * span;
+        temp.scale.setScalar(size);
+        temp.updateMatrix();
+        clouds.setMatrixAt(i, temp.matrix);
+        cloudStyle.setXY(i, opacity, 0);
+
+        const fall = height / light.y;
+        SUN.uCloudShadows.value[i].set(
+          cloudCenter.x - light.x * fall,
+          cloudCenter.z - light.z * fall,
+          1 / Math.max(5, size * 2.8),
+          opacity * (0.15 - dusk * 0.045 - night * 0.1),
+        );
+      }
+      clouds.instanceMatrix.needsUpdate = true;
+      cloudStyle.needsUpdate = true;
     },
     dispose() {
-      for (const object of [paper, stars]) {
-        object.removeFromParent();
-        object.geometry.dispose();
-        object.material.dispose();
-      }
+      geometries.forEach((geometry) => geometry.dispose());
+      materials.forEach((material) => material.dispose());
+      clouds.dispose();
+      stars.dispose();
+      scene.clear();
+      for (const shadow of SUN.uCloudShadows.value) shadow.set(0, 0, 0, 0);
     },
   };
 }
