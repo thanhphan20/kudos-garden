@@ -1,5 +1,4 @@
 import type { ButtonHTMLAttributes, CSSProperties } from "react";
-import type { MoodChoice } from "@/features/garden3d/engine/moods";
 import { Button } from "./Button";
 import { GardenIcon } from "./GardenIcon";
 
@@ -107,44 +106,6 @@ export function FlowerTooltip({
         </>
       )}
     </div>
-  );
-}
-
-const MOOD_LABELS: Record<MoodChoice, string> = {
-  auto: "Auto",
-  morning: "Morning",
-  day: "Day",
-  dusk: "Dusk",
-  night: "Night",
-};
-
-/** The light on the garden: an icon over the browser's own list. */
-export function MoodPicker({
-  mood,
-  onChange,
-}: {
-  mood: MoodChoice;
-  onChange: (mood: MoodChoice) => void;
-}) {
-  return (
-    <label
-      className="ib mood"
-      data-manual={mood !== "auto" || undefined}
-      title={`Time of day: ${MOOD_LABELS[mood]}`}
-    >
-      <GardenIcon name="mood" />
-      <select
-        aria-label="Time of day"
-        value={mood}
-        onChange={(event) => onChange(event.target.value as MoodChoice)}
-      >
-        {Object.entries(MOOD_LABELS).map(([value, label]) => (
-          <option key={value} value={value}>
-            {label}
-          </option>
-        ))}
-      </select>
-    </label>
   );
 }
 
