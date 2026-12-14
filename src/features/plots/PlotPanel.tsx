@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Dialog } from "@/components/ui";
 import { PersonAvatar } from "@/components/ui/GardenChrome";
 import { GardenIcon } from "@/components/ui/GardenIcon";
@@ -10,7 +10,8 @@ import {
   type GardenKudos,
   type GardenMember,
 } from "@/features/garden2d/data";
-import { FlowerGlyph } from "@/features/garden2d/FlowerGlyph";
+import { buildModel, flowerSpec } from "@/features/garden3d/model";
+import { FlowerPortrait } from "./FlowerPortrait";
 import { FlowerSchema } from "@/lib/ai/flower";
 
 const formatDate = new Intl.DateTimeFormat("en", {
@@ -37,6 +38,20 @@ export function PlotPanel({
 }) {
   const [giverId, setGiverId] = useState("");
   const [selectedFlower, setSelectedFlower] = useState("");
+  // The garden's own specs, so a portrait matches its flower (golden ones too).
+  const specs = useMemo(() => {
+    const planted = buildModel(
+      [{ ...member, hidden: false }],
+      flowers,
+      0, // "now" only feeds the month's tally, not the specs
+    ).flowerById;
+    return new Map(
+      flowers.map((row) => [
+        row.id,
+        planted.get(row.id)?.spec ?? flowerSpec(row.flower),
+      ]),
+    );
+  }, [member, flowers]);
   const giverName = (id: string) => namesById.get(id) ?? "Removed person";
   const counts = new Map<string, number>();
   for (const flower of flowers)
@@ -153,10 +168,11 @@ export function PlotPanel({
                     }
                   >
                     <span className="art">
-                      <FlowerGlyph
+                      <FlowerPortrait
+                        id={row.id}
                         flower={row.flower}
-                        className="portrait-glyph"
-                        decorative={false}
+                        spec={specs.get(row.id) ?? null}
+                        label={`${species} flower`}
                       />
                     </span>
                     <span className="txt">

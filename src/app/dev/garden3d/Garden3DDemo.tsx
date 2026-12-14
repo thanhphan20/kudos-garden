@@ -2,9 +2,14 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
-import type { GardenKudos, GardenMember } from "../../../features/garden2d/data";
+import {
+  groupKudosByMember,
+  type GardenKudos,
+  type GardenMember,
+} from "../../../features/garden2d/data";
 import { RNG } from "../../../features/garden3d/engine/rng";
 import { useGarden3DStore } from "../../../features/garden3d/store";
+import { PlotPanel } from "../../../features/plots/PlotPanel";
 import { randomFlower } from "../../../lib/ai/flower";
 
 const Garden3D = dynamic(() => import("../../../features/garden3d/Garden3D"), {
@@ -44,6 +49,17 @@ function fakeGarden() {
       flower: randomFlower({ seed: i * 7919 + 1, kind: i % 13 === 0 ? "shout" : "thanks", palette: to.palette }),
       created_at: new Date(Date.UTC(2026, 0, 1) + i * 3_600_000).toISOString(),
     };
+  });
+  // The first plot has one of each of the plants worth comparing.
+  (["sunflower", "beanstalk", "tulip", "daisy"] as const).forEach((species, i) => {
+    kudos.push({
+      id: `sample-${species}`,
+      to_member: members[0]!.id,
+      from_member: members[i + 1]!.id,
+      note: `A ${species} for you`,
+      flower: { ...randomFlower({ seed: i + 3, kind: "thanks", palette: members[i]!.palette }), species },
+      created_at: new Date(Date.UTC(2026, 5, 1, i)).toISOString(),
+    });
   });
   return { members, kudos };
 }
@@ -126,6 +142,8 @@ export default function Garden3DDemo() {
   const [{ members, kudos }, setGarden] = useState(fakeGarden);
   const [selectedId, setSelectedId] = useState<string>();
   const [paused, setPaused] = useState(false);
+  const [plotOpen, setPlotOpen] = useState(false);
+  const plotMember = members.find((member) => member.id === selectedId);
 
   return (
     <main className="fixed inset-0">
@@ -149,6 +167,33 @@ export default function Garden3DDemo() {
         >
           Add person
         </button>
+        <button
+          type="button"
+          className={button}
+          onClick={() =>
+            setGarden((g) => ({
+              ...g,
+              kudos: [
+                ...g.kudos,
+                {
+                  ...g.kudos[0]!,
+                  id: `new-${g.kudos.length}`,
+                  to_member: selectedId ?? g.members[0]!.id,
+                  flower: randomFlower({ seed: g.kudos.length, kind: "thanks", palette: PALETTES[1]! }),
+                  created_at: new Date().toISOString(),
+                },
+              ],
+            }))
+          }
+        >
+          Add flower
+        </button>
+        <button type="button" className={button} onClick={() => setPlotOpen(true)} disabled={!selectedId}>
+          Open plot panel
+        </button>
+        <button type="button" className={button} onClick={() => setSelectedId(members[0]!.id)}>
+          First plot
+        </button>
         <button type="button" className={button} disabled={!selectedId} onClick={() => setSelectedId(undefined)}>
           Whole island
         </button>
@@ -157,6 +202,17 @@ export default function Garden3DDemo() {
         </button>
         <Fps />
       </div>
+      {plotOpen && plotMember && (
+        <PlotPanel
+          key={plotMember.id}
+          member={plotMember}
+          flowers={groupKudosByMember(kudos).get(plotMember.id) ?? []}
+          namesById={new Map(members.map((m) => [m.id, m.display_name]))}
+          weekStart={0}
+          onClose={() => setPlotOpen(false)}
+          onCloseAutoFocus={() => {}}
+        />
+      )}
     </main>
   );
 }
