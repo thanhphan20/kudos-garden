@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
   jsonb,
@@ -5,6 +6,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
@@ -16,6 +18,10 @@ export const workspaces = pgTable("workspaces", {
   id: uuid("id").defaultRandom().primaryKey(),
   name: text("name").notNull(),
   slug: text("slug").notNull().unique(),
+  inviteCode: text("invite_code")
+    .notNull()
+    .unique()
+    .default(sql`replace(gen_random_uuid()::text, '-', '')`),
   rules: jsonb("rules").$type<{
     maxReceivePerDay?: number;
     maxGivePerDay?: number;
@@ -58,7 +64,11 @@ export const members = pgTable("members", {
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),
-});
+}, (t) => [
+  uniqueIndex("members_workspace_user_active")
+    .on(t.workspaceId, t.userId)
+    .where(sql`${t.userId} IS NOT NULL AND ${t.deletedAt} IS NULL`),
+]);
 
 export const kudos = pgTable("kudos", {
   id: uuid("id").defaultRandom().primaryKey(),
