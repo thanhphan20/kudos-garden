@@ -13,7 +13,7 @@ import { BED_N, BED_SPOTS, BED_W, LOT, MAX_PLOTS, PATH_W, TILE, lotCells, lotCen
 import { lotLayout, toolSpots } from "../placement";
 import { plotMilestones } from "../unlocks";
 import { addSignText, buildSignPost } from "./signs";
-import { buildScarecrow, buildTool } from "./props";
+import { buildBirdbath, buildGnome, buildScarecrow, buildTool } from "./props";
 
 // From 62-ui.js: each giver's dot colour on the stepping stones.
 const AV_COLOURS = ['#d9623b', '#4d9a7c', '#6f9fd0', '#c9668a', '#e0aa3c', '#7c9150', '#b9b4d6', '#c2664f'];
@@ -304,7 +304,7 @@ function buildKeepsakes(k, pid) {
   }
   if (four) {
     // only the middle is free: a bird bath where the four plots meet
-    if (has('birdhouse')) { S.addStatic(cyl(0.12, 0.6, {}, 10), 'stone'); S.addStatic(cyl(0.38, 0.12, { y: 0.6 }, 14, 0.42), 'stone'); S.addStatic(cyl(0.32, 0.02, { y: 0.71 }, 14), 'water'); }
+    if (has('birdhouse')) buildBirdbath(S, 0, 0);
     return finishKeepsakes(S, k, L);
   }
   const K = L.keepsakes;
@@ -342,13 +342,7 @@ function buildKeepsakes(k, pid) {
   }
   // a gnome for each golden flower
   const gnomes = [K.gnome1, K.gnome2, K.gnome3];
-  for (let i = 0; i < k.golden; i++) {
-    const { x, z } = gnomes[i];
-    S.addStatic(cone(0.15, 0.32, { x, z }, 10), 'bay');
-    S.addStatic(ball(0.085, { x, y: 0.38, z }, 10, 7), 'oat');
-    S.addStatic(cone(0.08, 0.16, { x: x + 0.05, y: 0.26, z: z + 0.05, rz: Math.PI }, 8), 'card');
-    S.addStatic(cone(0.09, 0.26, { x, y: 0.43, z }, 10), 'red');
-  }
+  for (let i = 0; i < k.golden; i++) buildGnome(S, gnomes[i].x, gnomes[i].z);
   return finishKeepsakes(S, k, L);
 }
 function finishKeepsakes(S, k, L) {

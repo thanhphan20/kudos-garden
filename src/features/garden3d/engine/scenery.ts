@@ -11,6 +11,8 @@ import { cap } from "./print";
 import { drawFlower } from "./flowers";
 import { LOT, PATH_W, lotCentre } from "./plot";
 import { countrysideReserved } from "../placement";
+import { VIGNETTE_R, vignetteFor } from "../vignettes";
+import { buildVignette } from "./vignettes";
 
 // ---- 35-scenery.js
 // =====================================================================================================
@@ -327,10 +329,10 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
       }
       return null;
     };
-    const trees = (n, kinds) => {
+    const trees = (n, kinds, ok = () => true) => {
       for (let k = 0, made = 0; k < 90 && made < n; k++) {
         const s2 = r.range(0.85, 1.15), q = 1.3 * s2, at = spot(q, 1);
-        if (!at) continue;
+        if (!at || !ok(at)) continue;
         const kind = r.pick(kinds);
         tree(Tr, kind, at[0], at[1], s2, r);
         take(at[0], at[1], q, kind === 'pine' ? 1.3 * s2 : 0.5 * s2);
@@ -358,7 +360,13 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
     const grass = n => { for (let k = 0; k < n; k++) { const at = spot(0.2, 6); if (at) grassClump(P, at[0], at[1], 0.4 + r.f() * 0.3, r); } };
     if (lot.kind === 'meadow') {
       if (lot.pond) { pond(S, P, x + 0.4, z - 0.3, 2.5, 1.8, r, out); take(x + 0.4, z - 0.3, 2.85, 0); }
-      trees(lot.pond ? 1 : 1 + r.int(2), ['round', 'round', 'blossom', 'pine', 'fruit', 'birch', 'poplar']);
+      // most bare cells hold a little scene (see ../vignettes); the scatter goes round it
+      const scene = vignetteFor(lot);
+      if (scene) { buildVignette(scene, { S, P, Tr, block }, x, z); take(x, z, VIGNETTE_R, 0); }
+      // beside a scene, at most one tree, behind it where it hides nothing
+      const behind = scene ? ([u, v]) => u - x + v - z < -3 : undefined;
+      const count = scene ? (scene === 'bench' || scene === 'orchard' ? 0 : 1) : lot.pond ? 1 : 1 + r.int(2);
+      trees(count, ['round', 'round', 'blossom', 'pine', 'fruit', 'birch', 'poplar'], behind);
       bushes(2);
       meadowFlowers(4, WILD_HEX);
       grass(6);
