@@ -1,8 +1,8 @@
 import { notFound } from "next/navigation";
+import Garden3DDemo from "./Garden3DDemo";
 
-export default async function Garden3DPage() {
+export default function Garden3DPage() {
   if (process.env.NODE_ENV === "production") notFound();
 
-  const { default: Garden3DDemo } = await import("./Garden3DDemo");
   return <Garden3DDemo />;
 }

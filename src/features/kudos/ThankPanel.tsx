@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import { Button, Combobox, Dialog, type ComboboxOption } from "@/components/ui";
 import { GardenNotice, ThankTrigger } from "@/components/ui/GardenChrome";
@@ -36,6 +37,7 @@ export function ThankPanel({
   defaultOpen = false,
   trigger = <ThankTrigger />,
 }: ThankPanelProps & { defaultOpen?: boolean; trigger?: ReactNode }) {
+  const router = useRouter();
   return (
     <ThankDialog
       options={members
@@ -47,7 +49,11 @@ export function ThankPanel({
       defaultToId={defaultToId}
       defaultOpen={defaultOpen}
       trigger={trigger}
-      plant={(formData) => thankAction(slug, formData)}
+      plant={async (formData) => {
+        const result = await thankAction(slug, formData);
+        if (result.ok && slug === "garden") router.refresh();
+        return result;
+      }}
     />
   );
 }

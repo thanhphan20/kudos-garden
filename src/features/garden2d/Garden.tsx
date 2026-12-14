@@ -7,20 +7,35 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { AskDialog, Dialog, Dock, Panel } from "@/components/ui";
+import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
+import { AskDialog, Dialog, Dock } from "@/components/ui";
 import { GardenTitle } from "@/components/ui/GardenChrome";
 import { ThankButton } from "@/features/kudos/ThankPanel";
 import { AddPersonForm } from "@/features/plots/AddPersonForm";
 import { PeoplePanel } from "@/features/plots/PeoplePanel";
 import { PlotPanel } from "@/features/plots/PlotPanel";
 import {
-  flowerCount,
   groupKudosByMember,
   type GardenKudos,
   type GardenMember,
-} from "./data";
-import { FlowerGlyph } from "./FlowerGlyph";
-import styles from "./garden.module.css";
+} from "@/features/garden2d/data";
+import {
+  GardenOverlays,
+  GardenZoomControls,
+} from "@/components/ui/GardenOverlays";
+
+const Garden3D = dynamic(() => import("@/features/garden3d/Garden3D"), {
+  ssr: false,
+  loading: () => (
+    <p
+      role="status"
+      className="absolute inset-0 grid place-items-center text-sm text-ink-2"
+    >
+      Loading garden…
+    </p>
+  ),
+});
 
 type OpenPanel =
   { type: "people" | "add" | "help" } | { type: "plot"; memberId: string };
@@ -44,98 +59,82 @@ export function Garden({
   inviteButton?: ReactNode;
   joinPrompt?: ReactNode;
 }) {
+  const router = useRouter();
   const [panel, setPanel] = useState<OpenPanel | null>(null);
-  const opener = useRef<HTMLButtonElement>(null);
+  const [paused, setPaused] = useState(false);
+  const opener = useRef<HTMLElement>(null);
   const openPanel = (event: MouseEvent<HTMLButtonElement>, next: OpenPanel) => {
     opener.current = event.currentTarget;
     setPanel(next);
   };
   const closePanel = () => setPanel(null);
+  const selectPlot = (memberId: string, trigger?: HTMLElement) => {
+    if (trigger) opener.current = trigger;
+    setPanel({ type: "plot", memberId });
+  };
   const closeAutoFocus = (event: Event) => {
     event.preventDefault();
     opener.current?.focus();
+    if (document.activeElement !== opener.current) {
+      document.getElementById("b-people")?.focus();
+    }
   };
   const flowersByMember = useMemo(() => groupKudosByMember(kudos), [kudos]);
   const namesById = useMemo(
     () => new Map(members.map((member) => [member.id, member.display_name])),
     [members],
   );
-  const gardenMembers = members.filter((member) => !member.hidden);
+  const gardenMembers = useMemo(
+    () => members.filter((member) => !member.hidden),
+    [members],
+  );
   const plotMember =
     panel?.type === "plot"
       ? members.find((member) => member.id === panel.memberId)
       : undefined;
   const thankProps = { slug, members: gardenMembers, meId };
+  const selectedId = plotMember?.hidden ? undefined : plotMember?.id;
 
   return (
     <>
       <GardenTitle island={workspaceName} />
-      {inviteButton && <div className="garden-invite">{inviteButton}</div>}
+      {inviteButton && (
+        <div className="garden-invite max-[560px]:bottom-[calc(var(--gb)+108px)]!">
+          {inviteButton}
+        </div>
+      )}
 
-      <main className={styles.garden}>
-        {kudos.length === 0 && (
-          <Panel className="mb-5 px-4 py-3 sm:px-5">
-            <h2 className="font-heading font-semibold">No flowers yet</h2>
-            <p className="mt-1 text-sm text-ink-2">
-              When someone receives a thank-you, a flower will grow in their
-              plot.
-            </p>
-          </Panel>
-        )}
-        {gardenMembers.length > 0 ? (
-          <ul
-            id="garden-plots"
-            aria-label="Garden plots"
-            className={styles.grid}
-          >
-            {gardenMembers.map((member) => {
-              const flowers = flowersByMember.get(member.id) ?? [];
-
-              return (
-                <li key={member.id} className="min-w-0">
-                  <button
-                    type="button"
-                    aria-haspopup="dialog"
-                    className={styles.plot}
-                    onClick={(event) =>
-                      openPanel(event, { type: "plot", memberId: member.id })
-                    }
-                  >
-                    <span className={styles.bed} aria-hidden="true">
-                      {flowers.slice(0, 8).map((row) => (
-                        <FlowerGlyph
-                          key={row.id}
-                          flower={row.flower}
-                          className={styles.flower}
-                        />
-                      ))}
-                    </span>
-                    <span className={styles.tag}>
-                      <span className="min-w-0 wrap-anywhere font-semibold">
-                        {member.display_name}
-                      </span>
-                      <span className="shrink-0 text-xs text-ink-2">
-                        {flowerCount(flowers.length)}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <p className="text-sm text-ink-2">
-            No visible plots. Open People to find or add someone.
-          </p>
-        )}
+      <main className="fixed inset-0">
+        <div
+          className={`absolute inset-0 motion-safe:transition-transform motion-safe:duration-500 ${selectedId ? "max-[560px]:-translate-y-[32dvh] min-[561px]:-translate-y-[26dvh]" : ""}`}
+        >
+          <Garden3D
+            members={members}
+            kudos={kudos}
+            selectedId={selectedId}
+            onSelectPlot={selectPlot}
+            paused={paused}
+            projectedTags
+          />
+          <GardenOverlays
+            members={gardenMembers}
+            kudos={kudos}
+            flowersByMember={flowersByMember}
+            namesById={namesById}
+            meId={meId}
+            selectedId={selectedId}
+            onSelect={selectPlot}
+          />
+        </div>
+        <GardenZoomControls
+          paused={paused}
+          onToggleMotion={() => setPaused((current) => !current)}
+        />
       </main>
 
       <Dock
         peopleOpen={panel?.type === "people"}
-        onAll={() => {
-          closePanel();
-          window.scrollTo(0, 0);
-        }}
+        onAll={closePanel}
         onPeople={(event) => openPanel(event, { type: "people" })}
         onHelp={(event) => openPanel(event, { type: "help" })}
         onMine={
@@ -164,7 +163,7 @@ export function Garden({
           members={members}
           meId={meId}
           flowersByMember={flowersByMember}
-          onOpenPlot={(memberId) => setPanel({ type: "plot", memberId })}
+          onOpenPlot={selectPlot}
           onAddPerson={() => setPanel({ type: "add" })}
         />
       </Dialog>
@@ -208,9 +207,10 @@ export function Garden({
           <AddPersonForm
             slug={slug}
             onCancel={closePanel}
-            onAdded={() =>
-              setPanel((current) => (current === panel ? null : current))
-            }
+            onAdded={() => {
+              setPanel((current) => (current === panel ? null : current));
+              if (slug === "garden") router.refresh();
+            }}
           />
         )}
       </Dialog>

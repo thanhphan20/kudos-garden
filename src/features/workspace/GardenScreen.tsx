@@ -30,6 +30,7 @@ async function LoadedGarden({ slug }: { slug: Promise<string> }) {
 
   return (
     <Garden
+      key={workspace.slug}
       workspaceName={workspace.name}
       slug={workspace.slug}
       members={members}
