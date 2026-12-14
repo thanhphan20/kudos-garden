@@ -8,7 +8,8 @@ import {
   useGardenReducedMotion,
 } from "@/features/garden3d/store";
 import { FlowerSchema } from "@/lib/ai/flower";
-import { FlowerTooltip, GardenZoom, MoodPicker } from "./GardenChrome";
+import { FlowerTooltip, GardenZoom } from "./GardenChrome";
+import { MoodPicker } from "./MoodPicker";
 
 const dateFormat = new Intl.DateTimeFormat("en", {
   dateStyle: "medium",
