@@ -83,7 +83,7 @@ function buildGlow(at) {
   mesh.renderOrder = 2;
   mesh.visible = false;
   mesh.frustumCulled = false;
-  return { mesh, dispose: () => { geo.dispose(); mat.dispose(); tex.dispose(); mesh.dispose(); } };
+  return { at, mesh, dispose: () => { geo.dispose(); mat.dispose(); tex.dispose(); mesh.dispose(); } };
 }
 
 // ------------------------------------------------------------------------------------------ the windmill
@@ -190,8 +190,11 @@ function buildDecor(seed, wild, unlocked) {
     for (const S of stream.sheets) group.add(S.group);
   }
   let angle = 0, glowing = GLOW_SECONDS;
+  // what shines after dark: the lanterns, and the windmill's window
+  const glows = chime ? glow.at.map(([x, y, z]) => [x, y, z, 1.7]) : [];
+  if (mill) { const { x, z } = windmillSpot(seed, wild); glows.push([x + 0.92 * OUT, 2.45, z + 0.92 * OUT, 1.4]); }
   return {
-    group, sheets,
+    group, sheets, glows,
     /** Where animals cannot walk: [x, z, r] in island space. */
     blocks() {
       const out = [];

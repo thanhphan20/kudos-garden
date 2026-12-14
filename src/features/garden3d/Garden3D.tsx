@@ -34,9 +34,10 @@ import {
   type GardenKudos,
   type GardenMember,
 } from "../garden2d/data";
+import { moodAt } from "./engine/moods";
 import { buildModel } from "./model";
 import { createStage, type Stage } from "./stage";
-import { useGarden3DStore, useGardenReducedMotion } from "./store";
+import { loadMood, useGarden3DStore, useGardenReducedMotion } from "./store";
 
 export type Garden3DProps = {
   members: GardenMember[];
@@ -60,6 +61,7 @@ export default function Garden3D({
   const stage = useRef<Stage | null>(null);
   const [failed, setFailed] = useState(false);
   const reducedMotion = useGardenReducedMotion();
+  const mood = useGarden3DStore((state) => state.mood);
   const counts = useMemo(() => groupKudosByMember(kudos), [kudos]);
   const events = useRef({ onSelectPlot, onHoverFlower });
   useEffect(() => {
@@ -67,6 +69,7 @@ export default function Garden3D({
   });
 
   useEffect(() => {
+    loadMood();
     const element = host.current!;
     const probe = document.createElement("canvas").getContext("webgl2", {
       powerPreference: "high-performance",
@@ -114,6 +117,15 @@ export default function Garden3D({
     [members, kudos],
   );
   useEffect(() => stage.current?.select(selectedId ?? null), [selectedId]);
+  useEffect(() => {
+    const apply = () =>
+      stage.current?.setMood(mood === "auto" ? moodAt(new Date()) : mood);
+    apply();
+    if (mood !== "auto") return;
+    // the clock moves on: look again every minute
+    const timer = window.setInterval(apply, 60_000);
+    return () => window.clearInterval(timer);
+  }, [mood]);
 
   const plots = members.filter((member) => !member.hidden);
 

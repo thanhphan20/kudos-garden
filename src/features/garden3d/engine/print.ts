@@ -146,7 +146,7 @@ void main(){
 
   vec3 c = PAPER * mix(vec3(1.0), PINK, cov.x) * mix(vec3(1.0), YELLOW, cov.y) * mix(vec3(1.0), BLUE, cov.z);
   c *= mix(vec3(1.0), mix(vec3(1.0), PINK, 0.34) * mix(vec3(1.0), BLUE, 0.42), edged);       // solid, so it stays a line
-  gl_FragColor = vec4(c, 1.0);
+  gl_FragColor = vec4(c * uGrade, 1.0);
 }`;
 
 function printMaterial(sway) {

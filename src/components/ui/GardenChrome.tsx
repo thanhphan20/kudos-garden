@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes, CSSProperties } from "react";
+import type { MoodChoice } from "@/features/garden3d/engine/moods";
 import { Button } from "./Button";
 import { GardenIcon } from "./GardenIcon";
 
@@ -109,18 +110,58 @@ export function FlowerTooltip({
   );
 }
 
+const MOOD_LABELS: Record<MoodChoice, string> = {
+  auto: "Auto",
+  morning: "Morning",
+  day: "Day",
+  dusk: "Dusk",
+  night: "Night",
+};
+
+/** The light on the garden: an icon over the browser's own list. */
+export function MoodPicker({
+  mood,
+  onChange,
+}: {
+  mood: MoodChoice;
+  onChange: (mood: MoodChoice) => void;
+}) {
+  return (
+    <label
+      className="ib mood"
+      data-manual={mood !== "auto" || undefined}
+      title={`Time of day: ${MOOD_LABELS[mood]}`}
+    >
+      <GardenIcon name="mood" />
+      <select
+        aria-label="Time of day"
+        value={mood}
+        onChange={(event) => onChange(event.target.value as MoodChoice)}
+      >
+        {Object.entries(MOOD_LABELS).map(([value, label]) => (
+          <option key={value} value={value}>
+            {label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 export function GardenZoom({
   paused,
   onZoomIn,
   onZoomOut,
   onToggleMotion,
   reducedMotion = false,
+  children,
 }: {
   paused: boolean;
   onZoomIn: () => void;
   onZoomOut: () => void;
   onToggleMotion: () => void;
   reducedMotion?: boolean;
+  children?: React.ReactNode;
 }) {
   return (
     <div
@@ -164,6 +205,7 @@ export function GardenZoom({
       >
         <GardenIcon name={paused ? "play" : "pause"} />
       </button>
+      {children}
     </div>
   );
 }

@@ -4,8 +4,9 @@
  * framing parts of 62-ui.js. The drawing itself lives in ./engine.
  */
 import * as THREE from "three";
-import { rgb } from "./engine/palette";
-import { U, VIEW_F, loadTextureAsync } from "./engine/shared";
+import { LIGHT, U, VIEW_F, loadTextureAsync, setLighting } from "./engine/shared";
+import { MOODS, blendMoods, clock, type Mood, type MoodName } from "./engine/moods";
+import { createNight, type Glow, type Patch } from "./engine/night";
 import { FLAT_BIAS } from "./engine/strokes";
 import { Sun, seesStrokes } from "./engine/look";
 import { state, narrowScreen } from "./engine/kit";
@@ -73,6 +74,7 @@ type GardenHandle = {
   pickFlower(view: ViewHandle, x: number, y: number): Head | null;
   pickPlot(view: ViewHandle, x: number, y: number): string | null;
   pulseLanterns(): void;
+  lights(): { glows: Glow[]; ponds: Patch[]; meadows: Patch[]; squares: Patch[] };
 };
 const uniforms = U as unknown as Record<
   "uTime" | "uBoil" | "uWind" | "uHideMarks" | "uTooth" | "uCloud",
@@ -81,6 +83,7 @@ const uniforms = U as unknown as Record<
 const PUBLISH_MS = 50;
 // Below this many pixels per metre a painted name is too small to read.
 const SIGN_MIN_PPM = 7.5;
+const FADE_SECONDS = 2;
 
 export type Stage = {
   setData(model: ReturnType<typeof buildModel>): void;
@@ -88,6 +91,8 @@ export type Stage = {
   /** Highlights a plot, as the pointer would (keyboard focus on its button). */
   highlight(memberId: string | null): void;
   setCalm(calm: boolean): void;
+  /** Fades over to a mood; at once before the first picture, or with motion off. */
+  setMood(name: MoodName): void;
   dispose(): void;
 };
 export type AnimalPreview = { total?: number; focus?: Animal | "island" };
@@ -117,8 +122,6 @@ export function createStage(
   });
   host.append(canvas);
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
-  const [r, g, b] = rgb("paper") as number[];
-  renderer.setClearColor(new THREE.Color(r, g, b), 1);
   const gl = renderer.getContext();
   if (gl.getParameter(gl.DEPTH_BITS) < 24) (FLAT_BIAS as { value: number }).value = 0.012;
   canvas.addEventListener("webglcontextlost", (e) => e.preventDefault());
@@ -130,7 +133,11 @@ export function createStage(
   const sun = new (Sun as unknown as new (r: THREE.WebGLRenderer) => { render(s: THREE.Scene, c: THREE.Camera, v: ViewHandle, redraw: boolean): void; rt: THREE.WebGLRenderTarget })(renderer);
   const garden = new (Garden as unknown as new (s: THREE.Scene) => GardenHandle)(scene);
   const animals = new GardenAnimals(garden.root);
+  const night = createNight(scene);
   let previewTotal: number | undefined;
+  let mood: MoodName | null = null;
+  let shown: Mood = MOODS.day;
+  let fade: { from: Mood; k: number } | null = null;
 
   let disposed = false;
   let ready = false;
@@ -157,6 +164,14 @@ export function createStage(
     invalidate();
   };
   view.onUserMove = invalidate;
+
+  function show(next: Mood) {
+    shown = next;
+    setLighting(next);
+    renderer.setClearColor(new THREE.Color(...next.paper), 1);
+    night.show(next);
+  }
+  show(shown);
 
   function frameAll(seconds: number, onlyIfUntouched = false) {
     if (!synced || (onlyIfUntouched && view.touched)) return;
@@ -200,6 +215,8 @@ export function createStage(
       frameAll(0);
       if (selected) frameOn(garden.plotPoints(selected));
     } else if (ringChanged && !selected) frameAll(0.9, true);
+    const lights = garden.lights();
+    night.place(lights.glows, lights.ponds, lights.meadows, lights.squares);
     version++;
     setHovered(null);
     invalidate();
@@ -352,6 +369,12 @@ export function createStage(
     let wind = uniforms.uWind.value as number;
     wind += (want - wind) * Math.min(1, dt * 2.5);
     uniforms.uWind.value = Math.abs(want - wind) < 0.004 ? want : wind;
+    if (fade && mood) {
+      fade.k = state.calm ? 1 : Math.min(1, fade.k + dt / FADE_SECONDS);
+      show(blendMoods(fade.from, MOODS[mood], fade.k));
+      if (fade.k === 1) fade = null;
+    }
+    night.drift(state.time, state.calm);
 
     const moving = view.update(dt);
     garden.update(dt, state.time, Date.now());
@@ -359,9 +382,9 @@ export function createStage(
     uniforms.uHideMarks.value = view.ppm < 6 ? 1 : 0;
     if (view.ppm < SIGN_MIN_PPM) view.camera.layers.disable(SIGN_LAYER);
     else view.camera.layers.enable(SIGN_LAYER);
-    // Shadows only move with the view and the garden; otherwise (animals, growth)
-    // the drawing's own 15-a-second beat is enough.
-    const shadowKey = `${view.target.x},${view.target.z},${view.ppm},${view.w},${view.h},${version}`;
+    // Shadows only move with the view, the garden and the mood's sun; otherwise
+    // (animals, growth) the drawing's own 15-a-second beat is enough.
+    const shadowKey = `${view.target.x},${view.target.z},${view.ppm},${view.w},${view.h},${version},${LIGHT.x}`;
     const redraw = state.calm || shadowKey !== shadow.key || now - shadow.at >= 1000 / 15;
     if (redraw) Object.assign(shadow, { key: shadowKey, at: now });
     sun.render(scene, view.camera, view, redraw);
@@ -371,7 +394,7 @@ export function createStage(
     placeTag();
 
     // Render on demand: keep going only while something is still changing.
-    const busy = !state.calm || uniforms.uWind.value !== want || moving || !!view.fly || !!view.zoomGoal ||
+    const busy = !state.calm || !!fade || uniforms.uWind.value !== want || moving || !!view.fly || !!view.zoomGoal ||
       (!view.dragging && view.vel.lengthSq() > 1e-5) || garden.busy() || garden.sliding;
     // view.apply() may already have asked for the next frame: never queue two.
     if (!frame) {
@@ -427,12 +450,24 @@ export function createStage(
       if (calm) uniforms.uWind.value = 0;
       invalidate();
     },
+    setMood(name) {
+      if (name === mood) return;
+      const first = mood === null || !synced;
+      mood = name;
+      clock.night = name === "night";
+      if (first || state.calm) {
+        fade = null;
+        show(MOODS[name]);
+      } else fade = { from: shown, k: 0 };
+      invalidate();
+    },
     dispose() {
       disposed = true;
       cancelAnimationFrame(frame);
       window.clearTimeout(published.timer);
       observer.disconnect();
       animals.dispose();
+      night.dispose();
       scene.traverse((object) => {
         const mesh = object as THREE.Mesh;
         mesh.geometry?.dispose();

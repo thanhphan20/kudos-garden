@@ -2,6 +2,7 @@
 // @ts-nocheck
 // Ported from docs/reference/kudos-garden.html, lines 835-933.
 import * as THREE from "three";
+import { MOODS } from "./moods";
 import { rgb } from "./palette";
 
 // Values every shader in the drawing shares: where the sheet of paper is, how far in we are, which "boil" frame we are on.
@@ -30,7 +31,23 @@ const U = {
   uBoil:   { value: 0 },                          // steps a few times a second: lines are "redrawn"
   uTime:   { value: 0 },
   uPaper:  { value: new THREE.Vector3(...rgb('paper')) },
+  // the mood (see moods.ts): what everything painted is multiplied by, the tint and the strength of its shading
+  uGrade:     { value: new THREE.Vector3(1, 1, 1) },
+  uShadeTint: { value: new THREE.Vector3(...MOODS.day.shade) },
+  uShading:   { value: 1 },
 };
+
+let lit = MOODS.day;
+// Lights the drawing for a mood, and returns the one it was lit for.
+function setLighting(mood) {
+  const was = lit;
+  lit = mood;
+  LIGHT.set(...mood.sun).normalize();
+  U.uGrade.value.set(...mood.tint).multiplyScalar(mood.ambient);
+  U.uShadeTint.value.set(...mood.shade);
+  U.uShading.value = mood.shadow;
+  return was;
+}
 
 // GLSL shared by every material ------------------------------------------------------------------
 const GLSL_COMMON = /* glsl */`
@@ -38,7 +55,7 @@ precision highp float;
 uniform sampler2D uTooth;
 uniform vec3 uViewR, uViewU, uViewF;
 uniform float uUpp, uDpr, uBoil, uTime;
-uniform vec3 uPaper;
+uniform vec3 uPaper, uGrade;          // uGrade: the mood's light (1 by day)
 
 float hash11(float p){ p = fract(p * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
 float vnoise(float x){ float i = floor(x); float f = x - i; f = f*f*(3.0-2.0*f); return mix(hash11(i), hash11(i+1.0), f); }
@@ -102,4 +119,4 @@ function loadTextureAsync(url, opts) {
 }
 
 
-export { ELEV, GLSL_COMMON, GLSL_GRAIN, GLSL_TOOTH, LIGHT, U, VIEW_F, VIEW_R, VIEW_U, loadTexture, loadTextureAsync };
+export { ELEV, GLSL_COMMON, GLSL_GRAIN, GLSL_TOOTH, LIGHT, U, VIEW_F, VIEW_R, VIEW_U, loadTexture, loadTextureAsync, setLighting };

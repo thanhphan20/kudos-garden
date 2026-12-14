@@ -102,6 +102,11 @@ textarea {
 .ib.add[aria-expanded="true"] { background: var(--ink); color: var(--panel); box-shadow: inset 0 -3px 0 var(--clay); }
 .ib.add:focus-visible { outline-offset: 2px; }
 .ib.word { padding: 0 14px 0 10px; font: 600 14.5px/1 var(--body); }
+/* the time of day: the browser's own list, unseen, over an icon */
+.ib.mood { position: relative; }
+.ib.mood[data-manual] { color: var(--rust); background: rgba(217, 98, 59, 0.11); }
+.ib.mood:focus-within { outline: 2px solid var(--clay); outline-offset: -2px; }
+.ib.mood select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
 .sep { width: 1px; align-self: stretch; margin: 8px 4px; background: var(--rule); flex: none; }
 svg.icon { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; filter: url(#hand); overflow: visible; flex: none; }
 @media (hover: none) { #b-in, #b-out { display: none; } }

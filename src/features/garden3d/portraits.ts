@@ -4,8 +4,9 @@
  * drawn by one shared renderer and handed out as an image. Client only.
  */
 import * as THREE from "three";
+import { MOODS } from "./engine/moods";
 import { rgb } from "./engine/palette";
-import { U, VIEW_F, VIEW_R, VIEW_U, loadTextureAsync } from "./engine/shared";
+import { U, VIEW_F, VIEW_R, VIEW_U, loadTextureAsync, setLighting } from "./engine/shared";
 import { seesStrokes } from "./engine/look";
 import { cyl } from "./engine/kit";
 import { Sheet, toPic } from "./engine/sheet";
@@ -100,7 +101,10 @@ async function createRig() {
     const upp = uniforms.uUpp.value, dpr = uniforms.uDpr.value;
     uniforms.uUpp.value = 1 / ppm;
     uniforms.uDpr.value = 2;
+    // Portraits sit on white cards: always by daylight.
+    const mood = setLighting(MOODS.day);
     renderer.render(scene, camera);
+    setLighting(mood);
     uniforms.uUpp.value = upp;
     uniforms.uDpr.value = dpr;
     // Must be read in the same task as the render.

@@ -264,6 +264,18 @@ class Garden {
   revealOf(o) { return o.bed ? o.bed.sweepCentre() : o.plot ? o.plot.sweepCentre() : o.centre; }
   setAllReveal(r) { for (const o of this.sheets()) o.s.setReveal(r, this.revealOf(o)); }
 
+  // where the night lights go: every lamp and window, the ponds, and the meadow lots, in world space
+  lights() {
+    const glows = [], ponds = [], meadows = [], squares = [];
+    for (const i of this.islands.values()) {
+      squares.push([i.ox, i.oz, SQUARE_R]);
+      for (const [x, y, z, size] of [...i.scenery.glows, ...(i.centre?.glows || []), ...i.decor.glows]) glows.push([x + i.ox, y, z + i.oz, size]);
+      for (const p of i.scenery.ponds) ponds.push([p.x + i.ox, p.z + i.oz, Math.max(p.a, p.b)]);
+      for (const lot of i.I.lots) if (lot.kind === 'meadow') { const [x, z] = lotCentre(lot.a, lot.b); meadows.push([x + i.ox, z + i.oz, LOT / 2]); }
+    }
+    return { glows, ponds, meadows, squares };
+  }
+
   pulseLanterns() { for (const i of this.islands.values()) i.decor?.pulse(); }
 
   busy() { return !!this.intro || [...this.islands.values()].some(i => i.decor?.pulsing()) || [...this.plots.values()].some(p => p.beds.some(b => b.dig || b.fresh.some(f => f.t < 1.6))); }

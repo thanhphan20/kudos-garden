@@ -4,10 +4,11 @@ import { useMemo } from "react";
 import type { GardenKudos } from "@/features/garden2d/data";
 import {
   useGarden3DStore,
+  setMood,
   useGardenReducedMotion,
 } from "@/features/garden3d/store";
 import { FlowerSchema } from "@/lib/ai/flower";
-import { FlowerTooltip, GardenZoom } from "./GardenChrome";
+import { FlowerTooltip, GardenZoom, MoodPicker } from "./GardenChrome";
 
 const dateFormat = new Intl.DateTimeFormat("en", {
   dateStyle: "medium",
@@ -64,6 +65,7 @@ export function GardenZoomControls({
 }) {
   const zoom = useGarden3DStore((state) => state.zoom);
   const reducedMotion = useGardenReducedMotion();
+  const mood = useGarden3DStore((state) => state.mood);
   if (!zoom) return null;
   return (
     <GardenZoom
@@ -72,6 +74,8 @@ export function GardenZoomControls({
       onZoomIn={() => zoom("+")}
       onZoomOut={() => zoom("-")}
       onToggleMotion={onToggleMotion}
-    />
+    >
+      <MoodPicker mood={mood} onChange={setMood} />
+    </GardenZoom>
   );
 }

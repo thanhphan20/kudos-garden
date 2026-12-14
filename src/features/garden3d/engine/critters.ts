@@ -6,6 +6,7 @@ import { col, rgb } from "./palette";
 import { StrokeSet } from "./strokes";
 import { facing } from "./meshdata";
 import { Builder } from "./builder";
+import { clock } from "./moods";
 import { clamp, personMat, rngOf, strokeMat } from "./kit";
 import { pond } from "./scenery";
 import { Batches } from "./batches";
@@ -486,7 +487,13 @@ class Critter {
   }
 
   update(dt, t, nav, home, spots, moving) {
-    if (moving) {
+    // after dark the cats and the farm sleep where they are, once they have got there
+    const asleep = clock.night && (this.kind === 'cat' || FARM.has(this.kind) || isHorse(this.kind)) && !this.jump && !this.go;
+    if (asleep) {
+      const mode = this.kind === 'cat' ? 'loaf' : 'lie';
+      if (this.mode !== mode) { this.mode = mode; this.wait = 1 + this.rnd() * 6; }      // and wake one by one
+    }
+    if (moving && !asleep) {
       if (this.jump) this.fly(dt);
       else if (this.perched) { this.wait -= dt; if (this.wait <= 0) { const s = this.spot; this.leap(s.ax, 0, s.az, true); } }
       else if (!this.go) {
@@ -516,7 +523,7 @@ class Critter {
         }
       }
     }
-    this.pose(dt, t, moving);
+    this.pose(asleep && !moving ? 1 : dt, t, moving);       // with motion off, lie down at once
     this.settle();
   }
 
