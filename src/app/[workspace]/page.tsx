@@ -89,7 +89,11 @@ async function WorkspaceGarden({
       kudos={kudos}
       weekStart={startOfUtcWeek(new Date())}
       thankButton={
-        <ThankButton slug={workspace.slug} members={members} meId={me.id} />
+        <ThankButton
+          slug={workspace.slug}
+          members={members.filter((member) => !member.hidden)}
+          meId={me.id}
+        />
       }
     />
   );

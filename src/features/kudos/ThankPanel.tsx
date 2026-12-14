@@ -64,7 +64,6 @@ export function ThankPanel({
     .map((member) => ({
       value: member.id,
       label: member.display_name,
-      keywords: member.id,
     }));
 
   function changeOpen(next: boolean) {

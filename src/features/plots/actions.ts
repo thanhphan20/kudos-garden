@@ -1,21 +1,26 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { getWorkspaceContext } from "@/features/workspace/context";
 
 // Matches the fallback palette for generated flowers.
 const defaultPalette = ["#f2c14e", "#d9623b", "#4f6a33"];
+const displayName = z
+  .string({ error: "Enter a name." })
+  .trim()
+  .min(1, "Enter a name.")
+  .max(40, "Keep the name to 40 characters or fewer.");
 
 export async function addPerson(slug: string, formData: FormData) {
-  const name = formData.get("name");
-  const displayName = typeof name === "string" ? name.trim() : "";
-  if (!displayName) return { error: "Enter a name." };
+  const name = displayName.safeParse(formData.get("name"));
+  if (!name.success) return { error: name.error.issues[0].message };
 
   const { supabase, workspace, me } = await getWorkspaceContext(slug);
   const { error } = await supabase.from("members").insert({
     workspace_id: workspace.id,
     island_id: me.island_id,
-    display_name: displayName,
+    display_name: name.data,
     user_id: null,
     palette: defaultPalette,
   });
