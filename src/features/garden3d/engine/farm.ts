@@ -1,6 +1,6 @@
 /* eslint-disable */
 // @ts-nocheck
-// The small farm: sheep, goats, pigs and a cow, and the fenced fields they live in (see FIELDS in ../placement).
+// The small farm: sheep, goats, pigs, a cow and horses, and the fenced fields they live in (see FIELDS in ../placement).
 // Built like the other animals: a body, a head, one leg (used four times) and a tail, facing +x.
 import { FIELD_HALF, FIELDS } from "../placement";
 import { Builder } from "./builder";
@@ -131,6 +131,42 @@ export function cowGeometries(look) {
   return { body, head, leg: legGeometry(0.53, 0.058, hide, dark), tail: t.geometry() };
 }
 
+/** Long neck, mane, a tail to the hocks and hooves. The ears are a part of their own, so they can flick. */
+export function horseGeometries(look) {
+  const coat = rgb(look.coat), mane = rgb(look.mane), lower = rgb(look.lower), muzzle = rgb(look.muzzle), dark = rgb('graphite');
+  const b = new Builder(1);
+  about(b, -0.3, 0.72);
+  barrel(b, -0.02, 0.88, 0, 0.44, 0.215, 0.19, coat, { nLon: 16, nLat: 12 });
+  b.ball(-0.28, 0.91, 0, 0.2, 0.22, 0.205, 0, coat, { nLon: 12, nLat: 9 });
+  b.ball(0.27, 0.89, 0, 0.18, 0.22, 0.18, 0, coat, { nLon: 12, nLat: 9 });
+  const body = b.geometry();
+  const h = new Builder(1);                          // about the foot of the neck
+  h.tube([{ y: -0.08, cx: -0.04, rx: 0.135, rz: 0.11, b0: 0 }, { y: 0.19, cx: 0.13, rx: 0.095, rz: 0.075, b0: 0 }, { y: 0.45, cx: 0.27, rx: 0.07, rz: 0.058, b0: 0 }], 10, coat, { capTop: false, capBottom: false });
+  for (let i = 0; i < 8; i++) {                      // the mane, down the back of the neck
+    const t = i / 7, r = 0.135 - 0.065 * t;
+    h.ball(-0.04 + 0.3 * t - 0.87 * r, -0.05 + 0.5 * t + 0.48 * r, 0, 0.055, 0.08, 0.034, 0, mane, { nLon: 8, nLat: 6 });
+  }
+  h.ball(0.31, 0.51, 0, 0.065, 0.045, 0.04, 0, mane, { nLon: 8, nLat: 5 });   // forelock
+  // the head, carried nose down: everything from here is tipped about the top of the neck
+  const c = Math.cos(-0.65), sn = Math.sin(-0.65);
+  h.xf = v => [0.28 + (v[0] - 0.28) * c - (v[1] - 0.45) * sn, 0.45 + (v[0] - 0.28) * sn + (v[1] - 0.45) * c, v[2], v[3], v[4], v[5]];
+  barrel(h, 0.36, 0.45, 0, 0.17, 0.095, 0.082, (x, a) => (look.blaze && Math.cos(a) < -0.8 ? rgb(look.blaze) : coat), { nLon: 18, nLat: 10 });
+  h.ball(0.5, 0.435, 0, 0.075, 0.07, 0.07, 0, muzzle, { nLon: 10, nLat: 7 });
+  if (look.blaze) h.ball(0.46, 0.492, 0, 0.075, 0.022, 0.028, 0, rgb(look.blaze), { nLon: 8, nLat: 5 });
+  eyes(h, 0.32, 0.485, 0.073, 0.02);
+  h.outline = 0;
+  for (const s of [1, -1]) h.ball(0.56, 0.45, 0.033 * s, 0.014, 0.018, 0.015, 0, dark, { nLon: 6, nLat: 4 });
+  const head = h.geometry();
+  const e = new Builder(1);                          // about the poll
+  for (const s of [1, -1]) point(e, 0, -0.01, 0.052 * s, 0.14, 0.034, coat, 0.01, 0.022 * s);
+  const t = new Builder(1);
+  t.tube([{ y: -0.64, cx: -0.17, rx: 0.012, rz: 0.012, b0: 0 }, { y: -0.46, cx: -0.18, rx: 0.075, rz: 0.062, b0: 0 }, { y: -0.2, cx: -0.14, rx: 0.07, rz: 0.058, b0: 0 }, { y: 0, rx: 0.04, rz: 0.036, b0: 0 }], 9, mane);
+  const l = new Builder(1);
+  l.tube([{ y: -0.72, rx: 0.038, rz: 0.038, b0: 0 }, { y: -0.4, rx: 0.042, rz: 0.042, b0: 0 }, { y: -0.34, rx: 0.052, rz: 0.05, b0: 0 }, { y: 0, rx: 0.095, rz: 0.075, b0: 0 }], 8, y => (y < -0.36 ? lower : coat));
+  l.ball(0.012, -0.68, 0, 0.062, 0.05, 0.056, 0, rgb('#4a423c'), { nLon: 9, nLat: 6, floor: -0.732 });   // hoof
+  return { body, head, ears: e.geometry(), leg: l.geometry(), tail: t.geometry() };
+}
+
 // ------------------------------------------------------------------------------------------ the fields
 function hayBale(S, x, z, ry, y = 0) {
   S.addStatic(box(0.9, 0.5, 0.55, { x, y, z, ry }), 'butter');
@@ -138,13 +174,13 @@ function hayBale(S, x, z, ry, y = 0) {
   S.addStatic(merge([-0.22, 0.22].map(d => boxC(0.06, 0.52, 0.57, { x: x + c * d, y: y + 0.25, z: z + s * d, ry }))), 'kraft');
 }
 
-// post-and-rail all round, and a gate in the middle of the side that faces the garden (-z)
-function fence(S, x, z) {
+// post-and-rail all round, and a gate in the middle of the side that faces the garden (-z); k makes it taller
+function fence(S, x, z, k = 1, levels = [0.3, 0.55]) {
   const h = FIELD_HALF, gate = 0.75, posts = [], rails = [];
   const run = (x0, z0, x1, z1) => {
     const len = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(len / 1.6), ry = Math.atan2(-(z1 - z0), x1 - x0);
-    for (let i = 0; i <= n; i++) posts.push(box(0.13, 0.72, 0.13, { x: x0 + (x1 - x0) * i / n, z: z0 + (z1 - z0) * i / n }));
-    for (const y of [0.3, 0.55]) rails.push(boxC(len, 0.07, 0.05, { x: (x0 + x1) / 2, y, z: (z0 + z1) / 2, ry }));
+    for (let i = 0; i <= n; i++) posts.push(box(0.13, 0.72 * k, 0.13, { x: x0 + (x1 - x0) * i / n, z: z0 + (z1 - z0) * i / n }));
+    for (const y of levels) rails.push(boxC(len, 0.07, 0.05, { x: (x0 + x1) / 2, y, z: (z0 + z1) / 2, ry }));
   };
   run(x - h, z + h, x + h, z + h);
   run(x + h, z + h, x + h, z - h);
@@ -154,16 +190,38 @@ function fence(S, x, z) {
   S.addStatic(merge(posts), 'wood');
   S.addStatic(merge(rails), 'plank');
   // the gate: taller posts, three bars and a brace
-  S.addStatic(merge([-gate, gate].map(d => box(0.18, 0.95, 0.18, { x: x + d, z: z - h }))), 'wood');
+  S.addStatic(merge([-gate, gate].map(d => box(0.18, 0.95 * k, 0.18, { x: x + d, z: z - h }))), 'wood');
   S.addStatic(merge([
-    ...[0.2, 0.42, 0.66].map(y => boxC(gate * 2 - 0.2, 0.08, 0.06, { x, y, z: z - h })),
-    boxC(Math.hypot(gate * 2 - 0.2, 0.46), 0.06, 0.05, { x, y: 0.43, z: z - h + 0.02, rz: Math.atan2(0.46, gate * 2 - 0.2) }),
-    ...[-gate + 0.13, gate - 0.13].map(d => boxC(0.06, 0.6, 0.07, { x: x + d, y: 0.43, z: z - h })),
+    ...[0.2, 0.42, 0.66].map(y => boxC(gate * 2 - 0.2, 0.08, 0.06, { x, y: y * k, z: z - h })),
+    boxC(Math.hypot(gate * 2 - 0.2, 0.46 * k), 0.06, 0.05, { x, y: 0.43 * k, z: z - h + 0.02, rz: Math.atan2(0.46 * k, gate * 2 - 0.2) }),
+    ...[-gate + 0.13, gate - 0.13].map(d => boxC(0.06, 0.6 * k, 0.07, { x: x + d, y: 0.43 * k, z: z - h })),
   ]), 'plank');
+}
+
+// a lean-to in the back corner (open to the front), a hay net hung from its post, and a water trough
+function corral(S, x, z) {
+  const { shelter, trough } = FIELDS.corral, sx = x + shelter.x, sz = z + shelter.z;
+  S.addStatic(merge([-1.35, 1.35].flatMap(dx => [box(0.14, 1.6, 0.14, { x: sx + dx, z: sz - 0.65 }), box(0.14, 2.05, 0.14, { x: sx + dx, z: sz + 0.65 })])), 'wood');
+  S.addStatic(merge([box(2.7, 1.5, 0.07, { x: sx, z: sz - 0.65 }), box(0.07, 1.2, 1.3, { x: sx - 1.35, z: sz })]), 'plank');
+  S.addStatic(boxC(3.1, 0.1, 1.7, { x: sx, y: 1.9, z: sz, rx: -0.335 }), 'brick');
+  S.addStatic(box(2.55, 0.03, 1.2, { x: sx, z: sz }), 'butter');
+  const hx = sx + 1.42, hy = 1.08, hz = sz + 0.86, r = 0.27;
+  S.addStatic(ball(r, { x: hx, y: hy, z: hz, sy: 1.15 }, 10, 8), 'butter');
+  for (const lon of [-1.2, -0.6, 0, 0.6, 1.2])
+    S.addWire(Array.from({ length: 9 }, (_, i) => {
+      const t = (i / 8 - 0.5) * Math.PI, out = r * 1.05 * Math.cos(t);
+      return [hx + out * Math.sin(lon), hy + r * 1.2 * Math.sin(t), hz + out * Math.cos(lon)];
+    }), 'crayon_kraft_thin');
+  S.addWire([[hx, hy + r * 1.2, hz], [sx + 1.35, 1.95, sz + 0.68]], 'crayon_kraft_thin');
+  const tx = x + trough.x, tz = z + trough.z;
+  S.addStatic(merge([-0.5, 0.5].map(dx => box(0.14, 0.2, 0.55, { x: tx + dx, z: tz }))), 'wood');
+  S.addStatic(box(1.4, 0.34, 0.6, { x: tx, y: 0.2, z: tz }), 'plank');
+  S.addStatic(box(1.24, 0.02, 0.44, { x: tx, y: 0.54, z: tz }), 'water');
 }
 
 /** Draws one field on the island's ground sheet, centred on its lot. */
 export function buildField(S, field, x, z) {
+  if (field === 'corral') { fence(S, x, z, 1.4, [0.36, 0.64, 0.92]); corral(S, x, z); return; }
   fence(S, x, z);
   const at = FIELDS[field];
   if (field === 'paddock') {

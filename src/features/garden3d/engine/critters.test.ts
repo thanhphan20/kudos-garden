@@ -2,7 +2,7 @@ import type * as Engine from "./critters";
 import * as THREE from "three";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { buildModel } from "../model";
-import { countrysideReserved, FIELD_HALF, isField } from "../placement";
+import { countrysideReserved, FIELD_HALF, FIELDS, isField } from "../placement";
 import { LOT } from "../layout";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -18,11 +18,11 @@ const members = (n: number) =>
 const islandFor = (n: number) => buildModel(members(n), [], Date.now()).islands[0]!;
 
 describe("the small farm", () => {
-  it("has one paddock and one farmyard, clear of the stream and the windmill", () => {
+  it("has one paddock, farmyard and corral, clear of the stream and the windmill", () => {
     for (const n of [1, 10, 30, 60]) {
       const island = islandFor(n);
       const fields = island.lots.filter((lot) => isField(lot.feature));
-      expect(fields.map((lot) => lot.feature).sort()).toEqual(["farmyard", "paddock"]);
+      expect(fields.map((lot) => lot.feature).sort()).toEqual(["corral", "farmyard", "paddock"]);
       for (const lot of fields)
         for (const c of countrysideReserved(island.tid, island.wild)) {
           const dx = Math.max(0, Math.abs(c.x - lot.a * LOT) - FIELD_HALF),
@@ -50,14 +50,20 @@ describe("the small farm", () => {
     expect(kinds("sheep")).toHaveLength(5);
     expect(kinds("goat")).toHaveLength(3);
     expect(kinds("pig").length + kinds("piglet").length + kinds("cow").length).toBe(6);
+    expect(new Set(kinds("horse").map((c: any) => c.look.name))).toEqual(new Set(["Conker", "Rusty", "Misty"]));
+    expect(kinds("foal")).toHaveLength(1);
 
     const seen = new Set<string>(),
       strayed = new Set<string>();
-    for (let step = 0; step < 6000; step++) {
+    for (let step = 0; step < 12000; step++) {
       critters.update(0.05, step * 0.05, true);
       if (step % 10) continue;
       for (const c of critters.list) {
         seen.add(`${c.kind}:${c.mode}`);
+        if (c.field?.kind === "corral")
+          for (const o of Object.values(FIELDS.corral))
+            if (Math.hypot(c.x - o.x, c.z - o.z) < o.r - 0.4) strayed.add(`${c.kind} in the furniture`);
+        if (c.lapping) seen.add("horse:trot");
         if (c.field) {
           if (Math.max(Math.abs(c.x), Math.abs(c.z)) > FIELD_HALF - 0.3) strayed.add(c.kind);
         } else
@@ -66,7 +72,7 @@ describe("the small farm", () => {
       }
     }
     expect([...strayed]).toEqual([]);
-    for (const what of ["cat:sit", "cat:groom", "cat:stretch", "cat:loaf", "sheep:lie", "sheep:sniff", "goat:stand"])
+    for (const what of ["cat:sit", "cat:groom", "cat:stretch", "cat:loaf", "sheep:lie", "sheep:sniff", "goat:stand", "horse:sniff", "horse:trot", "horse:nose", "foal:sniff"])
       expect(seen).toContain(what);
   }, 60_000);
 });

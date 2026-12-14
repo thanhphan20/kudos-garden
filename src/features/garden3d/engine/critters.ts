@@ -9,7 +9,7 @@ import { Builder } from "./builder";
 import { clamp, personMat, rngOf, strokeMat } from "./kit";
 import { pond } from "./scenery";
 import { Batches } from "./batches";
-import { barrel, cowGeometries, eyes, fluffy, goatGeometries, pigGeometries, point, sheepGeometries } from "./farm";
+import { barrel, cowGeometries, eyes, fluffy, goatGeometries, horseGeometries, pigGeometries, point, sheepGeometries } from "./farm";
 import { BED_SPOTS, BED_W, LOT, lotCentre } from "../layout";
 import { FIELD_HALF, FIELDS, isField } from "../placement";
 
@@ -17,7 +17,7 @@ import { FIELD_HALF, FIELDS, isField } from "../placement";
 // =====================================================================================================
 // Animals that live on the island. Dogs, bunnies and cats wander all over it, never through a bed, a tree or a
 // pond: dogs keep to the paths and trot, bunnies hop about the grass and stop to nibble, cats stroll, sit, wash,
-// stretch and loaf on a bench or the rim of a bed. Sheep, goats, pigs and a cow keep to their fenced fields.
+// stretch and loaf on a bench or the rim of a bed. Sheep, goats, pigs, a cow and horses keep to their fenced fields.
 // Ducks paddle round the ponds with their ducklings. They are built like the people, from turned shapes with an
 // outline, out of a few parts that move: legs that trot, a tail that wags, a head that looks about. Animals that
 // look alike share one instanced mesh per part.
@@ -161,6 +161,14 @@ const GOATS = [
 ];
 const PIG = { skin: '#f0a9ae', snout: '#e27f8d' };
 const COW = { hide: '#f6f2e9', spot: '#33302c' };
+// a bay, a chestnut with a blaze and a grey; the bay has a foal
+const HORSES = [
+  { name: 'Conker', coat: '#8a4a25', mane: '#26201d', lower: '#26201d', muzzle: '#4a2f24' },
+  { name: 'Rusty', coat: '#c4662a', mane: '#9c4a1c', lower: '#c4662a', muzzle: '#d99a72', blaze: '#fbf6ea' },
+  { name: 'Misty', coat: '#e0ded8', mane: '#8b8782', lower: '#a9a59f', muzzle: '#77706a' },
+];
+// the circle they trot, about the corral's middle: clear of the shelter and the trough
+const LAP = { x: 0, z: 0.2, r: 2.9 }, TROT = 2;
 
 function dogGeometries(look) {
   const fur = rgb(look.fur), ear = rgb(look.ear), muzzle = rgb(look.muzzle), collar = rgb(look.collar), dark = rgb('graphite'), white = [1, 1, 1], pink = rgb('#e46f86');
@@ -320,9 +328,12 @@ const RIGS = {
   goat: { geo: goatGeometries, hip: [-0.2, 0.42], head: [0.27, 0.62], fx: 0.18, bx: -0.19, lz: 0.085, tail: [-0.3, 0.6], size: 1.25, speed: 0.75, gait: 9, swing: 0.5, bounce: 0.04, sit: 0, lie: 0.3, graze: [0.05, -0.28, -0.95], shade: 0.34 },
   pig: { geo: pigGeometries, hip: [-0.2, 0.26], head: [0.29, 0.4], fx: 0.16, bx: -0.19, lz: 0.11, tail: [-0.34, 0.44], size: 1.25, speed: 0.36, gait: 10, swing: 0.4, bounce: 0.012, sit: 0, lie: 0.13, graze: [0.02, -0.1, -0.5], shade: 0.38 },
   cow: { geo: cowGeometries, hip: [-0.34, 0.55], head: [0.44, 0.86], fx: 0.27, bx: -0.36, lz: 0.16, tail: [-0.54, 0.84], size: 1.35, speed: 0.28, gait: 6, swing: 0.3, bounce: 0.012, sit: 0, lie: 0.38, graze: [0.08, -0.4, -0.9], shade: 0.58 },
+  horse: { geo: horseGeometries, hip: [-0.3, 0.72], head: [0.36, 0.95], ears: [0.29, 0.52], fx: 0.26, bx: -0.3, lz: 0.11, tail: [-0.46, 1.0], size: 1.45, speed: 0.45, gait: 5, swing: 0.4, bounce: 0.012, sit: 0, lie: 0, graze: [0.04, -0.15, -2], shade: 0.52 },
 };
+RIGS.foal = { ...RIGS.horse, size: 0.85, speed: 0.55, gait: 7, shade: 0.45 };
 RIGS.piglet = { ...RIGS.pig, size: 0.6, speed: 0.55, gait: 14, shade: 0.34 };
 const FARM = new Set(['sheep', 'goat', 'pig', 'piglet', 'cow']);
+const isHorse = kind => kind === 'horse' || kind === 'foal';
 const POSES = ['sit', 'lie', 'groom', 'stretch', 'graze'];
 
 class Critter {
@@ -334,10 +345,10 @@ class Critter {
     this.route = []; this.go = false; this.wait = rnd() * 3; this.mode = 'stand';
     this.phase = rnd() * 10; this.seed = rnd() * 100; this.hop = 0;
     this.sit = 0; this.lie = 0; this.groom = 0; this.stretch = 0; this.graze = 0;
-    this.field = null; this.mother = null; this.spot = null; this.perched = false; this.jump = null;
+    this.field = null; this.mother = null; this.friend = null; this.lapping = false; this.spot = null; this.perched = false; this.jump = null;
     this.torso = new THREE.Group(); this.g.add(this.torso);
     const rig = this.rig = look.pom ? RIGS.pom : RIGS[kind];
-    const key = (kind === 'piglet' ? 'pig' : kind) + ':' + (look.name || look.fur || look.body || look.wool || look.skin || look.hide);
+    const key = (kind === 'piglet' ? 'pig' : kind === 'foal' ? 'horse' : kind) + ':' + (look.name || look.fur || look.body || look.wool || look.skin || look.hide);
     if (rig) {
       const part = parts(key, () => rig.geo(look));
       const [hx, hy] = rig.hip;
@@ -346,6 +357,7 @@ class Critter {
       this.head = part(this.torso, 'head'); this.head.position.set(rig.head[0] - hx, rig.head[1] - hy, 0);
       this.legs = [[rig.fx, rig.lz], [rig.fx, -rig.lz], [rig.bx, rig.lz], [rig.bx, -rig.lz]].map(([x, z]) => { const leg = part(this.torso, 'leg'); leg.position.set(x - hx, 0, z); return leg; });
       this.tail = part(this.torso, 'tail'); this.tail.position.set(rig.tail[0] - hx, rig.tail[1] - hy, 0);
+      if (rig.ears) { this.ears = part(this.head, 'ears'); this.ears.position.set(rig.ears[0], rig.ears[1], 0); }
       this.size = rig.size; this.speed = rig.speed;
     } else if (kind === 'bunny') {
       const part = parts(key, () => bunnyGeometries(look));
@@ -391,6 +403,7 @@ class Critter {
   // somewhere new to go
   plan(nav, home, spots) {
     const r = this.rnd, k = this.kind;
+    if (isHorse(k)) return this.amble(nav);
     let to = null;
     // cats like somewhere warm to loaf, and one of the goats likes to be on top of things
     if (spots && (k === 'cat' ? r() < 0.4 : this.look.climber && r() < 0.5)) {
@@ -403,15 +416,65 @@ class Critter {
     if (!to && k === 'pig' && r() < 0.35) { const m = FIELDS.farmyard.mud; to = nav.near(m.x + (r() - 0.5) * m.r, m.z + (r() - 0.5) * m.r); }
     if (!to) to = k === 'dog' ? nav.pick(this.x, this.z, 6, 24, r, 2) : k === 'bunny' ? nav.pick(this.x, this.z, 2, 8, r, 1) : FARM.has(k) ? nav.pick(this.x, this.z, 0.8, 4.5, r) : nav.pick(this.x, this.z, 4, 14, r);
     if (!to) { this.wait = 2; return; }
-    const cost = k === 'dog' ? [0, 1.6, 1] : k === 'bunny' ? [0, 1, 2.4] : [0, 1.2, 1];
-    const path = nav.route(this.x, this.z, to[0], to[1], cost);
-    if (!path || path.length < 2) { this.leave(); this.wait = 1 + r() * 2; return; }
+    this.walk(nav, to, k === 'dog' ? [0, 1.6, 1] : k === 'bunny' ? [0, 1, 2.4] : [0, 1.2, 1]);
+  }
+  walk(nav, to, cost = [0, 1.2, 1]) {
+    const path = to && nav.route(this.x, this.z, to[0], to[1], cost);
+    if (!path || path.length < 2) { this.leave(); this.wait = 1 + this.rnd() * 2; return false; }
     this.route = path.slice(1); this.go = true; this.mode = 'go';
+    return true;
+  }
+  // a horse's next idea: a lap at a trot, nose to nose with another, or a few steps and more grass
+  amble(nav) {
+    const r = this.rnd, herd = this.field.herd, others = herd.filter(o => o !== this), dice = r();
+    this.friend = null;
+    const calm = !herd.some(o => o.lapping);
+    if (calm && this.kind === 'horse' && dice < 0.12 && !others.some(o => o.friend)) return this.lap(nav);
+    const idle = others.filter(o => !o.friend);
+    if (calm && dice < 0.3 && idle.length && this.meet(idle[Math.floor(r() * idle.length)], nav)) return;
+    let to = null;
+    if (this.mother && r() < 0.7) to = nav.near(this.mother.x + (r() - 0.5) * 3, this.mother.z + (r() - 0.5) * 3);
+    for (let i = 0; !to && i < 12; i++) {
+      const p = nav.pick(this.x, this.z, 0.8, 4, r);
+      // not where another stands, or is heading
+      if (p && others.every(o => { const [u, v] = o.go ? o.route[o.route.length - 1] : [o.x, o.z]; return Math.hypot(p[0] - u, p[1] - v) > 2; })) to = p;
+    }
+    this.walk(nav, to);
+  }
+  lap(nav) {
+    const a0 = Math.atan2(this.z - LAP.z, this.x - LAP.x), dir = this.rnd() < 0.5 ? 1 : -1;
+    const ring = Array.from({ length: 17 }, (_, i) => { const a = a0 + dir * i * Math.PI / 8; return [LAP.x + Math.cos(a) * LAP.r, LAP.z + Math.sin(a) * LAP.r]; });
+    if (!this.walk(nav, ring[0])) return;
+    this.route.push(...ring.slice(1));
+    this.lapping = true; this.speed = TROT;
+    // the others come in off the track
+    for (const o of this.field.herd) {
+      const dx = o.x - LAP.x, dz = o.z - LAP.z, d = Math.hypot(dx, dz);
+      if (o !== this && d > 1.6) o.walk(nav, nav.near(LAP.x + dx / d * 1.2, LAP.z + dz / d * 1.2));
+    }
+  }
+  // both walk to a spot between them, the last stretch head on, until their noses all but touch
+  meet(o, nav) {
+    let mx = (this.x + o.x) / 2, mz = (this.z + o.z) / 2;
+    const d = Math.hypot(mx - LAP.x, mz - LAP.z), l = Math.hypot(o.x - this.x, o.z - this.z) || 1;
+    if (d > 1) { mx = LAP.x + (mx - LAP.x) / d; mz = LAP.z + (mz - LAP.z) / d; }
+    const ux = (o.x - this.x) / l, uz = (o.z - this.z) / l;
+    for (const [h, s] of [[this, -1], [o, 1]]) {
+      const nose = 0.9 * h.size;                     // from its middle to its muzzle
+      if (!h.walk(nav, [mx + ux * s * (nose + 0.7), mz + uz * s * (nose + 0.7)])) { this.friend = o.friend = null; return false; }
+      h.route.push([mx + ux * s * nose, mz + uz * s * nose]);
+      h.friend = h === this ? o : this;
+    }
+    return true;
   }
   rest() {
     const r = this.rnd(), k = this.kind, q = this.rnd();
     this.go = false;
-    if (this.spot) { const s = this.spot; this.leap(s.x, s.y, s.z, false); }
+    if (isHorse(k)) {
+      this.lapping = false; this.speed = this.rig.speed;
+      this.mode = this.friend ? 'nose' : r < 0.7 ? 'sniff' : 'stand';
+      this.wait = this.mode === 'nose' ? 5 + q * 3 : this.mode === 'sniff' ? 6 + q * 10 : 2 + q * 4;
+    } else if (this.spot) { const s = this.spot; this.leap(s.x, s.y, s.z, false); }
     else if (k === 'dog') { this.mode = r < 0.55 ? 'sit' : r < 0.85 ? 'sniff' : 'stand'; this.wait = 2 + q * 5; }
     else if (k === 'cat') {
       this.mode = r < 0.4 ? 'sit' : r < 0.7 ? 'groom' : r < 0.84 ? 'stretch' : 'stand';
@@ -426,7 +489,11 @@ class Critter {
     if (moving) {
       if (this.jump) this.fly(dt);
       else if (this.perched) { this.wait -= dt; if (this.wait <= 0) { const s = this.spot; this.leap(s.ax, 0, s.az, true); } }
-      else if (!this.go) { this.wait -= dt; if (this.wait <= 0) this.plan(nav, home, spots); }
+      else if (!this.go) {
+        // (nose to nose: the first to arrive waits for the other)
+        if (!(this.friend && this.friend.go && this.friend.friend === this)) this.wait -= dt;
+        if (this.wait <= 0) this.plan(nav, home, spots);
+      }
       else {
         const [tx, tz] = this.route[0];
         const dx = tx - this.x, dz = tz - this.z, d = Math.hypot(dx, dz);
@@ -461,10 +528,11 @@ class Critter {
       const want = { sit: m === 'sit' || m === 'groom' ? 1 : 0, lie: m === 'lie' || m === 'loaf' ? 1 : 0, groom: m === 'groom' ? 1 : 0, stretch: m === 'stretch' ? 1 : 0, graze: m === 'sniff' ? 1 : 0 };
       for (const p of POSES) this[p] = ease(this[p], want[p], p === 'stretch' ? 3 : 5);
       const { sit: s, lie, groom, stretch, graze } = this;
-      const swing = going ? Math.sin(this.phase) * rig.swing : 0;
+      const trot = going && this.lapping;
+      const swing = going ? Math.sin(this.phase) * rig.swing * (trot ? 1.5 : 1) : 0;
       const [hx, hy] = rig.hip, [gx, gy, gz] = rig.graze;
       this.torso.rotation.z = 0.62 * s - 0.42 * stretch;
-      this.torso.position.y = hy - rig.sit * s - rig.lie * lie + (going ? Math.abs(Math.cos(this.phase)) * rig.bounce : 0);
+      this.torso.position.y = hy - rig.sit * s - rig.lie * lie + (going ? Math.abs(Math.cos(this.phase)) * rig.bounce * (trot ? 5 : 1) : 0);
       const [fl, fr, bl, br] = this.legs;
       const fold = lie * Math.PI / 2;
       // washing: one forepaw comes up to its face
@@ -478,9 +546,11 @@ class Critter {
       const nibble = Math.sin(t * (k === 'dog' ? 9 : 5) + this.seed) * 0.06;
       this.head.position.set(rig.head[0] - hx + gx * graze, rig.head[1] - hy + gy * graze, 0);
       const tilt = m === 'sniff' ? gz + nibble
+        : m === 'nose' ? (k === 'foal' ? 0.3 : -0.12) + nibble * 0.5
+        : trot ? 0.18
         : -0.62 * s + 0.55 * stretch - groom * (0.35 + Math.sin(t * 7 + this.seed) * 0.16) + (going ? Math.sin(this.phase * 2) * 0.04 : 0);
       this.head.rotation.z = ease(this.head.rotation.z, tilt, 6);
-      this.head.rotation.y = ease(this.head.rotation.y, going || m === 'sniff' || m === 'stretch' ? 0 : m === 'groom' ? 0.35 : Math.sin(t * 0.7 + this.seed) * 0.55, 3);
+      this.head.rotation.y = ease(this.head.rotation.y, going || m === 'sniff' || m === 'stretch' || m === 'nose' ? 0 : m === 'groom' ? 0.35 : Math.sin(t * 0.7 + this.seed) * 0.55, 3);
       const tail = this.tail.rotation;
       if (k === 'cat') {
         // swishing: along the ground when it loafs, behind it otherwise
@@ -488,6 +558,11 @@ class Critter {
       } else if (k === 'dog') {
         tail.x = Math.sin(t * (going ? 16 : 10) + this.seed) * (going || s > 0.5 ? (this.look.pom ? 0.3 : 0.6) : 0.25);
         tail.z = this.look.pom ? 0 : -0.3 * s;
+      } else if (isHorse(k)) {
+        // a lazy swing, now and then a hard swish at a fly; streaming out behind at a trot
+        tail.x = Math.sin(t * 1.6 + this.seed) * 0.14 + (Math.sin(t * 0.8 + this.seed * 2) > 0.75 ? Math.sin(t * 9) * 0.55 : 0);
+        tail.z = ease(tail.z, trot ? -0.95 : 0, 4);
+        this.ears.rotation.x = Math.sin(t * 1.1 + this.seed * 3) > 0.9 ? Math.sin(t * 22) * 0.45 : 0;
       } else tail.x = Math.sin(t * (k === 'cow' ? 1.7 : 4) + this.seed) * (k === 'cow' ? 0.4 : 0.25);
     } else if (k === 'bunny') {
       const air = going && this.hop < 0.7 ? Math.sin(this.hop / 0.7 * Math.PI) : 0;
@@ -547,12 +622,13 @@ function loafSpots(lots) {
 
 // a fenced field has a small grid of its own, so what lives there cannot get out
 function makeField(kind, a, b) {
-  const nav = new NavGrid(FIELD_HALF, 0.4), inner = FIELD_HALF - 0.6;
+  // (the horses are long: they keep further from the rails)
+  const nav = new NavGrid(FIELD_HALF, 0.4), inner = FIELD_HALF - (kind === 'corral' ? 1.2 : 0.6);
   nav.each((x, z) => (Math.abs(x) < inner && Math.abs(z) < inner ? 1 : 0));
   for (const [name, o] of Object.entries(FIELDS[kind])) if (name !== 'mud') nav.disc(o.x, o.z, o.r);
   const rock = FIELDS[kind].rock;
   const spots = rock ? [{ x: rock.x, z: rock.z, y: 0.58, ang: -0.7, ax: rock.x - 1.3, az: rock.z + 0.4 }] : null;
-  return { kind, nav, spots, ox: a * LOT, oz: b * LOT };
+  return { kind, nav, spots, herd: [], ox: a * LOT, oz: b * LOT };
 }
 
 // all the animals on the island
@@ -623,7 +699,13 @@ class Critters {
         if (c) { c.mother = mother || null; c.rest(); c.wait *= rnd(); }
         return c;
       };
-      if (field.kind === 'paddock') {
+      if (field.kind === 'corral') {
+        const [bay] = [[-1.8, 1], [1.8, 1.8], [1.4, -1.6]].map((at, i) => add('horse', HORSES[i], at, field));
+        const foal = bay && add('foal', HORSES[0], [bay.x, bay.z], field);
+        if (foal) foal.mother = bay;
+        field.herd = this.list.filter(c => c.field === field);
+        for (const c of field.herd) { c.rest(); c.wait *= rnd(); }
+      } else if (field.kind === 'paddock') {
         for (let i = 0; i < 5; i++) herd('sheep', SHEEP[i === 4 ? 1 : 0]);
         for (const look of GOATS) {
           const c = herd('goat', look);

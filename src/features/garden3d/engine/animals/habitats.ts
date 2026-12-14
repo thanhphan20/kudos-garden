@@ -31,7 +31,8 @@ export function fencePerches(island: IslandModel): Point[] {
   });
   // and the near corner posts of the farm's fields
   const farm: Point[] = island.lots.flatMap((lot) => {
-    if (!isField(lot.feature)) return [];
+    // (the horses' corral stands taller, so no one perches there)
+    if (!isField(lot.feature) || lot.feature === "corral") return [];
     const [x, z] = lotCentre(lot.a, lot.b);
     return [
       [x - FIELD_HALF, 0.72, z + FIELD_HALF],
