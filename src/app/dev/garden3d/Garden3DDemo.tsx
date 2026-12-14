@@ -4,7 +4,9 @@ import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import type { GardenKudos, GardenMember } from "../../../features/garden2d/data";
 import { RNG } from "../../../features/garden3d/engine/rng";
+import type { AnimalPreview } from "../../../features/garden3d/stage";
 import { useGarden3DStore } from "../../../features/garden3d/store";
+import { ANIMALS, unlockedAnimals } from "../../../features/garden3d/unlocks";
 import { randomFlower } from "../../../lib/ai/flower";
 
 const Garden3D = dynamic(() => import("../../../features/garden3d/Garden3D"), {
@@ -126,9 +128,18 @@ export default function Garden3DDemo() {
   const [{ members, kudos }, setGarden] = useState(fakeGarden);
   const [selectedId, setSelectedId] = useState<string>();
   const [paused, setPaused] = useState(false);
+  const [total, setTotal] = useState(500);
+  const garden = useRef<HTMLElement>(null);
+  const species = unlockedAnimals(total);
+
+  function preview(detail: AnimalPreview) {
+    garden.current?.querySelector("canvas")?.dispatchEvent(
+      new CustomEvent<AnimalPreview>("garden-animal-preview", { detail }),
+    );
+  }
 
   return (
-    <main className="fixed inset-0">
+    <main ref={garden} className="fixed inset-0" data-animal-flower-count={total}>
       <Garden3D
         members={members}
         kudos={kudos}
@@ -140,8 +151,33 @@ export default function Garden3DDemo() {
       <Tags members={members} kudos={kudos} />
       <div className="absolute right-4 bottom-4 left-4 flex flex-wrap items-center justify-end gap-2 text-sm">
         <span className="bg-white/85 px-2 py-1">
-          {members.filter((m) => !m.hidden).length} people, {kudos.length} flowers
+          {members.filter((m) => !m.hidden).length} people, {kudos.length} flowers drawn
         </span>
+        <label className={button}>
+          Total flowers for animal unlocks{" "}
+          <input
+            type="number"
+            min={0}
+            max={500}
+            value={total}
+            className="ml-1 w-16 border border-ink bg-white px-1 tabular-nums"
+            onChange={(event) => {
+              const count = Math.max(0, Math.min(500, Math.floor(event.target.valueAsNumber || 0)));
+              setTotal(count);
+              preview({ total: count });
+            }}
+          />
+        </label>
+        <label className={button}>
+          Find animal{" "}
+          <select className="capitalize" value="" onChange={(event) => {
+            const focus = ANIMALS.find(animal => animal === event.target.value);
+            if (focus) preview({ focus });
+          }}>
+            <option value="" disabled>{species.length ? "Choose a species" : "None unlocked"}</option>
+            {species.map(animal => <option key={animal} value={animal}>{animal}</option>)}
+          </select>
+        </label>
         <button
           type="button"
           className={button}
@@ -149,7 +185,10 @@ export default function Garden3DDemo() {
         >
           Add person
         </button>
-        <button type="button" className={button} disabled={!selectedId} onClick={() => setSelectedId(undefined)}>
+        <button type="button" className={button} onClick={() => {
+          if (selectedId) setSelectedId(undefined);
+          else preview({ focus: "island" });
+        }}>
           Whole island
         </button>
         <button type="button" className={button} aria-pressed={paused} onClick={() => setPaused((p) => !p)}>
