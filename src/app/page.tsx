@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { EntryScreen } from "@/features/workspace/EntryScreen";
 import { GuestSignIn } from "@/features/workspace/GuestSignIn";
 import { WorkspaceForm } from "@/features/workspace/WorkspaceForm";
+import { isSlug } from "@/lib/slug";
 import { createClient } from "@/lib/supabase/server";
 
 export default function Home() {
@@ -28,7 +29,7 @@ async function Onboarding() {
     .limit(1)
     .maybeSingle();
   if (error) throw new Error(error.message);
-  if (workspace) redirect(`/${workspace.slug}`);
+  if (workspace && isSlug(workspace.slug)) redirect(`/${workspace.slug}`);
 
   return <WorkspaceForm />;
 }

@@ -303,3 +303,65 @@ describe("create_workspace and join_workspace", () => {
     ]);
   });
 });
+
+describe("review hardening", () => {
+  const violates = (promise: Promise<unknown>, constraint: string) =>
+    expect(promise, constraint).rejects.toThrow(constraint);
+
+  it("keeps slugs immutable for clients, not for the server", async () => {
+    const { ws, members: [owner] } = await workspace();
+    await expect(
+      as(owner.user, "update workspaces set slug = 'elsewhere' where id = $1", [ws]),
+    ).rejects.toThrow("FORBIDDEN");
+    await expect(db.query("update workspaces set slug = $2 where id = $1", [ws, `s-${ws}`])).resolves.toBeDefined();
+  });
+
+  it("rejects slugs that are not url-safe", async () => {
+    const { ws } = await workspace();
+    for (const slug of ["/evil.example", "\\evil", "A", "a--b", "-a", "a-", ""]) {
+      await violates(db.query("update workspaces set slug = $2 where id = $1", [ws, slug]), "workspaces_slug_format");
+    }
+  });
+
+  it("bounds flowers, names and palettes", async () => {
+    const { ws, island, members: [, a, b] } = await workspace();
+    const flower = (value: string) =>
+      as(a.user, "select create_kudos($1, $2, 'thanks', null, $3::text::jsonb)", [ws, b.id, value]);
+    await violates(flower(JSON.stringify({ x: "y".repeat(2048) })), "kudos_flower_shape");
+    await violates(flower("[]"), "kudos_flower_shape");
+    const member = (column: string, value: string) =>
+      db.query(`update members set ${column} = $2 where id = $1`, [a.id, value]);
+    await violates(member("display_name", ""), "members_display_name_length");
+    await violates(member("display_name", "x".repeat(41)), "members_display_name_length");
+    await violates(member("palette", "{}"), "members_palette_shape");
+    await violates(member("palette", JSON.stringify(Array(9).fill("#000"))), "members_palette_shape");
+    for (const name of ["", "x".repeat(41)]) {
+      await violates(db.query("update islands set name = $2 where id = $1", [island, name]), "islands_name_length");
+    }
+  });
+
+  it("bounds workspace rules", async () => {
+    const { ws } = await workspace();
+    const set = (rules: string) => db.query("update workspaces set rules = $2::text::jsonb where id = $1", [ws, rules]);
+    for (const rules of [
+      "{}",
+      '{"maxReceivePerDay":1,"maxGivePerDay":1,"shoutsPerWeek":0}',
+      '{"maxReceivePerDay":10,"maxGivePerDay":20,"shoutsPerWeek":7}',
+    ]) {
+      await expect(set(rules), rules).resolves.toBeDefined();
+    }
+    for (const rules of [
+      "[]",
+      '{"maxReceivePerDay":0}',
+      '{"maxReceivePerDay":11}',
+      '{"maxGivePerDay":21}',
+      '{"maxGivePerDay":1.5}',
+      '{"maxGivePerDay":"5"}',
+      '{"shoutsPerWeek":8}',
+      '{"shoutsPerWeek":-1}',
+      '{"shoutsPerWeek":null}',
+    ]) {
+      await violates(set(rules), "workspaces_rules_bounds");
+    }
+  });
+});

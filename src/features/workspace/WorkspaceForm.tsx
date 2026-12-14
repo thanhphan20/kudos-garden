@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui";
+import { isSlug } from "@/lib/slug";
 import { createClient } from "@/lib/supabase/client";
 
 const messages: Record<string, string> = {
@@ -42,7 +43,13 @@ export function WorkspaceForm({ code }: { code?: string }) {
       setPending(false);
       return;
     }
-    router.push(`/${(data as { slug: string }).slug}`);
+    const { slug } = data as { slug: string };
+    if (!isSlug(slug)) {
+      setError("This garden has an invalid address.");
+      setPending(false);
+      return;
+    }
+    router.push(`/${slug}`);
   }
 
   return (

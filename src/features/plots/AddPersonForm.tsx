@@ -30,6 +30,7 @@ export function AddPersonForm({
         <input
           autoFocus
           required
+          maxLength={40}
           name="name"
           autoComplete="off"
           value={name}
