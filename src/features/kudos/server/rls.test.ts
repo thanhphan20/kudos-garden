@@ -227,3 +227,79 @@ describe("row level security", () => {
     expect((await set(other.members[0].user, "display_name = 'y'", b.id)).affectedRows).toBe(0);
   });
 });
+
+describe("create_workspace and join_workspace", () => {
+  type Ws = { id: string; name: string; slug: string; invite_code: string; rules: object };
+  const create = async (user: string, name = "Acme", displayName = "Ann") =>
+    (await as<Ws>(user, "select * from create_workspace($1, $2)", [name, displayName])).rows[0];
+  const join = async (user: string, code: string, displayName = "Bo") =>
+    (await as<Ws>(user, "select * from join_workspace($1, $2)", [code, displayName])).rows[0];
+  const membersOf = async (ws: string) =>
+    (await db.query<Record<string, unknown>>(
+      "select m.*, i.workspace_id as island_ws from members m join islands i on i.id = m.island_id where m.workspace_id = $1 order by m.created_at",
+      [ws],
+    )).rows;
+
+  it("creates a workspace with default rules, one island and the caller as owner", async () => {
+    const user = randomUUID();
+    const ws = await create(user, "  Acme Team ", " Ann ");
+    expect(ws).toMatchObject({
+      name: "Acme Team",
+      slug: "acme-team",
+      rules: { maxReceivePerDay: 5, maxGivePerDay: 10, shoutsPerWeek: 2 },
+    });
+    expect(ws.invite_code).toMatch(/^[A-Za-z0-9_-]{16,}$/);
+    expect((await db.query("select 1 from islands where workspace_id = $1", [ws.id])).rows).toHaveLength(1);
+    const [me, ...rest] = await membersOf(ws.id);
+    expect(rest).toEqual([]);
+    expect(me).toMatchObject({ user_id: user, display_name: "Ann", role: "owner", island_ws: ws.id });
+    expect((me.palette as string[]).length).toBeGreaterThan(0);
+    expect((await as(user, "select invite_code from workspaces where id = $1", [ws.id])).rows).toEqual([
+      { invite_code: ws.invite_code },
+    ]);
+  });
+
+  it("makes unique, url-safe slugs that avoid app routes", async () => {
+    const user = randomUUID();
+    expect((await create(user, "Vườn Đẹp")).slug).toBe("vuon-dep");
+    expect((await create(user, "Vườn Đẹp")).slug).toMatch(/^vuon-dep-[0-9a-f]{6}$/);
+    expect((await create(user, "Join")).slug).toMatch(/^join-[0-9a-f]{6}$/);
+    expect((await create(user, "🌸")).slug).toMatch(/^garden(-[0-9a-f]{6})?$/);
+  });
+
+  it("joins by code once, however often it is called", async () => {
+    const owner = randomUUID();
+    const guest = randomUUID();
+    const ws = await create(owner);
+    expect((await join(guest, ws.invite_code)).slug).toBe(ws.slug);
+    expect((await join(guest, ws.invite_code, "Other")).slug).toBe(ws.slug);
+    await join(owner, ws.invite_code);
+    const members = await membersOf(ws.id);
+    expect(members.map((m) => [m.user_id, m.display_name, m.role])).toEqual([
+      [owner, "Ann", "owner"],
+      [guest, "Bo", "member"],
+    ]);
+  });
+
+  it("rejects unknown codes, blank names and anon", async () => {
+    const user = randomUUID();
+    await expect(join(user, "nope")).rejects.toThrow("INVALID_INVITE");
+    await expect(create(user, " ", "Ann")).rejects.toThrow("INVALID_NAME");
+    await expect(create(user, "Acme", " ")).rejects.toThrow("INVALID_NAME");
+    const ws = await create(user);
+    await expect(join(randomUUID(), ws.invite_code, "x".repeat(41))).rejects.toThrow("INVALID_NAME");
+    for (const sql of ["select create_workspace('a', 'b')", "select join_workspace('a', 'b')"]) {
+      await expect(as(null, sql, [], "anon")).rejects.toThrow("permission denied");
+      await expect(as(null, sql)).rejects.toThrow("NOT_AUTHENTICATED");
+    }
+  });
+
+  it("keeps other workspaces unreadable to non-members", async () => {
+    const a = randomUUID();
+    const mine = await create(a, "Mine");
+    const theirs = await create(randomUUID(), "Theirs");
+    expect((await as(a, "select id from workspaces where id = any($1)", [[mine.id, theirs.id]])).rows).toEqual([
+      { id: mine.id },
+    ]);
+  });
+});

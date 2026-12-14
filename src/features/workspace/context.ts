@@ -10,7 +10,7 @@ export async function getWorkspaceContext(slug: string) {
   // RLS only returns a workspace the caller is a member of.
   const { data: workspace } = await supabase
     .from("workspaces")
-    .select("id, name, slug, rules")
+    .select("id, name, slug, rules, invite_code")
     .eq("slug", slug)
     .maybeSingle();
   if (!workspace) notFound();
