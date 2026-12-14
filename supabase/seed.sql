@@ -4,15 +4,15 @@ DO $$
 DECLARE
   v_ws uuid;
   v_island uuid;
-  v_names text[] := ARRAY['Linh','Minh','An','Hà','Khoa','Trang','Bảo','Mai','Duy','Ngọc','Tùng','Vy'];
+  v_names text[] := ARRAY['Lily','Max','Ava','Hannah','Kevin','Tess','Ben','Maya','Dylan','Nora','Tom','Violet'];
   v_palettes jsonb[] := ARRAY[
     '["#f2c14e","#d9623b","#4f6a33"]','["#e8a0bf","#a8411f","#4f6a33"]','["#7fb3d5","#f2c14e","#2b2a27"]',
     '["#d9623b","#f6e7c1","#4f6a33"]','["#b39ddb","#f2c14e","#5d5a54"]','["#f28c6b","#fff1d0","#4f6a33"]']::jsonb[];
   v_notes text[] := ARRAY[
-    'Cảm ơn đã review PR lúc nửa đêm!','Slide demo hôm nay quá đỉnh','Thanks for unblocking the deploy',
-    'Bạn cứu cả sprint này','Pair programming vui ghê','Cảm ơn vì ly cà phê sáng nay',
-    'Great onboarding docs','Fix bug production nhanh như chớp',NULL,NULL,
-    'Luôn kiên nhẫn trả lời câu hỏi','Thiết kế mới rất đẹp','Shipped it! 🚀','Cảm ơn đã cover ca trực'];
+    'Thanks for the midnight PR review!','Your demo slides today were amazing','Thanks for unblocking the deploy',
+    'You saved the whole sprint','Pairing with you was so much fun','Thanks for the morning coffee',
+    'Great onboarding docs','Lightning-fast production fix',NULL,NULL,
+    'Always patient with my questions','The new design looks beautiful','Shipped it! 🚀','Thanks for covering my on-call shift'];
   v_species text[] := ARRAY['daisy','tulip','poppy','cosmos','anemone'];
   v_shapes text[] := ARRAY['round','pointed','heart','long'];
   v_centers text[] := ARRAY['dotted','solid','ring'];
