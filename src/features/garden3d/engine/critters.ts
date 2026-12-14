@@ -41,9 +41,13 @@ class NavGrid {
   disc(x, z, r) { this.area(x - r, z - r, x + r, z + r, (u, v, k) => ((u - x) ** 2 + (v - z) ** 2 <= r * r ? 0 : k)); }
   oval(x, z, a, b) { this.area(x - a, z - b, x + a, z + b, (u, v, k) => (((u - x) / a) ** 2 + ((v - z) / b) ** 2 <= 1 ? 0 : k)); }
   box(x0, z0, x1, z1) { this.area(x0, z0, x1, z1, () => 0); }
-  sight(ax, az, bx, bz) {
+  sight(ax, az, bx, bz, want = 0) {
+    if (want && (this.at(ax, az) !== want || this.at(bx, bz) !== want)) return false;
     const k = Math.ceil(Math.hypot(bx - ax, bz - az) / (this.cell * 0.45));
-    for (let s = 1; s < k; s++) if (!this.at(ax + (bx - ax) * s / k, az + (bz - az) * s / k)) return false;
+    for (let s = 1; s < k; s++) {
+      const kind = this.at(ax + (bx - ax) * s / k, az + (bz - az) * s / k);
+      if (!kind || (want && kind !== want)) return false;
+    }
     return true;
   }
   // the nearest place one can stand
@@ -68,10 +72,12 @@ class NavGrid {
     return any;
   }
   // A*, eight ways, never cutting a corner; cost: what a step costs on [nothing, lawn, path]
-  route(ax, az, bx, bz, cost) {
+  route(ax, az, bx, bz, cost, want = 0) {
     const n = this.n, K = this.kind;
+    const canWalk = kind => kind && (!want || kind === want);
+    if (!canWalk(this.at(ax, az)) || !canWalk(this.at(bx, bz))) return null;
     const s = this.i(az) * n + this.i(ax), t = this.i(bz) * n + this.i(bx);
-    if (s < 0 || t < 0 || s >= n * n || t >= n * n || !K[s] || !K[t]) return null;
+    if (s === t) return [[ax, az], [bx, bz]];
     const stamp = ++this.stamp, { g, f, from, seen, closed, heap } = this;
     const tx = t % n, tz = (t / n) | 0, low = Math.min(cost[1], cost[2]);
     const h = i => { const dx = Math.abs(i % n - tx), dz = Math.abs(((i / n) | 0) - tz); return (Math.max(dx, dz) + 0.414 * Math.min(dx, dz)) * low; };
@@ -96,8 +102,8 @@ class NavGrid {
         const nx = cx + NAV_DX[d], nz = cz + NAV_DZ[d];
         if (nx < 0 || nz < 0 || nx >= n || nz >= n) continue;
         const ni = nz * n + nx, kk = K[ni];
-        if (!kk || closed[ni] === stamp) continue;
-        if (d >= 4 && (!K[cz * n + nx] || !K[nz * n + cx])) continue;
+        if (!canWalk(kk) || closed[ni] === stamp) continue;
+        if (d >= 4 && (!canWalk(K[cz * n + nx]) || !canWalk(K[nz * n + cx]))) continue;
         const ng = g[cur] + (d >= 4 ? 1.414 : 1) * cost[kk];
         if (seen[ni] === stamp && ng >= g[ni]) continue;
         seen[ni] = stamp; g[ni] = ng; from[ni] = cur; f[ni] = ng + h(ni);
@@ -112,7 +118,7 @@ class NavGrid {
     pts[0] = [ax, az]; pts[pts.length - 1] = [bx, bz];
     const out = [pts[0]];
     let a = 0;
-    for (let k = 2; k < pts.length; k++) if (!this.sight(pts[a][0], pts[a][1], pts[k][0], pts[k][1])) { a = k - 1; out.push(pts[a]); }
+    for (let k = 2; k < pts.length; k++) if (!this.sight(pts[a][0], pts[a][1], pts[k][0], pts[k][1], want)) { a = k - 1; out.push(pts[a]); }
     if (pts.length > 1) out.push(pts[pts.length - 1]);
     return out;
   }

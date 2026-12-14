@@ -5,14 +5,18 @@
  */
 import * as THREE from "three";
 import { rgb } from "./engine/palette";
-import { U, loadTextureAsync } from "./engine/shared";
+import { U, VIEW_F, loadTextureAsync } from "./engine/shared";
 import { FLAT_BIAS } from "./engine/strokes";
 import { Sun, seesStrokes } from "./engine/look";
 import { state, narrowScreen } from "./engine/kit";
 import { pokePlant } from "./engine/sheet";
 import { View } from "./engine/view";
 import { Garden } from "./engine/world";
+import { GardenAnimals } from "./engine/animals";
+import type { Nav, Scenery } from "./engine/animals/habitats";
+import type { Point } from "./engine/animals/placement";
 import type { buildModel } from "./model";
+import type { Animal } from "./unlocks";
 import { useGarden3DStore, type ScreenPoint } from "./store";
 
 // What we use of the ported classes (they are not type-checked themselves).
@@ -48,11 +52,14 @@ type ViewHandle = {
   screen(p: THREE.Vector3, out: { x: number; y: number }): { x: number; y: number };
 };
 type GardenHandle = {
+  root: THREE.Group;
+  islands: Map<string, { scenery: Scenery; nav: Nav }>;
+  life: { headsByPlot: Map<string, Point[]> };
   plots: Map<string, { heads: Omit<Head, "pid">[] }>;
   open: string | null;
   hover: string | null;
   ringed: string | null;
-  intro: unknown;
+  intro: { t: number } | null;
   sliding: boolean;
   sync(model: ReturnType<typeof buildModel>, now: number): void;
   update(dt: number, t: number, now: number): void;
@@ -76,6 +83,7 @@ export type Stage = {
   setCalm(calm: boolean): void;
   dispose(): void;
 };
+export type AnimalPreview = { total?: number; focus?: Animal | "island" };
 
 export function createStage(
   host: HTMLElement,
@@ -112,6 +120,8 @@ export function createStage(
   seesStrokes(view.camera);
   const sun = new (Sun as unknown as new (r: THREE.WebGLRenderer) => { render(s: THREE.Scene, c: THREE.Camera, v: ViewHandle, redraw: boolean): void; rt: THREE.WebGLRenderTarget })(renderer);
   const garden = new (Garden as unknown as new (s: THREE.Scene) => GardenHandle)(scene);
+  const animals = new GardenAnimals(garden.root);
+  let previewTotal: number | undefined;
 
   let disposed = false;
   let ready = false;
@@ -172,6 +182,7 @@ export function createStage(
     const ringChanged = synced?.islands[0]!.ring !== model.islands[0]!.ring;
     synced = model;
     garden.sync(model, Date.now());
+    syncAnimals();
     const bounds = garden.bounds();
     view.setBounds({ minX: bounds.minX - 20, maxX: bounds.maxX + 20, minZ: bounds.minZ - 20, maxZ: bounds.maxZ + 20 }, 0);
     view.maxPpm = 260;
@@ -183,6 +194,36 @@ export function createStage(
     version++;
     setHovered(null);
     invalidate();
+  }
+
+  function syncAnimals() {
+    if (!synced) return;
+    const total = previewTotal ?? synced.flowers.length;
+    animals.sync(synced, garden.islands, garden.life.headsByPlot, total);
+  }
+
+  if (process.env.NODE_ENV === "development") {
+    const demo = host.closest("[data-animal-flower-count]");
+    if (demo) {
+      previewTotal = Number(demo.getAttribute("data-animal-flower-count"));
+      canvas.addEventListener("garden-animal-preview", (event) => {
+        const { total, focus } = (event as CustomEvent<AnimalPreview>).detail;
+        if (total !== undefined) {
+          previewTotal = total;
+          syncAnimals();
+        }
+        if (focus === "island") frameAll(state.calm ? 0 : 0.7);
+        else if (focus) {
+          const subject = animals.subject(focus);
+          if (subject) {
+            const x = subject.x - subject.y * VIEW_F.x / VIEW_F.y;
+            const z = subject.z - subject.y * VIEW_F.z / VIEW_F.y;
+            view.flyTo(x, z, view.maxPpm, state.calm ? 0 : 0.55);
+          }
+        }
+        invalidate();
+      });
+    }
   }
 
   function resize() {
@@ -301,6 +342,7 @@ export function createStage(
 
     const moving = view.update(dt);
     garden.update(dt, state.time, Date.now());
+    animals.update(dt, view, !state.calm, !garden.intro || garden.intro.t > 1);
     uniforms.uHideMarks.value = view.ppm < 6 ? 1 : 0;
     // Shadows only move with the view and the garden; otherwise (animals, growth)
     // the drawing's own 15-a-second beat is enough.
@@ -362,6 +404,7 @@ export function createStage(
       cancelAnimationFrame(frame);
       window.clearTimeout(published.timer);
       observer.disconnect();
+      animals.dispose();
       scene.traverse((object) => {
         const mesh = object as THREE.Mesh;
         mesh.geometry?.dispose();

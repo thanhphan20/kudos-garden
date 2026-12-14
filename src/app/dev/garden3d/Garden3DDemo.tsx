@@ -8,8 +8,10 @@ import {
   type GardenMember,
 } from "../../../features/garden2d/data";
 import { RNG } from "../../../features/garden3d/engine/rng";
+import type { AnimalPreview } from "../../../features/garden3d/stage";
 import { useGarden3DStore } from "../../../features/garden3d/store";
 import { PlotPanel } from "../../../features/plots/PlotPanel";
+import { ANIMALS, unlockedAnimals } from "../../../features/garden3d/unlocks";
 import { randomFlower } from "../../../lib/ai/flower";
 
 const Garden3D = dynamic(() => import("../../../features/garden3d/Garden3D"), {
@@ -25,7 +27,23 @@ const PALETTES = [
   ["#4f8fc0", "#2d5f8b", "#f7e3a1"],
   ["#d9623b", "#f7b267", "#5c2c17"],
 ];
-const NAMES = ["An", "Binh", "Chi", "Dung", "Giang", "Ha", "Khoa", "Lan", "Minh", "Nga", "Phuc", "Quan", "Son", "Thu", "Vy"];
+const NAMES = [
+  "An",
+  "Binh",
+  "Chi",
+  "Dung",
+  "Giang",
+  "Ha",
+  "Khoa",
+  "Lan",
+  "Minh",
+  "Nga",
+  "Phuc",
+  "Quan",
+  "Son",
+  "Thu",
+  "Vy",
+];
 
 const person = (i: number): GardenMember => ({
   id: `person-${i}`,
@@ -36,7 +54,10 @@ const person = (i: number): GardenMember => ({
 
 /** 30 visible people, plus a hidden one whose spot stays lawn. */
 function fakeGarden() {
-  const members = Array.from({ length: 31 }, (_, i) => ({ ...person(i), hidden: i === 7 }));
+  const members = Array.from({ length: 31 }, (_, i) => ({
+    ...person(i),
+    hidden: i === 7,
+  }));
   const visible = members.filter((member) => !member.hidden);
   const rng = new RNG(42);
   const kudos: GardenKudos[] = Array.from({ length: 500 }, (_, i) => {
@@ -46,21 +67,34 @@ function fakeGarden() {
       to_member: to.id,
       from_member: visible[Math.floor(rng.f() * visible.length)]!.id,
       note: `Thank you #${i + 1}`,
-      flower: randomFlower({ seed: i * 7919 + 1, kind: i % 13 === 0 ? "shout" : "thanks", palette: to.palette }),
+      flower: randomFlower({
+        seed: i * 7919 + 1,
+        kind: i % 13 === 0 ? "shout" : "thanks",
+        palette: to.palette,
+      }),
       created_at: new Date(Date.UTC(2026, 0, 1) + i * 3_600_000).toISOString(),
     };
   });
   // The first plot has one of each of the plants worth comparing.
-  (["sunflower", "beanstalk", "tulip", "daisy"] as const).forEach((species, i) => {
-    kudos.push({
-      id: `sample-${species}`,
-      to_member: members[0]!.id,
-      from_member: members[i + 1]!.id,
-      note: `A ${species} for you`,
-      flower: { ...randomFlower({ seed: i + 3, kind: "thanks", palette: members[i]!.palette }), species },
-      created_at: new Date(Date.UTC(2026, 5, 1, i)).toISOString(),
-    });
-  });
+  (["sunflower", "beanstalk", "tulip", "daisy"] as const).forEach(
+    (species, i) => {
+      kudos.push({
+        id: `sample-${species}`,
+        to_member: members[0]!.id,
+        from_member: members[i + 1]!.id,
+        note: `A ${species} for you`,
+        flower: {
+          ...randomFlower({
+            seed: i + 3,
+            kind: "thanks",
+            palette: members[i]!.palette,
+          }),
+          species,
+        },
+        created_at: new Date(Date.UTC(2026, 5, 1, i)).toISOString(),
+      });
+    },
+  );
   return { members, kudos };
 }
 
@@ -105,11 +139,20 @@ function Fps() {
 }
 
 /** Stand-in for the real overlay, to check the positions in the store. */
-function Tags({ members, kudos }: { members: GardenMember[]; kudos: GardenKudos[] }) {
+function Tags({
+  members,
+  kudos,
+}: {
+  members: GardenMember[];
+  kudos: GardenKudos[];
+}) {
   const { plots, hovered } = useGarden3DStore();
   const note = kudos.find((row) => row.id === hovered?.kudosId);
   return (
-    <div className="pointer-events-none absolute inset-0 overflow-hidden text-xs" aria-hidden="true">
+    <div
+      className="pointer-events-none absolute inset-0 overflow-hidden text-xs"
+      aria-hidden="true"
+    >
       {members.map((member) => {
         const point = plots.get(member.id);
         return (
@@ -144,9 +187,24 @@ export default function Garden3DDemo() {
   const [paused, setPaused] = useState(false);
   const [plotOpen, setPlotOpen] = useState(false);
   const plotMember = members.find((member) => member.id === selectedId);
+  const [total, setTotal] = useState(500);
+  const garden = useRef<HTMLElement>(null);
+  const species = unlockedAnimals(total);
+
+  function preview(detail: AnimalPreview) {
+    garden.current
+      ?.querySelector("canvas")
+      ?.dispatchEvent(
+        new CustomEvent<AnimalPreview>("garden-animal-preview", { detail }),
+      );
+  }
 
   return (
-    <main className="fixed inset-0">
+    <main
+      ref={garden}
+      className="fixed inset-0"
+      data-animal-flower-count={total}
+    >
       <Garden3D
         members={members}
         kudos={kudos}
@@ -158,12 +216,58 @@ export default function Garden3DDemo() {
       <Tags members={members} kudos={kudos} />
       <div className="absolute right-4 bottom-4 left-4 flex flex-wrap items-center justify-end gap-2 text-sm">
         <span className="bg-white/85 px-2 py-1">
-          {members.filter((m) => !m.hidden).length} people, {kudos.length} flowers
+          {members.filter((m) => !m.hidden).length} people, {kudos.length}{" "}
+          flowers drawn
         </span>
+        <label className={button}>
+          Total flowers for animal unlocks{" "}
+          <input
+            type="number"
+            min={0}
+            max={500}
+            value={total}
+            className="ml-1 w-16 border border-ink bg-white px-1 tabular-nums"
+            onChange={(event) => {
+              const count = Math.max(
+                0,
+                Math.min(500, Math.floor(event.target.valueAsNumber || 0)),
+              );
+              setTotal(count);
+              preview({ total: count });
+            }}
+          />
+        </label>
+        <label className={button}>
+          Find animal{" "}
+          <select
+            className="capitalize"
+            value=""
+            onChange={(event) => {
+              const focus = ANIMALS.find(
+                (animal) => animal === event.target.value,
+              );
+              if (focus) preview({ focus });
+            }}
+          >
+            <option value="" disabled>
+              {species.length ? "Choose a species" : "None unlocked"}
+            </option>
+            {species.map((animal) => (
+              <option key={animal} value={animal}>
+                {animal}
+              </option>
+            ))}
+          </select>
+        </label>
         <button
           type="button"
           className={button}
-          onClick={() => setGarden((g) => ({ ...g, members: [...g.members, person(g.members.length)] }))}
+          onClick={() =>
+            setGarden((g) => ({
+              ...g,
+              members: [...g.members, person(g.members.length)],
+            }))
+          }
         >
           Add person
         </button>
@@ -179,7 +283,11 @@ export default function Garden3DDemo() {
                   ...g.kudos[0]!,
                   id: `new-${g.kudos.length}`,
                   to_member: selectedId ?? g.members[0]!.id,
-                  flower: randomFlower({ seed: g.kudos.length, kind: "thanks", palette: PALETTES[1]! }),
+                  flower: randomFlower({
+                    seed: g.kudos.length,
+                    kind: "thanks",
+                    palette: PALETTES[1]!,
+                  }),
                   created_at: new Date().toISOString(),
                 },
               ],
@@ -188,16 +296,37 @@ export default function Garden3DDemo() {
         >
           Add flower
         </button>
-        <button type="button" className={button} onClick={() => setPlotOpen(true)} disabled={!selectedId}>
+        <button
+          type="button"
+          className={button}
+          onClick={() => setPlotOpen(true)}
+          disabled={!selectedId}
+        >
           Open plot panel
         </button>
-        <button type="button" className={button} onClick={() => setSelectedId(members[0]!.id)}>
+        <button
+          type="button"
+          className={button}
+          onClick={() => setSelectedId(members[0]!.id)}
+        >
           First plot
         </button>
-        <button type="button" className={button} disabled={!selectedId} onClick={() => setSelectedId(undefined)}>
+        <button
+          type="button"
+          className={button}
+          onClick={() => {
+            if (selectedId) setSelectedId(undefined);
+            else preview({ focus: "island" });
+          }}
+        >
           Whole island
         </button>
-        <button type="button" className={button} aria-pressed={paused} onClick={() => setPaused((p) => !p)}>
+        <button
+          type="button"
+          className={button}
+          aria-pressed={paused}
+          onClick={() => setPaused((p) => !p)}
+        >
           {paused ? "Play motion" : "Pause motion"}
         </button>
         <Fps />
