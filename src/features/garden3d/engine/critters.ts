@@ -490,7 +490,7 @@ class Critter {
     // after dark the cats and the farm sleep where they are, once they have got there
     const asleep = clock.night && (this.kind === 'cat' || FARM.has(this.kind) || isHorse(this.kind)) && !this.jump && !this.go;
     if (asleep) {
-      const mode = this.kind === 'cat' ? 'loaf' : 'lie';
+      const mode = this.kind === 'cat' ? 'loaf' : isHorse(this.kind) ? 'doze' : 'lie';
       if (this.mode !== mode) { this.mode = mode; this.wait = 1 + this.rnd() * 6; }      // and wake one by one
     }
     if (moving && !asleep) {
@@ -532,7 +532,7 @@ class Critter {
     const ease = (v, to, rate) => v + (to - v) * Math.min(1, dt * rate);
     if (rig) {
       const m = going || this.jump ? 'go' : this.mode;
-      const want = { sit: m === 'sit' || m === 'groom' ? 1 : 0, lie: m === 'lie' || m === 'loaf' ? 1 : 0, groom: m === 'groom' ? 1 : 0, stretch: m === 'stretch' ? 1 : 0, graze: m === 'sniff' ? 1 : 0 };
+      const want = { sit: m === 'sit' || m === 'groom' ? 1 : 0, lie: m === 'lie' || m === 'loaf' ? 1 : 0, groom: m === 'groom' ? 1 : 0, stretch: m === 'stretch' ? 1 : 0, graze: m === 'sniff' ? 1 : m === 'doze' ? 0.38 : 0 };
       for (const p of POSES) this[p] = ease(this[p], want[p], p === 'stretch' ? 3 : 5);
       const { sit: s, lie, groom, stretch, graze } = this;
       const trot = going && this.lapping;
@@ -553,11 +553,12 @@ class Critter {
       const nibble = Math.sin(t * (k === 'dog' ? 9 : 5) + this.seed) * 0.06;
       this.head.position.set(rig.head[0] - hx + gx * graze, rig.head[1] - hy + gy * graze, 0);
       const tilt = m === 'sniff' ? gz + nibble
+        : m === 'doze' ? -0.55
         : m === 'nose' ? (k === 'foal' ? 0.3 : -0.12) + nibble * 0.5
         : trot ? 0.18
         : -0.62 * s + 0.55 * stretch - groom * (0.35 + Math.sin(t * 7 + this.seed) * 0.16) + (going ? Math.sin(this.phase * 2) * 0.04 : 0);
       this.head.rotation.z = ease(this.head.rotation.z, tilt, 6);
-      this.head.rotation.y = ease(this.head.rotation.y, going || m === 'sniff' || m === 'stretch' || m === 'nose' ? 0 : m === 'groom' ? 0.35 : Math.sin(t * 0.7 + this.seed) * 0.55, 3);
+      this.head.rotation.y = ease(this.head.rotation.y, going || m === 'sniff' || m === 'stretch' || m === 'nose' || m === 'doze' ? 0 : m === 'groom' ? 0.35 : Math.sin(t * 0.7 + this.seed) * 0.55, 3);
       const tail = this.tail.rotation;
       if (k === 'cat') {
         // swishing: along the ground when it loafs, behind it otherwise
@@ -567,9 +568,9 @@ class Critter {
         tail.z = this.look.pom ? 0 : -0.3 * s;
       } else if (isHorse(k)) {
         // a lazy swing, now and then a hard swish at a fly; streaming out behind at a trot
-        tail.x = Math.sin(t * 1.6 + this.seed) * 0.14 + (Math.sin(t * 0.8 + this.seed * 2) > 0.75 ? Math.sin(t * 9) * 0.55 : 0);
+        tail.x = m === 'doze' ? 0 : Math.sin(t * 1.6 + this.seed) * 0.14 + (Math.sin(t * 0.8 + this.seed * 2) > 0.75 ? Math.sin(t * 9) * 0.55 : 0);
         tail.z = ease(tail.z, trot ? -0.95 : 0, 4);
-        this.ears.rotation.x = Math.sin(t * 1.1 + this.seed * 3) > 0.9 ? Math.sin(t * 22) * 0.45 : 0;
+        this.ears.rotation.x = m !== 'doze' && Math.sin(t * 1.1 + this.seed * 3) > 0.9 ? Math.sin(t * 22) * 0.45 : 0;
       } else tail.x = Math.sin(t * (k === 'cow' ? 1.7 : 4) + this.seed) * (k === 'cow' ? 0.4 : 0.25);
     } else if (k === 'bunny') {
       const air = going && this.hop < 0.7 ? Math.sin(this.hop / 0.7 * Math.PI) : 0;

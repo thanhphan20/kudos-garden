@@ -15,6 +15,7 @@ import { buildDecor } from "./decor";
 import { ISLAND_DEPTH, SQUARE_R, buildBridges, buildCentre, buildScenery } from "./scenery";
 import { Life } from "./life";
 import { Critters, NavGrid } from "./critters";
+import { emptyLights, moveLights, streetLampPositions } from "./light-layout";
 
 // ---- 48-world.js
 // =====================================================================================================
@@ -65,6 +66,12 @@ class Island {
       this.decorKey = decorKey;
     }
     this.decor.group.position.set(this.ox, 0, this.oz);
+    if (fresh || this.lampKey !== decorKey) {
+      const { circles, ponds, inside } = this.scenery;
+      const occupied = [...circles, ...this.decor.blocks(), ...ponds.map(p => [p.x, p.z, Math.max(p.a, p.b)])];
+      this.streetLamps = streetLampPositions(I.ring, inside, occupied);
+      this.lampKey = decorKey;
+    }
     if (fresh || moved) for (const k of ['main', 'plants', 'trees']) this.place(this.scenery[k]);
     if (grew || moved) this.place(this.centre);
     // where the animals can walk: the island, less everything standing on it and every bed
@@ -88,6 +95,7 @@ class Island {
     for (const [x, z, r] of sc.circles) nav.disc(x, z, r);
     for (const p of sc.ponds) nav.oval(p.x, p.z, p.a * 1.14, p.b * 1.14);
     for (const [x, z, r] of this.decor.blocks()) nav.disc(x, z, r);
+    for (const [x, z] of this.streetLamps) nav.disc(x, z, 0.25);
     for (const lot of I.lots) {
       const [x, z] = lotCentre(lot.a, lot.b);
       // the farm's fields are its own: nobody else walks in
@@ -125,8 +133,10 @@ class Garden {
     this.flowersByPlot = new Map();
     // the outline around the plot under the pointer (or with keyboard focus), around the open one, and the
     // ring around a flower picked from the list: a firm line that keeps at least 3 px at every zoom
-    this.hl = new StrokeSet('pencil', { capacity: 1024, dynamic: true, material: makeStrokeMaterial('pencil', { uMinPx: 3, uMaxPx: 6, uWob: 0.12, uBoilAmt: 0.08, uCap: 0.9, uGrain: 0.2, uRag: 0.06, uSoft: 0.18, uCrisp: 0.1 }) });
-    this.root.add(this.hl.mesh());
+    this.hl = new StrokeSet('pencil', { capacity: 1024, dynamic: true, material: makeStrokeMaterial('pencil', { uMinPx: 3, uMaxPx: 6, uWob: 0.12, uBoilAmt: 0.08, uCap: 0.9, uGrain: 0.2, uRag: 0.06, uSoft: 0.18, uCrisp: 0.1, highlight: true }) });
+    const outline = this.hl.mesh();
+    outline.renderOrder = 45;
+    this.root.add(outline);
     this.hlKey = '';
     this.hover = null; this.open = null; this.ringed = null;
     this.hoverTeam = null; this.openTeam = null;      // a team's square under the pointer, and the open one
@@ -264,16 +274,36 @@ class Garden {
   revealOf(o) { return o.bed ? o.bed.sweepCentre() : o.plot ? o.plot.sweepCentre() : o.centre; }
   setAllReveal(r) { for (const o of this.sheets()) o.s.setReveal(r, this.revealOf(o)); }
 
-  // where the night lights go: every lamp and window, the ponds, and the meadow lots, in world space
   lights() {
-    const glows = [], ponds = [], meadows = [], squares = [];
+    const lights = emptyLights();
     for (const i of this.islands.values()) {
-      squares.push([i.ox, i.oz, SQUARE_R]);
-      for (const [x, y, z, size] of [...i.scenery.glows, ...(i.centre?.glows || []), ...i.decor.glows]) glows.push([x + i.ox, y, z + i.oz, size]);
-      for (const p of i.scenery.ponds) ponds.push([p.x + i.ox, p.z + i.oz, Math.max(p.a, p.b)]);
-      for (const lot of i.I.lots) if (lot.kind === 'meadow') { const [x, z] = lotCentre(lot.a, lot.b); meadows.push([x + i.ox, z + i.oz, LOT / 2]); }
+      const local = emptyLights();
+      local.glows.push(...(i.centre?.glows || []), ...i.decor.glows);
+      local.pools.push(...i.decor.pools);
+      local.reflections.push(...i.decor.reflections);
+      local.habitats.push([0, 0, SQUARE_R]);
+      for (const [x, z] of i.streetLamps) {
+        local.posts.push([x, z]);
+        local.glows.push([x, 2.24, z, 2.65, 1.1]);
+        local.pools.push([x, 0.052, z, 5.8, 5.8, 0.34]);
+      }
+      for (const p of i.scenery.ponds) {
+        local.habitats.push([p.x, p.z, Math.max(p.a, p.b)]);
+        local.reflections.push([p.x, 0.069, p.z, p.a * 1.16, p.b * 0.8, 0.55, -0.23]);
+      }
+      for (const lot of i.I.lots) {
+        const [x, z] = lotCentre(lot.a, lot.b);
+        if (lot.kind === 'meadow') local.habitats.push([x, z, LOT * 0.37]);
+        if (lot.feature === 'corral') local.habitats.push([x, z + 1.9, 3.5]);
+      }
+      moveLights(lights, local, i.ox, i.oz);
+      moveLights(lights, i.scenery.lights, i.ox, i.oz);
     }
-    return { glows, ponds, meadows, squares };
+    for (const plot of this.plots.values()) {
+      const { x, z } = plot.group.position;
+      if (plot.keep) moveLights(lights, plot.keep.lights, x, z);
+    }
+    return lights;
   }
 
   pulseLanterns() { for (const i of this.islands.values()) i.decor?.pulse(); }

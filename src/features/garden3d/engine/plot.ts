@@ -10,10 +10,11 @@ import { drawFlower, stageOf } from "./flowers";
 import { bench } from "./scenery";
 import { hashStr } from "./rng";
 import { BED_N, BED_SPOTS, BED_W, LOT, MAX_PLOTS, PATH_W, TILE, lotCells, lotCentre, ringFor } from "../layout";
-import { lotLayout, toolSpots } from "../placement";
+import { bedRects, lotLayout, ROOM, toolSpots } from "../placement";
+import { emptyLights, stringLights } from "./light-layout";
 import { plotMilestones } from "../unlocks";
 import { addSignText, buildSignPost } from "./signs";
-import { buildBirdbath, buildGnome, buildScarecrow, buildTool } from "./props";
+import { buildBirdbath, buildGnome, buildPorchLight, buildScarecrow, buildTool } from "./props";
 
 // From 62-ui.js: each giver's dot colour on the stepping stones.
 const AV_COLOURS = ['#d9623b', '#4d9a7c', '#6f9fd0', '#c9668a', '#e0aa3c', '#7c9150', '#b9b4d6', '#c2664f'];
@@ -264,6 +265,7 @@ const paintStyle = hex => {
 function buildKeepsakes(k, pid) {
   const S = new Sheet('keep:' + pid + ':' + k.key, { sweep: true, capacity: 4096 });
   const rng = S.rng, has = w => k.have.includes(w);
+  const lights = S.lights = emptyLights();
   const four = k.beds >= 4, L = lotLayout(k.beds);
   // the path of stepping stones, from the front corner of the lot in toward the plots
   const { from, to } = L.stones;
@@ -274,7 +276,17 @@ function buildKeepsakes(k, pid) {
     S.addStatic(cyl(0.2, 0.05, { x, z, sx: 1.15, ry: rng.f() * 3 }, 9), 'stone');
     S.addStatic(cyl(0.065, 0.015, { x, y: 0.05, z }, 8), paintStyle(avColour(g)));
   });
-  for (const tool of toolSpots(pid, k.beds)) buildTool(S, tool);
+  const tools = toolSpots(pid, k.beds);
+  for (const tool of tools) buildTool(S, tool, lights.bulbs);
+  const occupied = [...bedRects(k.beds), L.sign, L.scarecrow, ...L.arch, L.greenhouse, ...Object.values(L.keepsakes), ...tools];
+  const rim = ROOM - 0.43, size = 0.29;
+  for (const [x, z] of [[-rim, 0.85], [0.85, -rim], [-rim, -rim], [rim, -rim]]) {
+    if (occupied.some(p => Math.abs(p.x - x) <= p.hw + 0.3 && Math.abs(p.z - z) <= p.hd + 0.3)) continue;
+    lights.posts.push([x, z, size]);
+    lights.bulbs.push([x, 2.2 * size, z, 1.08, 0.72]);
+    lights.pools.push([x, 0.04, z, 2.3, 2.3, 0.27]);
+    if (lights.posts.length === 2) break;
+  }
   buildSignPost(S, L.sign.x, L.sign.z);
   if (has('scarecrow')) buildScarecrow(S, L.scarecrow.x, L.scarecrow.z);
   if (has('roseArch')) {
@@ -300,6 +312,8 @@ function buildKeepsakes(k, pid) {
     S.addStatic(box(1.5, 0.3, 1.2, { x, z }), 'brick');
     S.addStatic(box(1.5, 0.9, 1.2, { x, y: 0.3, z }), 'glass');
     S.addStatic(gable(x, z, 1.5, 1.2, 1.2, 0.5, 'x', 0.05), 'glass');
+    lights.panes.push([x, 0.76, z + 0.626, 1.34, 0.83]);
+    buildPorchLight(S, lights, x + 0.59, 1.19, z + 0.62);
     for (let i = 0; i < 3; i++) S.addStatic(ball(0.18, { x: x - 0.4 + i * 0.4, y: 0.5, z: z, sy: 0.8 }, 8, 6), 'foliage');
   }
   if (four) {
@@ -327,6 +341,11 @@ function buildKeepsakes(k, pid) {
       const ang = Math.atan2(-(z1 - z0), x1 - x0);
       for (const y of [0.18, 0.4]) parts.push(box(L, 0.05, 0.03, { x: (x0 + x1) / 2, y, z: (z0 + z1) / 2, ry: ang }));
       S.addStatic(merge(parts), 'card');
+      const dx = z0 === z1 ? 0 : 0.06, dz = z0 === z1 ? 0.06 : 0;
+      const anchor = i => [x0 + (x1 - x0) * i / m + dx, 0.51, z0 + (z1 - z0) * i / m + dz];
+      for (let i = 0; i < m; i += 4) {
+        stringLights(lights.bulbs, pts => S.addWire(pts, 'crayon_graphite_thin'), anchor(i), anchor(Math.min(i + 4, m)));
+      }
     };
     const e = K.fenceZ.z;
     rail(e, -1.6, e, e - 1.15); rail(-1.6, e, e - 1.15, e);
@@ -335,10 +354,8 @@ function buildKeepsakes(k, pid) {
     // a string of lights across the front corner, between two little posts
     const p = K.lightPost1, q = K.lightPost2;
     S.addStatic(merge([cyl(0.05, 1.25, { x: p.x, z: p.z }, 6), cyl(0.05, 1.25, { x: q.x, z: q.z }, 6)]), 'wood');
-    const a = [p.x, 1.25, p.z], b = [q.x, 1.25, q.z], pts = [];
-    for (let i = 0; i <= 12; i++) { const t = i / 12; pts.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - Math.sin(t * Math.PI) * 0.35, a[2] + (b[2] - a[2]) * t]); }
-    S.addWire(pts, 'crayon_graphite_thin');
-    for (let i = 1; i < 12; i++) S.addStatic(ball(0.05, { x: pts[i][0], y: pts[i][1] - 0.06, z: pts[i][2] }, 8, 6), i % 2 ? 'butter' : 'mustard');
+    stringLights(lights.bulbs, pts => S.addWire(pts, 'crayon_graphite_thin'),
+      [p.x, 1.25, p.z], [q.x, 1.25, q.z], 0.35);
   }
   // a gnome for each golden flower
   const gnomes = [K.gnome1, K.gnome2, K.gnome3];

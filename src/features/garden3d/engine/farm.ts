@@ -4,7 +4,9 @@
 // Built like the other animals: a body, a head, one leg (used four times) and a tail, facing +x.
 import { FIELD_HALF, FIELDS } from "../placement";
 import { Builder } from "./builder";
-import { box, boxC, cyl, ball, merge, slabShape } from "./kit";
+import { box, boxC, cyl, ball, gable, merge, slabShape } from "./kit";
+import { stringLights } from "./light-layout";
+import { buildPorchLight, buildWindow } from "./props";
 import { rgb } from "./palette";
 
 // An egg whose rings run along x, so its colour can change along the back: col(x from its middle, angle round the
@@ -175,11 +177,16 @@ function hayBale(S, x, z, ry, y = 0) {
 }
 
 // post-and-rail all round, and a gate in the middle of the side that faces the garden (-z); k makes it taller
-function fence(S, x, z, k = 1, levels = [0.3, 0.55]) {
+function fence(S, x, z, lights, k = 1, levels = [0.3, 0.55]) {
   const h = FIELD_HALF, gate = 0.75, posts = [], rails = [];
   const run = (x0, z0, x1, z1) => {
     const len = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(len / 1.6), ry = Math.atan2(-(z1 - z0), x1 - x0);
     for (let i = 0; i <= n; i++) posts.push(box(0.13, 0.72 * k, 0.13, { x: x0 + (x1 - x0) * i / n, z: z0 + (z1 - z0) * i / n }));
+    const offset = z1 === z0 ? [0, Math.sign(z0 - z) * 0.07] : [Math.sign(x0 - x) * 0.07, 0];
+    const anchor = i => [x0 + (x1 - x0) * i / n + offset[0], 0.71 * k, z0 + (z1 - z0) * i / n + offset[1]];
+    for (let i = 0; i < n; i += 2) {
+      stringLights(lights.bulbs, pts => S.addWire(pts, 'crayon_graphite_thin'), anchor(i), anchor(Math.min(i + 2, n)), 0.15 * k);
+    }
     for (const y of levels) rails.push(boxC(len, 0.07, 0.05, { x: (x0 + x1) / 2, y, z: (z0 + z1) / 2, ry }));
   };
   run(x - h, z + h, x + h, z + h);
@@ -199,12 +206,14 @@ function fence(S, x, z, k = 1, levels = [0.3, 0.55]) {
 }
 
 // a lean-to in the back corner (open to the front), a hay net hung from its post, and a water trough
-function corral(S, x, z) {
+function corral(S, x, z, lights) {
   const { shelter, trough } = FIELDS.corral, sx = x + shelter.x, sz = z + shelter.z;
   S.addStatic(merge([-1.35, 1.35].flatMap(dx => [box(0.14, 1.6, 0.14, { x: sx + dx, z: sz - 0.65 }), box(0.14, 2.05, 0.14, { x: sx + dx, z: sz + 0.65 })])), 'wood');
   S.addStatic(merge([box(2.7, 1.5, 0.07, { x: sx, z: sz - 0.65 }), box(0.07, 1.2, 1.3, { x: sx - 1.35, z: sz })]), 'plank');
   S.addStatic(boxC(3.1, 0.1, 1.7, { x: sx, y: 1.9, z: sz, rx: -0.335 }), 'brick');
   S.addStatic(box(2.55, 0.03, 1.2, { x: sx, z: sz }), 'butter');
+  buildWindow(S, lights, sx - 0.51, 0.94, sz - 0.59, 0.62, 0.49);
+  buildPorchLight(S, lights, sx - 1.35, 1.57, sz + 0.73);
   const hx = sx + 1.42, hy = 1.08, hz = sz + 0.86, r = 0.27;
   S.addStatic(ball(r, { x: hx, y: hy, z: hz, sy: 1.15 }, 10, 8), 'butter');
   for (const lon of [-1.2, -0.6, 0, 0.6, 1.2])
@@ -220,9 +229,9 @@ function corral(S, x, z) {
 }
 
 /** Draws one field on the island's ground sheet, centred on its lot. */
-export function buildField(S, field, x, z) {
-  if (field === 'corral') { fence(S, x, z, 1.4, [0.36, 0.64, 0.92]); corral(S, x, z); return; }
-  fence(S, x, z);
+export function buildField(S, field, x, z, lights) {
+  if (field === 'corral') { fence(S, x, z, lights, 1.4, [0.36, 0.64, 0.92]); corral(S, x, z, lights); return; }
+  fence(S, x, z, lights);
   const at = FIELDS[field];
   if (field === 'paddock') {
     // a hay rack on legs, and the rock the goat likes to stand on
@@ -248,9 +257,12 @@ export function buildField(S, field, x, z) {
   S.addStatic(slabShape(round, 0.005, 0.02), 'bark');
   S.addStatic(slabShape(wet, 0.012, 0.02), 'bedsoil');
   const bl = at.bales;
-  hayBale(S, x + bl.x, z + bl.z, 0.35);
-  hayBale(S, x + bl.x + 0.2, z + bl.z - 0.75, -0.2);
-  hayBale(S, x + bl.x + 0.1, z + bl.z - 0.36, 0.1, 0.5);
+  const hx = x + bl.x, hz = z + bl.z - 0.37;
+  S.addStatic(box(1.35, 1.13, 1.0, { x: hx, z: hz }), 'plank');
+  S.addStatic(gable(hx, hz, 1.35, 1.0, 1.13, 0.42, 'x', 0.10), 'brick');
+  buildWindow(S, lights, hx - 0.23, 0.73, hz + 0.53, 0.44, 0.34);
+  buildPorchLight(S, lights, hx + 0.39, 0.92, hz + 0.54);
+  hayBale(S, hx + 0.1, hz + 0.77, 0.35);
 }
 
 export { barrel, fluffy, point, eyes };

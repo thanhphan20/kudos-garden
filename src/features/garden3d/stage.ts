@@ -6,7 +6,8 @@
 import * as THREE from "three";
 import { LIGHT, U, VIEW_F, loadTextureAsync, setLighting } from "./engine/shared";
 import { MOODS, blendMoods, clock, type Mood, type MoodName } from "./engine/moods";
-import { createNight, type Glow, type Patch } from "./engine/night";
+import { createNight } from "./engine/night";
+import type { NightLights } from "./engine/light-layout";
 import { FLAT_BIAS } from "./engine/strokes";
 import { Sun, seesStrokes } from "./engine/look";
 import { state, narrowScreen } from "./engine/kit";
@@ -74,7 +75,7 @@ type GardenHandle = {
   pickFlower(view: ViewHandle, x: number, y: number): Head | null;
   pickPlot(view: ViewHandle, x: number, y: number): string | null;
   pulseLanterns(): void;
-  lights(): { glows: Glow[]; ponds: Patch[]; meadows: Patch[]; squares: Patch[] };
+  lights(): NightLights;
 };
 const uniforms = U as unknown as Record<
   "uTime" | "uBoil" | "uWind" | "uHideMarks" | "uTooth" | "uCloud",
@@ -169,7 +170,7 @@ export function createStage(
     shown = next;
     setLighting(next);
     renderer.setClearColor(new THREE.Color(...next.paper), 1);
-    night.show(next);
+    night.show();
   }
   show(shown);
 
@@ -215,8 +216,7 @@ export function createStage(
       frameAll(0);
       if (selected) frameOn(garden.plotPoints(selected));
     } else if (ringChanged && !selected) frameAll(0.9, true);
-    const lights = garden.lights();
-    night.place(lights.glows, lights.ponds, lights.meadows, lights.squares);
+    night.place(garden.lights());
     version++;
     setHovered(null);
     invalidate();
@@ -258,6 +258,7 @@ export function createStage(
     renderer.setPixelRatio(dpr);
     renderer.setSize(w, h, false);
     view.resize(w, h, dpr);
+    night.resize(w, h);
     if (synced) frameAll(0, true);
     else sync();
     invalidate();
