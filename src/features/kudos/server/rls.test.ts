@@ -1,0 +1,229 @@
+// Runs the real migrations in PGlite, with stubs for what Supabase provides.
+// PGlite has a single connection, so the advisory-lock serialisation is not exercised here.
+import { randomUUID } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import { beforeAll, describe, expect, it } from "vitest";
+
+const db = new PGlite();
+
+beforeAll(async () => {
+  // Like Supabase: client roles get all privileges by default, so RLS and revokes are the gate.
+  await db.exec(`
+    create role anon;
+    create role authenticated;
+    create schema auth;
+    create function auth.uid() returns uuid language sql stable
+      as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+    grant usage on schema auth, public to anon, authenticated;
+    alter default privileges in schema public grant all on tables to anon, authenticated;
+    alter default privileges in schema public grant execute on functions to anon, authenticated;
+  `);
+  const dir = "supabase/migrations";
+  for (const file of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) {
+    await db.exec(readFileSync(`${dir}/${file}`, "utf8"));
+  }
+}, 60_000);
+
+async function as<T = Record<string, unknown>>(
+  user: string | null,
+  sql: string,
+  params: unknown[] = [],
+  role = "authenticated",
+) {
+  return db.transaction(async (tx) => {
+    await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [user ?? ""]);
+    await tx.exec(`set local role ${role}`);
+    return tx.query<T>(sql, params);
+  });
+}
+
+async function workspace(rules: object = {}, size = 4) {
+  const ws = randomUUID();
+  const island = randomUUID();
+  await db.query("insert into workspaces (id, name, slug, rules) values ($1, 'w', $2, $3)", [ws, ws, rules]);
+  await db.query(
+    "insert into islands (id, workspace_id, name, colour, position) values ($1, $2, 'i', 'red', '{}')",
+    [island, ws],
+  );
+  // members[0] is the owner, the rest are plain members; all are signed-in guests.
+  const members = [];
+  for (let i = 0; i < size; i++) {
+    const m = { id: randomUUID(), user: randomUUID() };
+    await db.query(
+      "insert into members (id, workspace_id, user_id, display_name, role, island_id, palette) values ($1, $2, $3, 'm', $4, $5, '[]')",
+      [m.id, ws, m.user, i === 0 ? "owner" : "member", island],
+    );
+    members.push(m);
+  }
+  return { ws, island, members };
+}
+
+const give = (user: string | null, ws: string, to: string, kind = "thanks", note: string | null = null) =>
+  as(user, "select * from create_kudos($1, $2, $3, $4, $5)", [ws, to, kind, note, { species: "daisy" }]);
+
+const backdate = (ws: string, unit: "day" | "week") =>
+  db.query(
+    `update kudos set created_at = (date_trunc('${unit}', now() at time zone 'utc') at time zone 'utc') - interval '1 second' where workspace_id = $1`,
+    [ws],
+  );
+
+describe("create_kudos", () => {
+  it("creates a kudos from the caller's member row", async () => {
+    const { ws, members: [, a, b] } = await workspace();
+    const { rows } = await give(a.user, ws, b.id, "kudos", "nice");
+    expect(rows[0]).toMatchObject({ from_member: a.id, to_member: b.id, kind: "kudos", note: "nice" });
+  });
+
+  it("limits gives per day to 10 by default, resetting the next UTC day", async () => {
+    const { ws, members: [, a, b, c, d] } = await workspace({}, 5);
+    for (const to of [b, c]) for (let i = 0; i < 5; i++) await give(a.user, ws, to.id);
+    await expect(give(a.user, ws, d.id)).rejects.toThrow("GIVE_LIMIT");
+    await backdate(ws, "day");
+    await expect(give(a.user, ws, d.id)).resolves.toBeDefined();
+  });
+
+  it("limits receives per day to 5 by default, ignoring deleted kudos", async () => {
+    const { ws, members: [a, b, c] } = await workspace();
+    for (let i = 0; i < 5; i++) await give(a.user, ws, c.id);
+    await expect(give(b.user, ws, c.id)).rejects.toThrow("RECEIVE_LIMIT");
+    await db.query(
+      "update kudos set deleted_at = now() where id = (select id from kudos where workspace_id = $1 limit 1)",
+      [ws],
+    );
+    await expect(give(b.user, ws, c.id)).resolves.toBeDefined();
+  });
+
+  it("limits shouts to 2 per ISO week by default", async () => {
+    const { ws, members: [, a, b] } = await workspace();
+    await give(a.user, ws, b.id, "shout");
+    await give(a.user, ws, b.id, "shout");
+    await expect(give(a.user, ws, b.id, "shout")).rejects.toThrow("SHOUT_LIMIT");
+    await expect(give(a.user, ws, b.id, "thanks")).resolves.toBeDefined();
+    await backdate(ws, "week");
+    await expect(give(a.user, ws, b.id, "shout")).resolves.toBeDefined();
+  });
+
+  it("honours workspace rules", async () => {
+    const { ws, members: [, a, b] } = await workspace({ maxGivePerDay: 1 });
+    await give(a.user, ws, b.id);
+    await expect(give(a.user, ws, b.id)).rejects.toThrow("GIVE_LIMIT");
+  });
+
+  it("rejects self, bad targets and long notes", async () => {
+    const { ws, members: [, a, b] } = await workspace();
+    const other = await workspace();
+    await expect(give(a.user, ws, a.id)).rejects.toThrow("SELF_KUDOS");
+    await expect(give(a.user, ws, other.members[1].id)).rejects.toThrow("BAD_TARGET");
+    await expect(give(a.user, ws, b.id, "thanks", "x".repeat(81))).rejects.toThrow("NOTE_TOO_LONG");
+    await db.query("update members set deleted_at = now() where id = $1", [b.id]);
+    await expect(give(a.user, ws, b.id)).rejects.toThrow("BAD_TARGET");
+  });
+
+  it("rejects non-members, deleted members and anon", async () => {
+    const { ws, members: [, a, b] } = await workspace();
+    const other = await workspace();
+    await expect(give(other.members[0].user, ws, b.id)).rejects.toThrow("NOT_MEMBER");
+    await expect(give(null, ws, b.id)).rejects.toThrow("NOT_MEMBER");
+    await expect(
+      as(null, "select create_kudos($1, $2, 'thanks', null, '{}')", [ws, b.id], "anon"),
+    ).rejects.toThrow("permission denied");
+    await db.query("update members set deleted_at = now() where id = $1", [a.id]);
+    await expect(give(a.user, ws, b.id)).rejects.toThrow("NOT_MEMBER");
+  });
+});
+
+describe("row level security", () => {
+  it("is enabled on every public table", async () => {
+    const { rows } = await db.query(
+      "select relname from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and not relrowsecurity",
+    );
+    expect(rows).toEqual([]);
+  });
+
+  it("isolates workspaces", async () => {
+    const a = await workspace();
+    const b = await workspace();
+    await give(b.members[0].user, b.ws, b.members[1].id);
+    await db.query("insert into seen_marks values ($1, now())", [b.members[0].id]);
+    for (const [table, column] of [
+      ["workspaces", "id"],
+      ["islands", "workspace_id"],
+      ["members", "workspace_id"],
+      ["kudos", "workspace_id"],
+    ]) {
+      const sql = `select 1 from ${table} where ${column} = $1`;
+      expect((await as(a.members[0].user, sql, [b.ws])).rows, table).toEqual([]);
+      expect((await as(b.members[1].user, sql, [b.ws])).rows.length, table).toBeGreaterThan(0);
+    }
+    expect((await as(a.members[0].user, "select * from seen_marks")).rows).toEqual([]);
+  });
+
+  it("keeps soft-deleted rows readable", async () => {
+    const { ws, members: [, a, b] } = await workspace();
+    await db.query("update members set deleted_at = now() where id = $1", [b.id]);
+    expect((await as(a.user, "select 1 from members where id = $1", [b.id])).rows).toHaveLength(1);
+    expect((await as(b.user, "select 1 from members where workspace_id = $1", [ws])).rows).toEqual([]);
+  });
+
+  it("forbids direct kudos writes", async () => {
+    const { ws, members: [a, b] } = await workspace();
+    await give(a.user, ws, b.id);
+    for (const sql of [
+      "insert into kudos (workspace_id, to_member, from_member, kind, flower) select workspace_id, to_member, from_member, kind, flower from kudos",
+      "update kudos set note = 'x'",
+      "delete from kudos",
+    ]) {
+      await expect(as(a.user, sql)).rejects.toThrow("permission denied");
+    }
+  });
+
+  it("only lets a user read and write their own seen_marks", async () => {
+    const { members: [a, b] } = await workspace();
+    const insert = "insert into seen_marks values ($1, now())";
+    await as(a.user, insert, [a.id]);
+    await expect(as(a.user, insert, [b.id])).rejects.toThrow("row-level security");
+    expect((await as(b.user, "select * from seen_marks")).rows).toEqual([]);
+    expect((await as(a.user, "update seen_marks set last_seen_at = now()")).affectedRows).toBe(1);
+  });
+
+  it("lets members add a person by name, only as a plain unlinked member of their workspace", async () => {
+    const { ws, island, members: [, a] } = await workspace();
+    const other = await workspace();
+    const insert = (user: string, w: string, i: string, uid: string | null = null, role = "member") =>
+      as(user, "insert into members (workspace_id, display_name, island_id, palette, user_id, role) values ($1, 'n', $2, '[]', $3, $4)", [w, i, uid, role]);
+    await insert(a.user, ws, island);
+    await expect(insert(a.user, ws, island, randomUUID())).rejects.toThrow("row-level security");
+    await expect(insert(a.user, ws, island, null, "admin")).rejects.toThrow("row-level security");
+    await expect(insert(a.user, ws, other.island)).rejects.toThrow("row-level security");
+    await expect(insert(other.members[0].user, ws, island)).rejects.toThrow("row-level security");
+  });
+
+  it("limits what a plain member can update", async () => {
+    const { ws, members: [, a, b] } = await workspace();
+    const other = await workspace();
+    const set = (assignment: string, id: string) =>
+      as(a.user, `update members set ${assignment} where id = $1`, [id]);
+    expect((await set("display_name = 'new', palette = '[\"#000\"]', hidden = true", a.id)).affectedRows).toBe(1);
+    expect((await set("display_name = 'x'", b.id)).affectedRows).toBe(0);
+    for (const bad of ["role = 'owner'", "deleted_at = now()", `workspace_id = '${other.ws}'`, "user_id = null", "email = 'a@b.c'"]) {
+      await expect(set(bad, a.id), bad).rejects.toThrow("FORBIDDEN");
+    }
+    expect((await as(a.user, "update workspaces set name = 'x' where id = $1", [ws])).affectedRows).toBe(0);
+  });
+
+  it("lets owners and admins manage members and the workspace, within bounds", async () => {
+    const { ws, members: [owner, admin, b] } = await workspace();
+    const other = await workspace();
+    const set = (user: string, assignment: string, id: string) =>
+      as(user, `update members set ${assignment} where id = $1`, [id]);
+    expect((await set(owner.user, "role = 'admin'", admin.id)).affectedRows).toBe(1);
+    expect((await set(admin.user, "display_name = 'x', deleted_at = now()", b.id)).affectedRows).toBe(1);
+    expect((await as(admin.user, "update workspaces set name = 'x' where id = $1", [ws])).affectedRows).toBe(1);
+    await expect(set(admin.user, "role = 'owner'", admin.id)).rejects.toThrow("FORBIDDEN");
+    await expect(set(admin.user, "role = 'member'", owner.id)).rejects.toThrow("FORBIDDEN");
+    await expect(set(owner.user, `user_id = '${randomUUID()}'`, b.id)).rejects.toThrow("FORBIDDEN");
+    await expect(set(owner.user, `island_id = '${other.island}'`, b.id)).rejects.toThrow("FORBIDDEN");
+    expect((await set(other.members[0].user, "display_name = 'y'", b.id)).affectedRows).toBe(0);
+  });
+});
