@@ -5,7 +5,6 @@ import { AskDialog, Button, Dialog, Dock } from "@/components/ui";
 import {
   FlowerTooltip,
   GardenNotice,
-  GardenTags,
   GardenTitle,
   GardenZoom,
   NoWebGL,
@@ -153,21 +152,6 @@ export default function UiShowcase() {
                 )}
             </div>
           ))}
-          <GardenTags
-            tags={initialPeople.map((person, index) => ({
-              ...positions[index],
-              id: person.id,
-              name: person.display_name,
-              mine: index === 2,
-              accent: palette[index],
-              count: group.get(person.id)?.length ?? 0,
-              current: plotId === person.id,
-            }))}
-            onSelect={(id) => {
-              opener.current = document.activeElement as HTMLElement;
-              setPlotId(id);
-            }}
-          />
           <FlowerTooltip
             flower={
               tip && !panel && !plot

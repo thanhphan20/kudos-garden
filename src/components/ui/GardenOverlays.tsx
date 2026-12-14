@@ -1,13 +1,13 @@
 "use client";
 
 import { useMemo } from "react";
-import type { GardenKudos, GardenMember } from "@/features/garden2d/data";
+import type { GardenKudos } from "@/features/garden2d/data";
 import {
   useGarden3DStore,
   useGardenReducedMotion,
 } from "@/features/garden3d/store";
 import { FlowerSchema } from "@/lib/ai/flower";
-import { FlowerTooltip, GardenTags, GardenZoom } from "./GardenChrome";
+import { FlowerTooltip, GardenZoom } from "./GardenChrome";
 
 const dateFormat = new Intl.DateTimeFormat("en", {
   dateStyle: "medium",
@@ -15,23 +15,12 @@ const dateFormat = new Intl.DateTimeFormat("en", {
 });
 
 export function GardenOverlays({
-  members,
   kudos,
-  flowersByMember,
   namesById,
-  meId,
-  selectedId,
-  onSelect,
 }: {
-  members: GardenMember[];
   kudos: GardenKudos[];
-  flowersByMember: ReadonlyMap<string, GardenKudos[]>;
   namesById: ReadonlyMap<string, string>;
-  meId: string | null;
-  selectedId?: string;
-  onSelect: (memberId: string, trigger: HTMLButtonElement) => void;
 }) {
-  const plots = useGarden3DStore((state) => state.plots);
   const hovered = useGarden3DStore((state) => state.hovered);
   const kudosById = useMemo(
     () => new Map(kudos.map((row) => [row.id, row])),
@@ -43,28 +32,8 @@ export function GardenOverlays({
     [row],
   );
 
-  const tags = members
-    .flatMap((member) => {
-      const point = plots.get(member.id);
-      if (!point?.visible) return [];
-      return [
-        {
-          ...point,
-          id: member.id,
-          name: member.display_name,
-          count: flowersByMember.get(member.id)?.length ?? 0,
-          accent: member.palette?.[0],
-          current: selectedId === member.id,
-          mine: meId === member.id,
-          centered: true,
-        },
-      ];
-    })
-    .sort((a, b) => b.distance - a.distance);
-
   return (
     <>
-      <GardenTags tags={tags} onSelect={onSelect} />
       <FlowerTooltip
         flower={
           row && hovered

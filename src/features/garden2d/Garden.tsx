@@ -114,16 +114,10 @@ export function Garden({
             selectedId={selectedId}
             onSelectPlot={selectPlot}
             paused={paused}
-            projectedTags
           />
           <GardenOverlays
-            members={gardenMembers}
             kudos={kudos}
-            flowersByMember={flowersByMember}
             namesById={namesById}
-            meId={meId}
-            selectedId={selectedId}
-            onSelect={selectPlot}
           />
         </div>
         <GardenZoomControls
