@@ -1,29 +1,318 @@
 "use client";
 
-import { useState } from "react";
-import { AskDialog, Button, Combobox, Dialog, Dock, Panel } from "@/components/ui";
+import { useRef, useState, useSyncExternalStore } from "react";
+import { AskDialog, Button, Dialog, Dock } from "@/components/ui";
+import {
+  FlowerTooltip,
+  GardenNotice,
+  GardenTags,
+  GardenTitle,
+  GardenZoom,
+  NoWebGL,
+  ThankTrigger,
+} from "@/components/ui/GardenChrome";
+import { groupKudosByMember, type GardenKudos } from "@/features/garden2d/data";
+import { FlowerGlyph } from "@/features/garden2d/FlowerGlyph";
+import { ThankDialog } from "@/features/kudos/ThankPanel";
+import { AddPersonFields } from "@/features/plots/AddPersonForm";
+import { PeoplePanel } from "@/features/plots/PeoplePanel";
+import { PlotPanel } from "@/features/plots/PlotPanel";
+import { randomFlower, type FlowerKind } from "@/lib/ai/flower";
 
-const options = ["Mina Tran", "Kai Nguyen", "Sam Rivera"].map((label) => ({ value: label.toLowerCase().replace(" ", "-"), label }));
-const icon = (path: string) => <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"><path d={path} /></svg>;
+const palette = ["#f2c14e", "#d9623b", "#4f6a33"];
+const names = ["Mina Tran", "Kai Nguyen", "Sam Rivera"];
+const initialPeople = names.map((display_name, index) => ({
+  id: String(index),
+  display_name,
+  palette,
+  hidden: false,
+}));
+const weekStart = Date.parse("2026-12-14T00:00:00Z");
+const initialKudos = [1, 2, 3, 4, 5].map((seed): GardenKudos => ({
+  id: String(seed),
+  to_member: seed < 4 ? "0" : "1",
+  from_member: seed % 2 ? "2" : "1",
+  note: seed === 1 ? "Thanks for catching the last-minute changes." : null,
+  flower: randomFlower({ seed, kind: "thanks", palette }),
+  created_at: new Date(weekStart + seed * 1000).toISOString(),
+}));
+
+function subscribeToResize(onResize: () => void) {
+  window.addEventListener("resize", onResize);
+  return () => window.removeEventListener("resize", onResize);
+}
 
 export default function UiShowcase() {
-  const [person, setPerson] = useState("");
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [askOpen, setAskOpen] = useState(false);
-  const [notice, setNotice] = useState("");
-  return <main className="min-h-screen px-5 pb-32 pt-12 sm:px-10">
-    <div className="mx-auto max-w-5xl">
-      <p className="text-sm font-semibold uppercase tracking-[.18em] text-moss">Kudos Garden · UI kit</p>
-      <h1 className="font-heading mt-2 text-4xl font-semibold tracking-tight sm:text-5xl">A little design system</h1>
-      <p className="mt-3 max-w-2xl text-ink-2">Paper, ink, and garden colors, ready to grow into the shared team garden.</p>
-      <div className="mt-10 grid gap-6 lg:grid-cols-2">
-        <Panel className="p-6"><h2 className="font-heading text-xl font-semibold">Color tokens</h2><div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">{[["paper", "#ffffff"], ["ink", "#2b2a27"], ["ink-2", "#5d5a54"], ["clay", "#d9623b"], ["rust", "#a8411f"], ["moss", "#4f6a33"], ["alarm", "#a3261b"]].map(([name, value]) => <div key={name} className="border border-[var(--line)]"><div className="h-14" style={{ backgroundColor: value }} /><div className="px-3 py-2 text-xs"><strong>{name}</strong><span className="ml-2 text-ink-2">{value}</span></div></div>)}</div></Panel>
-        <Panel className="p-6"><h2 className="font-heading text-xl font-semibold">Type & buttons</h2><p className="font-heading mt-4 text-3xl">Bricolage Grotesque</p><p className="mt-1 text-ink-2">Instrument Sans for clear, comfortable reading.</p><div className="mt-5 flex flex-wrap gap-2"><Button onClick={() => setNotice("Thanks for growing with us.")}>Primary</Button><Button variant="secondary">Secondary</Button><Button variant="quiet">Quiet</Button><Button variant="danger">Danger</Button></div>{notice && <p role="status" className="mt-3 text-sm text-moss">{notice}</p>}</Panel>
-        <Panel className="p-6"><h2 className="font-heading text-xl font-semibold">Searchable combobox</h2><label className="mb-2 mt-4 block text-sm font-medium" htmlFor="person-combobox">Choose a gardener</label><Combobox label="Choose a gardener" options={options} value={person} onValueChange={setPerson} placeholder="Find a person…" /><p className="mt-3 text-sm text-ink-2" aria-live="polite">{person ? `Selected: ${options.find((o) => o.value === person)?.label}` : "Type a name or use the arrow keys."}</p></Panel>
-        <Panel className="p-6"><h2 className="font-heading text-xl font-semibold">Dialogs</h2><p className="mt-2 text-sm text-ink-2">Responsive dialogs become bottom sheets on narrow screens.</p><div className="mt-5 flex gap-2"><Button onClick={() => setDialogOpen(true)}>Open dialog</Button><Button variant="secondary" onClick={() => setAskOpen(true)}>Ask question</Button></div><Dialog open={dialogOpen} onOpenChange={setDialogOpen} title="Thank someone" description="A few kind words can grow into something lovely." footer={<><Button variant="secondary" onClick={() => setDialogOpen(false)}>Cancel</Button><Button onClick={() => { setDialogOpen(false); setNotice("Your note is ready to grow."); }}>Continue</Button></>}><label className="block text-sm font-medium" htmlFor="note">Your note</label><textarea id="note" maxLength={80} rows={3} className="mt-2 w-full border border-[var(--line)] bg-white p-3 text-sm" placeholder="What are you thankful for?" /></Dialog><AskDialog open={askOpen} onOpenChange={setAskOpen} question="Ready to send this appreciation?" confirmLabel="Send thanks" onConfirm={() => setNotice("Thanks sent!")} /></Panel>
+  const [people, setPeople] = useState(initialPeople);
+  const [flowers, setFlowers] = useState(initialKudos);
+  const [panel, setPanel] = useState<"people" | "add" | "ask" | null>(null);
+  const [plotId, setPlotId] = useState<string>();
+  const [paused, setPaused] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [tip, setTip] = useState(false);
+  const [noGL, setNoGL] = useState(false);
+  const [banner, setBanner] = useState(false);
+  const opener = useRef<HTMLElement | null>(null);
+  const width = useSyncExternalStore(
+    subscribeToResize,
+    () => window.innerWidth,
+    () => 390,
+  );
+  const compact = width <= 560;
+  const positions = [
+    { x: Math.round(width * (compact ? 0.1 : 0.25)), y: 365 },
+    { x: Math.round(width * (compact ? 0.52 : 0.49)), y: compact ? 485 : 445 },
+    { x: Math.round(width * (compact ? 0.18 : 0.67)), y: compact ? 605 : 345 },
+  ];
+  const group = groupKudosByMember(flowers);
+  const plot = people.find((person) => person.id === plotId);
+  const namesById = new Map(
+    people.map((person) => [person.id, person.display_name]),
+  );
+  const options = people
+    .filter((person) => person.id !== "2")
+    .map((person) => ({ value: person.id, label: person.display_name }));
+
+  function restoreFocus(event: Event) {
+    event.preventDefault();
+    opener.current?.focus();
+  }
+
+  async function plant(formData: FormData) {
+    await new Promise((resolve) => window.setTimeout(resolve, 900));
+    const seed = Date.now() >>> 0;
+    setFlowers((previous) => [
+      ...previous,
+      {
+        id: crypto.randomUUID(),
+        to_member: String(formData.get("toMemberId")),
+        from_member: "2",
+        note: String(formData.get("note") ?? ""),
+        flower: randomFlower({
+          seed,
+          kind: formData.get("kind") as FlowerKind,
+          palette,
+        }),
+        created_at: new Date().toISOString(),
+      },
+    ]);
+    return { ok: true as const };
+  }
+
+  return (
+    <main className="min-h-dvh">
+      <GardenTitle island="Example garden" />
+      <div className="preview-controls" aria-label="Preview controls">
+        <Button
+          size="sm"
+          variant="quiet"
+          aria-pressed={banner}
+          onClick={() => setBanner(!banner)}
+        >
+          Error banner
+        </Button>
+        <Button
+          size="sm"
+          variant="quiet"
+          aria-pressed={noGL}
+          onClick={() => setNoGL(!noGL)}
+        >
+          WebGL fallback
+        </Button>
       </div>
-      <Panel className="mt-6 p-6"><h2 className="font-heading text-xl font-semibold">Panels & hand drawn detail</h2><p className="mt-2 text-sm text-ink-2">Panels use translucent paper with a soft shadow. SVG strokes can opt into the shared hand filter.</p><svg aria-hidden="true" viewBox="0 0 360 46" className="hand-stroke mt-5 h-12 w-full max-w-sm" fill="none" stroke="var(--moss)" strokeWidth="2"><path d="M4 34c58-27 93 10 145-13s113 5 207-17" /></svg></Panel>
-    </div>
-    <Dock ariaLabel="Showcase navigation" items={[{ id: "garden", label: "Garden", icon: icon("M10 17V8m0 3c0-4-3-6-7-6 0 4 2 7 7 7Zm0-2c0-4 3-6 7-6 0 4-2 7-7 7Z"), active: true, onSelect: () => setNotice("Garden selected") }, { id: "people", label: "People", icon: icon("M7 15c-3 0-5 1-5 3v1h10v-1c0-2-2-3-5-3Zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm6 2c3 0 5 1 5 3v1h-3"), onSelect: () => setNotice("People selected") }, { id: "give", label: "Give thanks", icon: icon("M10 17s-7-4-7-9a4 4 0 0 1 7-2 4 4 0 0 1 7 2c0 5-7 9-7 9Z"), onSelect: () => setDialogOpen(true) }]} />
-  </main>;
+      {!noGL && (
+        <>
+          {positions.map(({ x, y }, index) => (
+            <div
+              className="preview-bed"
+              key={index}
+              style={{ left: x, top: y - 89, scale: zoom }}
+            >
+              {group
+                .get(String(index))
+                ?.slice(0, 3)
+                .map((row, flowerIndex) =>
+                  index === 0 && flowerIndex === 0 ? (
+                    <button
+                      key={row.id}
+                      type="button"
+                      className="preview-flower"
+                      aria-label="Show flower details"
+                      aria-describedby={tip ? "tip" : undefined}
+                      onFocus={() => setTip(true)}
+                      onBlur={() => setTip(false)}
+                      onPointerEnter={() => setTip(true)}
+                      onPointerLeave={() => setTip(false)}
+                      onClick={() => setTip(true)}
+                    >
+                      <FlowerGlyph flower={row.flower} />
+                    </button>
+                  ) : (
+                    <FlowerGlyph key={row.id} flower={row.flower} />
+                  ),
+                )}
+            </div>
+          ))}
+          <GardenTags
+            tags={initialPeople.map((person, index) => ({
+              ...positions[index],
+              id: person.id,
+              name: person.display_name,
+              mine: index === 2,
+              accent: palette[index],
+              count: group.get(person.id)?.length ?? 0,
+              current: plotId === person.id,
+            }))}
+            onSelect={(id) => {
+              opener.current = document.activeElement as HTMLElement;
+              setPlotId(id);
+            }}
+          />
+          <FlowerTooltip
+            flower={
+              tip && !panel && !plot
+                ? {
+                    x: positions[0].x + 25,
+                    y: positions[0].y - 160,
+                    name: "Garden flower",
+                    from: "Sam Rivera",
+                    note: "For the launch checklist",
+                  }
+                : undefined
+            }
+          />
+        </>
+      )}
+      <NoWebGL visible={noGL} />
+      <GardenZoom
+        paused={paused}
+        onToggleMotion={() => setPaused(!paused)}
+        onZoomIn={() => setZoom((scale) => Math.min(1.7, scale + 0.2))}
+        onZoomOut={() => setZoom((scale) => Math.max(0.6, scale - 0.2))}
+      />
+      <Dock
+        peopleOpen={panel === "people"}
+        onAll={() => {
+          setPanel(null);
+          setPlotId(undefined);
+          setZoom(1);
+        }}
+        onPeople={(event) => {
+          opener.current = event.currentTarget;
+          setPanel("people");
+        }}
+        onHelp={(event) => {
+          opener.current = event.currentTarget;
+          setPanel("ask");
+        }}
+        onMine={(event) => {
+          opener.current = event.currentTarget;
+          setPlotId("2");
+        }}
+        onAdd={(event) => {
+          opener.current = event.currentTarget;
+          setPanel("add");
+        }}
+        thankButton={
+          <ThankDialog
+            demoClaude
+            options={options}
+            trigger={<ThankTrigger />}
+            plant={plant}
+          />
+        }
+      />
+      <GardenNotice
+        banner
+        message={
+          banner
+            ? "Couldn’t plant it. Check your connection and try again."
+            : undefined
+        }
+        action={{ label: "Dismiss", onClick: () => setBanner(false) }}
+      />
+
+      <Dialog
+        id="people-panel"
+        layout="side"
+        open={panel === "people"}
+        onOpenChange={(open) => {
+          if (!open) setPanel(null);
+        }}
+        title="People"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (!plot && panel !== "add") opener.current?.focus();
+        }}
+      >
+        <PeoplePanel
+          members={people}
+          meId="2"
+          flowersByMember={group}
+          onOpenPlot={(id) => {
+            setPanel(null);
+            setPlotId(id);
+          }}
+          onAddPerson={() => setPanel("add")}
+        />
+      </Dialog>
+      {plot && (
+        <PlotPanel
+          key={plot.id}
+          member={plot}
+          flowers={group.get(plot.id) ?? []}
+          namesById={namesById}
+          weekStart={weekStart}
+          onClose={() => setPlotId(undefined)}
+          onCloseAutoFocus={restoreFocus}
+          thankButton={
+            plot.id !== "2" ? (
+              <ThankDialog
+                demoClaude
+                options={options}
+                defaultToId={plot.id}
+                trigger={
+                  <ThankTrigger plotName={plot.display_name.split(" ")[0]} />
+                }
+                plant={plant}
+              />
+            ) : undefined
+          }
+        />
+      )}
+      <Dialog
+        id="add"
+        open={panel === "add"}
+        onOpenChange={(open) => {
+          if (!open) setPanel(null);
+        }}
+        title="Add people"
+        description="Everyone you add gets a plot straight away, ready for their first thank-you."
+        onCloseAutoFocus={restoreFocus}
+      >
+        <AddPersonFields
+          save={async (formData) => {
+            const display_name = String(formData.get("name")).trim();
+            setPeople((previous) => [
+              ...previous,
+              { id: crypto.randomUUID(), display_name, palette, hidden: false },
+            ]);
+            return { error: null };
+          }}
+          onAdded={() => setPanel(null)}
+          onCancel={() => setPanel(null)}
+        />
+      </Dialog>
+      <AskDialog
+        open={panel === "ask"}
+        onOpenChange={(open) => {
+          if (!open) setPanel(null);
+        }}
+        title="A garden of thanks"
+        question="Every thank-you someone gets plants a flower in their plot. It blooms right away."
+        onConfirm={() => setPanel(null)}
+        onCloseAutoFocus={restoreFocus}
+      />
+    </main>
+  );
 }

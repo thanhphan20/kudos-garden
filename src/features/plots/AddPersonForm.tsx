@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { Button } from "@/components/ui";
+import { PersonAvatar } from "@/components/ui/GardenChrome";
 import { addPerson } from "./actions";
 
 export function AddPersonForm({
@@ -13,10 +14,30 @@ export function AddPersonForm({
   onAdded: () => void;
   onCancel: () => void;
 }) {
+  return (
+    <AddPersonFields
+      save={(formData) => addPerson(slug, formData)}
+      onAdded={onAdded}
+      onCancel={onCancel}
+    />
+  );
+}
+
+export function AddPersonFields({
+  save,
+  onAdded,
+  onCancel,
+}: {
+  save: (formData: FormData) => Promise<{ error: string | null }>;
+  onAdded: () => void;
+  onCancel: () => void;
+}) {
   const [name, setName] = useState("");
   const [error, submit, pending] = useActionState(
     async (_previous: string | null, formData: FormData) => {
-      const result = await addPerson(slug, formData);
+      const result = await save(formData).catch(() => ({
+        error: "The person could not be added. Try again.",
+      }));
       if (!result.error) onAdded();
       return result.error;
     },
@@ -24,37 +45,53 @@ export function AddPersonForm({
   );
 
   return (
-    <form id="add" action={submit}>
-      <label className="block text-sm font-medium">
-        Name
-        <input
-          autoFocus
-          required
-          maxLength={40}
-          name="name"
-          autoComplete="off"
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? "add-person-error" : undefined}
-          className="mt-1 block min-h-10 w-full border border-[var(--line)] bg-white px-3"
-        />
-      </label>
+    <form action={submit}>
+      <label htmlFor="add-q">Who</label>
+      <input
+        id="add-q"
+        className="field"
+        type="search"
+        required
+        maxLength={40}
+        name="name"
+        autoComplete="off"
+        placeholder="Type a name"
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+        aria-describedby="add-hint"
+      />
+      <p className="help" id="add-hint">
+        You can add someone by name.
+      </p>
+      {name.trim() && (
+        <>
+          <p className="label" id="add-list-label">
+            Suggestions
+          </p>
+          <ul className="add-results" aria-labelledby="add-list-label">
+            <li>
+              <PersonAvatar name={name} />
+              <span className="who">{name.trim()}</span>
+              <Button
+                type="submit"
+                size="sm"
+                variant="quiet"
+                disabled={pending}
+              >
+                {pending ? "Adding…" : "Add"}
+              </Button>
+            </li>
+          </ul>
+        </>
+      )}
       {error && (
-        <p
-          id="add-person-error"
-          role="alert"
-          className="mt-2 text-sm text-alarm"
-        >
+        <p className="err" role="alert">
           {error}
         </p>
       )}
-      <div className="mt-6 flex flex-wrap justify-end gap-2">
-        <Button variant="secondary" onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending}>
-          {pending ? "Adding…" : "Add person"}
+      <div className="row">
+        <Button id="add-done" onClick={onCancel} disabled={pending}>
+          Done
         </Button>
       </div>
     </form>

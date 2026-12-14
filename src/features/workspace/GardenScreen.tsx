@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { Garden } from "@/features/garden2d/Garden";
 import { loadGarden } from "@/features/garden2d/loadGarden";
-import { ThankButton } from "@/features/kudos/ThankPanel";
+import { GardenTitle } from "@/components/ui/GardenChrome";
 import { CopyInviteButton } from "./CopyInviteButton";
 import { JoinPrompt } from "./JoinPrompt";
 
@@ -11,8 +11,9 @@ export function GardenScreen({ slug }: { slug: Promise<string> }) {
     <Suspense
       fallback={
         <main className="mx-auto max-w-5xl px-4 pt-8 sm:px-8 sm:pt-12">
-          <p role="status" className="text-sm text-ink-2">
-            Loading garden…
+          <GardenTitle />
+          <p role="status" className="sr-only">
+            Opening the garden
           </p>
         </main>
       }
@@ -23,28 +24,20 @@ export function GardenScreen({ slug }: { slug: Promise<string> }) {
 }
 
 async function LoadedGarden({ slug }: { slug: Promise<string> }) {
-  const { workspace, me, members, kudos, weekStart } = await loadGarden(await slug);
+  const { workspace, me, members, kudos, weekStart } = await loadGarden(
+    await slug,
+  );
 
   return (
-    <>
-      <header className="flex justify-end border-b border-[var(--line)] px-4 py-2">
-        <CopyInviteButton code={workspace.invite_code} />
-      </header>
-      <Garden
-        workspaceName={workspace.name}
-        slug={workspace.slug}
-        members={members}
-        kudos={kudos}
-        weekStart={weekStart}
-        joinPrompt={me ? undefined : <JoinPrompt />}
-        thankButton={
-          <ThankButton
-            slug={workspace.slug}
-            members={members.filter((member) => !member.hidden)}
-            meId={me?.id ?? null}
-          />
-        }
-      />
-    </>
+    <Garden
+      workspaceName={workspace.name}
+      slug={workspace.slug}
+      members={members}
+      kudos={kudos}
+      weekStart={weekStart}
+      meId={me?.id ?? null}
+      joinPrompt={me ? undefined : <JoinPrompt />}
+      inviteButton={<CopyInviteButton code={workspace.invite_code} />}
+    />
   );
 }
