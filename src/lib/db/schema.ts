@@ -1,0 +1,88 @@
+import {
+  boolean,
+  jsonb,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+  varchar,
+} from "drizzle-orm/pg-core";
+
+export const roleEnum = pgEnum("role", ["owner", "admin", "member"]);
+export const kindEnum = pgEnum("kind", ["thanks", "kudos", "shout"]);
+
+export const workspaces = pgTable("workspaces", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
+  rules: jsonb("rules").$type<{
+    maxReceivePerDay?: number;
+    maxGivePerDay?: number;
+    shoutsPerWeek?: number;
+  }>().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
+
+export const islands = pgTable("islands", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  workspaceId: uuid("workspace_id")
+    .notNull()
+    .references(() => workspaces.id),
+  name: text("name").notNull(),
+  colour: text("colour").notNull(),
+  position: jsonb("position").$type<Record<string, number>>().notNull(),
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
+
+export const members = pgTable("members", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  workspaceId: uuid("workspace_id")
+    .notNull()
+    .references(() => workspaces.id),
+  userId: uuid("user_id"),
+  displayName: text("display_name").notNull(),
+  email: text("email"),
+  role: roleEnum("role").default("member").notNull(),
+  islandId: uuid("island_id")
+    .notNull()
+    .references(() => islands.id),
+  palette: jsonb("palette").$type<string[]>().notNull(),
+  hidden: boolean("hidden").default(false).notNull(),
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
+
+export const kudos = pgTable("kudos", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  workspaceId: uuid("workspace_id")
+    .notNull()
+    .references(() => workspaces.id),
+  toMember: uuid("to_member")
+    .notNull()
+    .references(() => members.id),
+  fromMember: uuid("from_member")
+    .notNull()
+    .references(() => members.id),
+  kind: kindEnum("kind").notNull(),
+  note: varchar("note", { length: 80 }),
+  flower: jsonb("flower").$type<Record<string, unknown>>().notNull(),
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
+
+export const seenMarks = pgTable("seen_marks", {
+  memberId: uuid("member_id")
+    .primaryKey()
+    .references(() => members.id),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull(),
+});
