@@ -20,7 +20,8 @@ describe("unlocks", () => {
   it("unlocks garden decor by total flowers", () => {
     expect(unlockedDecor(0)).toEqual(["tools"]);
     expect(unlockedDecor(90)).toEqual(["tools", "lanterns", "windmill"]);
-    expect(unlockedDecor(100)).toContain("stream");
+    expect(unlockedDecor(99)).not.toContain("watermill");
+    expect(unlockedDecor(100)).toContain("watermill");
   });
 
   it("levels up a plot at 10, 25 and 50 flowers", () => {

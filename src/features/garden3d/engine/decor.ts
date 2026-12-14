@@ -1,16 +1,15 @@
 /* eslint-disable */
 // @ts-nocheck
 // What the whole garden's gratitude builds (see ../unlocks): lanterns and a wind chime round the team square, a
-// windmill out by the coast, and a stream with a wooden bridge where a track crosses it.
+// windmill out by the coast and a watermill beside the river.
 import * as THREE from "three";
 import { rgb } from "./palette";
-import { RNG } from "./rng";
-import { ball, box, boxC, cone, cyl, merge, slabShape } from "./kit";
+import { ball, box, boxC, cone, cyl, merge, gable } from "./kit";
 import { Sheet } from "./sheet";
 import { STROKE_LAYER } from "./look";
 import { VIEW_F } from "./shared";
-import { SQUARE_LAMPS, TRACK_W, grassClump, reed } from "./scenery";
-import { BRIDGE_LEN, STREAM_W, streamPlan, windmillSpot } from "../placement";
+import { SQUARE_LAMPS } from "./scenery";
+import { windmillSpot } from "../placement";
 
 const OUT = Math.SQRT1_2;
 const GLOW_SECONDS = 2.4;
@@ -114,71 +113,43 @@ function buildWindmill(seed, wild) {
   return { sheets: [S, sails], rotor, axis: new THREE.Vector3(OUT, 0, OUT) };
 }
 
-// ------------------------------------------------------------------------------------------ the stream
-const onBridge = (plan, x, z) => Math.abs(x - plan.bridge.x) < BRIDGE_LEN / 2 && Math.abs(z - plan.bridge.z) < TRACK_W;
-
-function buildStream(seed, wild) {
-  const plan = streamPlan(seed, wild), rng = new RNG('stream-banks:' + seed);
-  const S = new Sheet('stream:' + seed, { capacity: 16384 });
-  const P = new Sheet('banks:' + seed, { capacity: 2048, sway: { base: 0, amp: 2.4 } });
-  const pts = plan.points, n = pts.length;
-  const normal = i => {
-    const [ax, az] = pts[Math.max(0, i - 1)], [bx, bz] = pts[Math.min(n - 1, i + 1)], l = Math.hypot(bx - ax, bz - az) || 1;
-    return [-(bz - az) / l, (bx - ax) / l];
-  };
-  const bank = side => pts.map(([x, z], i) => { const [nx, nz] = normal(i), w = STREAM_W / 2 * (1 + 0.16 * Math.sin(i * 0.9 + side)); return [x + nx * w * side, z + nz * w * side]; });
-  const left = bank(1), right = bank(-1);
-  S.addStatic(slabShape([...left, ...right.slice().reverse()], 0.03, 0.02), 'water', { order: [0.1, 0.45] });
-  const { pool, bridge } = plan;
-  const round = [];
-  for (let i = 0; i < 22; i++) { const t = i / 22 * Math.PI * 2, k = 0.9 + 0.14 * Math.sin(t * 3 + 1); round.push([pool.x + Math.cos(t) * pool.r * k, pool.z + Math.sin(t) * pool.r * k]); }
-  S.addStatic(slabShape(round, 0.032, 0.02), 'water', { order: [0.2, 0.5] });
-  const stones = [];
-  const stone = (x, z) => stones.push(ball(0.13 + rng.f() * 0.09, { x, y: 0.05, z, sy: 0.6 }, 8, 5));
-  for (const side of [left, right]) for (let i = 2; i < n - 4; i += 2) { const [x, z] = side[i]; if (!onBridge(plan, x, z)) stone(x, z); }
-  for (let i = 0; i < 22; i++) if (i % 2 === 0) { const [x, z] = round[i]; if (Math.hypot(x - pts[n - 4][0], z - pts[n - 4][1]) > 0.9) stone(x, z); }
-  S.addStatic(merge(stones), 'stone');
-  for (let i = 4; i < n - 3; i += 5) {
-    const [x, z] = (i % 2 ? left : right)[i], [nx, nz] = normal(i), s = i % 2 ? 1 : -1;
-    if (onBridge(plan, x, z)) continue;
-    grassClump(P, x + nx * s * 0.3, z + nz * s * 0.3, 0.5, rng);
-    if (rng.chance(0.6)) reed(P, x + nx * s * 0.25, z + nz * s * 0.25, 0.9 + rng.f() * 0.4, rng);
+// The 100-flower unlock: a little paper mill powered by the river.
+function buildWatermill(seed, { x, z }) {
+  const S = new Sheet('watermill:' + seed, { capacity: 4096 });
+  S.addStatic(box(1.7, 0.25, 1.86, { x, z }), 'stone');
+  S.addStatic(box(1.58, 1.48, 1.72, { x, z, y: 0.23 }), 'oat');
+  S.addStatic(gable(x, z, 1.72, 1.92, 1.65, 0.72, 'z'), 'brick');
+  S.addStatic(boxC(0.04, 0.96, 0.54, { x: x + 0.81, y: 0.72, z: z + 0.27 }), 'wood');
+  S.addStatic(boxC(0.33, 0.39, 0.04, { x: x + 0.82, y: 1.24, z, ry: Math.PI / 2 }), 'mist');
+  S.addStatic(cyl(0.13, 0.98, { x, y: 0.69, z: z + 1.55, rx: Math.PI / 2 }, 8), 'stone');
+  S.finish();
+  const wheel = new Sheet('waterwheel:' + seed, { capacity: 2048 });
+  const paddles = [], rim = [];
+  for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6;
+    for (const side of [-0.28, 0.28]) {
+      rim.push(boxC(0.51, 0.09, 0.08, { x: -0.83 * Math.sin(a), y: 0.83 * Math.cos(a), z: side, rz: a }));
+      if (!(i % 2)) rim.push(boxC(0.09, 0.84, 0.075, { x: -0.42 * Math.sin(a), y: 0.42 * Math.cos(a), z: side, rz: a }));
+    }
+    paddles.push(boxC(0.11, 0.24, 0.63, { x: -0.84 * Math.sin(a), y: 0.84 * Math.cos(a), rz: a + 0.35 }));
   }
-  for (let i = 0; i < 4; i++) reed(P, pool.x - pool.r - 0.1 + rng.f() * 0.3, pool.z + (rng.f() - 0.5) * 1.6, 1.1 + rng.f() * 0.4, rng);
-  // the bridge carries the track over (the track runs along x here): curved planks and a rail on each side
-  const L = BRIDGE_LEN, half = TRACK_W / 2 + 0.12, rise = 0.6;
-  const deck = t => [bridge.x - L / 2 + L * t, 0.07 + Math.sin(Math.PI * t) * rise];
-  const planks = [], m = 9;
-  for (let i = 0; i < m; i++) {
-    const t = (i + 0.5) / m, [x, y] = deck(t), slope = Math.atan(Math.cos(Math.PI * t) * Math.PI * rise / L);
-    planks.push(boxC(L / m * 0.94 / Math.cos(slope), 0.09, half * 2, { x, y, z: bridge.z, rz: slope }));
-  }
-  S.addStatic(merge(planks), 'plank');
-  for (const side of [-half, half]) {
-    const rail = [], posts = [];
-    for (let i = 0; i <= 10; i++) { const [x, y] = deck(i / 10); rail.push(x, y + 0.62, bridge.z + side); }
-    for (const t of [0.02, 0.27, 0.5, 0.73, 0.98]) { const [x, y] = deck(t); posts.push(cyl(0.055, 0.66, { x, y: y - 0.02, z: bridge.z + side }, 6)); }
-    S.addStatic(merge(posts), 'wood');
-    S.stroke('crayon', rail, { width: 0.11, color: rgb('#8a5a2e'), pressure: 1, seed: side * 10 + 5, taper: 0.15, order0: 0.5, order1: 0.9 });
-  }
-  S.finish(); P.finish();
-  const reflections = [[pool.x, 0.057, pool.z, pool.r * 1.35, pool.r * 0.67, 0.50]];
-  for (let i = 3; i < n - 4; i += 6) {
-    const [x, z] = pts[i];
-    if (onBridge(plan, x, z)) continue;
-    const [nx, nz] = normal(i);
-    reflections.push([x, 0.056, z, 1.3, STREAM_W * 0.61, 0.46, Math.atan2(-nx, nz)]);
-  }
-  return { sheets: [S, P], plan, reflections };
+  wheel.addStatic(merge(paddles), 'plank');
+  wheel.addStatic(merge(rim), 'wood');
+  wheel.addStatic(ball(0.2, { sz: 1.55 }, 9, 6), 'stone');
+  wheel.finish();
+  const rotor = new THREE.Group();
+  rotor.position.set(x, 0.69, z + 1.55);
+  rotor.add(wheel.group);
+  return { sheets: [S, wheel], rotor, x, z };
 }
 
 // ------------------------------------------------------------------------------------------ together
 /** What stands on an island for the decor it has unlocked. */
-function buildDecor(seed, wild, unlocked) {
+function buildDecor(seed, wild, unlocked, river) {
   const has = id => unlocked.includes(id);
   const group = new THREE.Group();
   const sheets = [];
-  let chime = null, glow = null, mill = null, stream = null;
+  let chime = null, glow = null, mill = null, watermill = null;
   if (has('lanterns')) {
     const l = buildLanterns(seed);
     chime = buildChime(seed);
@@ -191,27 +162,23 @@ function buildDecor(seed, wild, unlocked) {
     sheets.push(...mill.sheets);
     group.add(mill.sheets[0].group, mill.rotor);
   }
-  if (has('stream')) {
-    stream = buildStream(seed, wild);
-    sheets.push(...stream.sheets);
-    for (const S of stream.sheets) group.add(S.group);
+  if (has('watermill')) {
+    watermill = buildWatermill(seed, river.mill);
+    sheets.push(...watermill.sheets);
+    group.add(watermill.sheets[0].group, watermill.rotor);
   }
   let angle = 0, glowing = GLOW_SECONDS;
   // what shines after dark: the lanterns, and the windmill's window
   const glows = chime ? glow.at.map(([x, y, z]) => [x, y, z, 2.7, 1.25]) : [];
   if (mill) { const { x, z } = windmillSpot(seed, wild); glows.push([x + 0.92 * OUT, 2.45, z + 0.92 * OUT, 1.4]); }
   return {
-    group, sheets, glows, reflections: stream?.reflections ?? [],
+    group, sheets, glows,
     pools: glow?.at.map(([x, , z]) => [x, 0.080, z, 3.7, 3.7, 0.26]) ?? [],
     /** Where animals cannot walk: [x, z, r] in island space. */
     blocks() {
       const out = [];
       if (mill) { const { x, z } = windmillSpot(seed, wild); out.push([x, z, 1.6]); }
-      if (stream) {
-        for (const [x, z] of stream.plan.points) if (!onBridge(stream.plan, x, z)) out.push([x, z, STREAM_W * 0.7]);
-        const { pool } = stream.plan;
-        out.push([pool.x, pool.z, pool.r]);
-      }
+      if (watermill) out.push([watermill.x, watermill.z, 1.3]);
       return out;
     },
     pulse() { if (glow) glowing = 0; },
@@ -220,6 +187,7 @@ function buildDecor(seed, wild, unlocked) {
     update(dt, t, calm) {
       if (!calm) {
         if (mill) { angle = (angle + dt * 0.45) % (Math.PI * 2); mill.rotor.setRotationFromAxisAngle(mill.axis, -angle); }
+        if (watermill) watermill.rotor.rotation.z = (watermill.rotor.rotation.z + dt * 1.15) % (Math.PI * 2);
         if (chime) chime.pivot.rotation.z = Math.sin(t * 1.7) * 0.09 + Math.sin(t * 2.9) * 0.04;
       }
       if (glow && glowing < GLOW_SECONDS) {

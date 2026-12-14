@@ -11,7 +11,7 @@ export const GARDEN_DECOR = [
   { id: "tools", at: 0 }, // wheelbarrow, watering cans, baskets, pots, little fences, name signs
   { id: "lanterns", at: 30 }, // lantern strings + wind chime at the centre gazebo
   { id: "windmill", at: 60 },
-  { id: "stream", at: 100 }, // small stream with a curved wooden bridge
+  { id: "watermill", at: 100 },
 ] as const;
 export type GardenDecor = (typeof GARDEN_DECOR)[number]["id"];
 

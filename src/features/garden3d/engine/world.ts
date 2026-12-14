@@ -9,17 +9,17 @@ import { clamp, state } from "./kit";
 import { _pv, toPic } from "./sheet";
 import { stageOf } from "./flowers";
 import { BED_SPOTS, BED_W, BED_Y, LOT, MAX_PLOTS, PATH_W, Plot, lotCentre } from "./plot";
-import { FIELD_HALF, isField, lotLayout, toolSpots } from "../placement";
+import { countrysideReserved, FIELD_HALF, isField, lotLayout, toolSpots } from "../placement";
 import { unlockedDecor } from "../unlocks";
 import { buildDecor } from "./decor";
-import { ISLAND_DEPTH, SQUARE_R, buildBridges, buildCentre, buildScenery } from "./scenery";
+import { SQUARE_R, buildBridges, buildCentre, buildScenery } from "./scenery";
 import { Life } from "./life";
 import { Critters, NavGrid } from "./critters";
 import { emptyLights, moveLights, streetLampPositions } from "./light-layout";
 
 // ---- 48-world.js
 // =====================================================================================================
-// The garden: an island for each team, side by side on the water. Each has its square and team tree in the
+// The garden: a floating island for each team. Each has its square and team tree in the
 // middle, a plot for each of the team's people who has been thanked, countryside round the edge and animals
 // living on it. It follows the model (see 50-garden.js): new plots appear on the next free lot, beds grow,
 // flowers are planted and grow through their stages, and every change draws itself in.
@@ -41,9 +41,13 @@ class Island {
     const key = I.ring + '|' + I.wild + '|' + I.lots.map(l => `${l.a},${l.b}:${l.kind}${l.pond ? 'p' : ''}${l.feature || ''}`).join(';');
     let fresh = false;
     if (key !== this.key) {
-      if (this.scenery) for (const k of ['main', 'plants', 'trees']) this.scenery[k].dispose();
+      if (this.scenery) {
+        for (const k of ['main', 'plants', 'trees']) this.scenery[k].dispose();
+        this.scenery.motion.dispose();
+      }
       this.scenery = buildScenery(I.ring, I.wild, I.lots, I.tid);
       for (const k of ['main', 'plants', 'trees']) this.garden.root.add(this.scenery[k].group);
+      this.garden.root.add(this.scenery.motion.group);
       this.key = key; fresh = true;
     }
     const ck = I.colour + '|' + Math.min(I.thanks, 160);
@@ -55,12 +59,12 @@ class Island {
       this.garden.root.add(this.centre.group);
       this.centreKey = ck; grew = true;
     }
-    // lanterns, windmill and stream, as the whole garden earns them
+    // lanterns, windmill and watermill, as the whole garden earns them
     const unlocked = unlockedDecor(I.flowers);
     const decorKey = I.ring + '|' + I.wild + '|' + unlocked.join(',');
     if (decorKey !== this.decorKey) {
       if (this.decor) this.decor.dispose();
-      this.decor = buildDecor(I.tid, I.wild, unlocked);
+      this.decor = buildDecor(I.tid, I.wild, unlocked, this.scenery.river);
       for (const S of this.decor.sheets) S.setReveal(1);
       this.garden.root.add(this.decor.group);
       this.decorKey = decorKey;
@@ -69,10 +73,14 @@ class Island {
     if (fresh || this.lampKey !== decorKey) {
       const { circles, ponds, inside } = this.scenery;
       const occupied = [...circles, ...this.decor.blocks(), ...ponds.map(p => [p.x, p.z, Math.max(p.a, p.b)])];
+      occupied.push(...countrysideReserved(I.tid, I.wild).map(({ x, z, r }) => [x, z, r]));
       this.streetLamps = streetLampPositions(I.ring, inside, occupied);
       this.lampKey = decorKey;
     }
-    if (fresh || moved) for (const k of ['main', 'plants', 'trees']) this.place(this.scenery[k]);
+    if (fresh || moved) {
+      for (const k of ['main', 'plants', 'trees']) this.place(this.scenery[k]);
+      this.place(this.scenery.motion);
+    }
     if (grew || moved) this.place(this.centre);
     // where the animals can walk: the island, less everything standing on it and every bed
     const navKey = key + '#' + decorKey + '#' + I.lots.filter(l => l.kind === 'plot').map(l => l.a + ',' + l.b + ':' + l.beds).join(';');
@@ -92,6 +100,12 @@ class Island {
     for (let k = -I.ring; k <= I.ring + 1; k++) lines.push((k - 0.5) * LOT);
     const onPath = (x, z) => lines.some(c => Math.abs(x - c) < PATH_W / 2 || Math.abs(z - c) < PATH_W / 2);
     nav.each((x, z) => (sc.inside(x, z, 0.9) ? (onPath(x, z) ? 2 : 1) : 0));
+    const { river } = sc;
+    const top = Math.min(...river.points.map(p => p.z - p.width)) - 1;
+    const bottom = Math.max(...river.points.map(p => p.z + p.width)) + 1;
+    nav.deckHeight = (x, z) => z >= top && z <= bottom ? river.deckHeight(x, z) : 0;
+    nav.area(-sc.half, top, sc.half, bottom, (x, z, kind) =>
+      river.onBridge(x, z) && kind ? 2 : river.blocked(x, z) ? 0 : kind);
     for (const [x, z, r] of sc.circles) nav.disc(x, z, r);
     for (const p of sc.ponds) nav.oval(p.x, p.z, p.a * 1.14, p.b * 1.14);
     for (const [x, z, r] of this.decor.blocks()) nav.disc(x, z, r);
@@ -114,6 +128,7 @@ class Island {
   dispose() {
     for (const S of this.sheets()) S.dispose();
     if (this.decor) this.decor.dispose();
+    this.scenery?.motion.dispose();
     this.critters.dispose();
   }
 }
@@ -280,7 +295,7 @@ class Garden {
       const local = emptyLights();
       local.glows.push(...(i.centre?.glows || []), ...i.decor.glows);
       local.pools.push(...i.decor.pools);
-      local.reflections.push(...i.decor.reflections);
+      local.reflections.push(...i.scenery.reflections);
       local.habitats.push([0, 0, SQUARE_R]);
       for (const [x, z] of i.streetLamps) {
         local.posts.push([x, z]);
@@ -338,7 +353,7 @@ class Garden {
     this.life.update(dt, t, state.calm);
     this.life.walk(dt);
     const show = !this.intro || this.intro.t > 1.0;
-    for (const isl of this.islands.values()) { isl.critters.visible = show; isl.critters.update(dt, t, !state.calm); isl.decor?.update(dt, t, state.calm); }
+    for (const isl of this.islands.values()) { isl.critters.visible = show; isl.critters.update(dt, t, !state.calm); isl.decor?.update(dt, t, state.calm); isl.scenery.motion.update(state.calm ? 0 : dt); }
     this.drawOutlines();
   }
 
@@ -353,12 +368,11 @@ class Garden {
   fitPoints(tid) {
     const isl = this.islands.get(tid) || this.islands.values().next().value;
     if (!isl) return [[-20, 0, -20], [20, 0, 20]];
-    const h = (isl.ring + 0.5) * LOT + 1.0, x = isl.ox, z = isl.oz;
-    return [[x - h, 0, z - h], [x + h, 0, z - h], [x - h, 0, z + h], [x + h, 0, z + h], [x - h, 3.5, z - h], [x, 7.5, z]];
+    return [...isl.scenery.motion.points, [-isl.half + 8, 5, -isl.half + 8], [0, 7.5, 0]]
+      .map(([x, y, z]) => [x + isl.ox, y, z + isl.oz]);
   }
   wholePoints() {
-    const b = this.bounds();
-    return [[b.minX, 0, b.minZ], [b.maxX, 0, b.minZ], [b.minX, 0, b.maxZ], [b.maxX, 0, b.maxZ], [b.minX, -ISLAND_DEPTH, b.maxZ], [b.maxX, -ISLAND_DEPTH, b.maxZ], [b.minX, 3.5, b.minZ]];
+    return [...this.islands.keys()].flatMap(tid => this.fitPoints(tid));
   }
   plotPoints(pid) {
     const plot = this.plots.get(pid);

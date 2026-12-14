@@ -57,7 +57,7 @@ type ViewHandle = {
 };
 type GardenHandle = {
   root: THREE.Group;
-  islands: Map<string, { scenery: Scenery; nav: Nav; centre?: { solidMesh?: THREE.Mesh } | null }>;
+  islands: Map<string, { scenery: Scenery & { motion: { dispose(): void } }; nav: Nav; centre?: { solidMesh?: THREE.Mesh } | null }>;
   life: { headsByPlot: Map<string, Point[]> };
   plots: Map<string, { heads: Omit<Head, "pid">[] }>;
   open: string | null;
@@ -178,8 +178,7 @@ export function createStage(
     if (!synced || (onlyIfUntouched && view.touched)) return;
     const narrow = narrowScreen();
     view.setFit(garden.fitPoints("main"), { padTop: narrow ? 64 : 40, padBottom: narrow ? 80 : 40 });
-    const wide = view.w > view.h * 1.1;
-    const ppm = view.fitPpm * (wide ? 1.16 : narrow ? 1.38 : 1.1);
+    const ppm = view.fitPpm;
     const { x, z } = view.fitCenter;
     if (seconds <= 0) {
       view.target.set(x, 0, z);
@@ -469,6 +468,7 @@ export function createStage(
       observer.disconnect();
       animals.dispose();
       night.dispose();
+      for (const { scenery } of garden.islands.values()) scenery.motion.dispose();
       scene.traverse((object) => {
         const mesh = object as THREE.Mesh;
         mesh.geometry?.dispose();

@@ -335,7 +335,7 @@ function hens(pop: Population, rnd: RNG, nav: Nav, count: number) {
     flock.forEach(({ body, feet }, i) => {
       const pos = followTrail(trail, length - i * spacing);
       const stride = walking ? Math.sin(t * (i ? 20 : 13) - i * 1.7) : 0;
-      body.position.set(pos.x, 0.031 + Math.abs(stride) * 0.024, pos.z);
+      body.position.set(pos.x, 0.031 + Math.abs(stride) * 0.024 + (nav.deckHeight?.(pos.x, pos.z) ?? 0), pos.z);
       body.rotation.y = pos.heading;
       feet[0]!.rotation.z = stride * 0.48;
       feet[1]!.rotation.z = -stride * 0.48;
@@ -397,7 +397,6 @@ function hedgehog(pop: Population, rnd: RNG, nav: Nav, bushes: Habitat["bushes"]
         d = Math.hypot(dx, dz);
       const step = dt * 0.62;
       face(body, dx, dz);
-      body.position.y = Math.min(0.036 + Math.abs(Math.sin(t * 10)) * 0.035, body.position.y + dt * 1.5);
       if (d <= step) {
         body.position.x = point[0];
         body.position.z = point[1];
@@ -410,6 +409,8 @@ function hedgehog(pop: Population, rnd: RNG, nav: Nav, bushes: Habitat["bushes"]
         body.position.x += (dx * step) / d;
         body.position.z += (dz * step) / d;
       }
+      const floor = 0.036 + (nav.deckHeight?.(body.position.x, body.position.z) ?? 0);
+      body.position.y = Math.min(floor + Math.abs(Math.sin(t * 10)) * 0.035, body.position.y + dt * 1.5);
     },
   });
 }
@@ -564,7 +565,8 @@ export class GardenAnimals {
               break;
             }
             case "frogs":
-              if (water) frog(pop, rnd, water.pads, Math.floor(i / habitat.ponds.length));
+              if (i === 0 && habitat.frogPads.length) frog(pop, rnd, habitat.frogPads, 0);
+              else if (water) frog(pop, rnd, water.pads, Math.floor(i / habitat.ponds.length));
               break;
             case "koi":
               if (water) koi(pop, rnd, water, i);
