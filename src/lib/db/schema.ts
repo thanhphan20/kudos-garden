@@ -27,6 +27,8 @@ export const workspaces = pgTable("workspaces", {
     maxGivePerDay?: number;
     shoutsPerWeek?: number;
   }>().notNull(),
+  // Anyone may view a public garden; only the seeded default one is.
+  isPublic: boolean("is_public").default(false).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),

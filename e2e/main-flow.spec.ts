@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 
-async function openAsNewGuest(page: Page, url: string) {
+/** Gives the name a viewer is asked for, failing loudly if guest sign-in is off. */
+async function giveName(page: Page, name: string) {
+  await page.getByLabel("Your name").fill(name);
   const [signup] = await Promise.all([
     page.waitForResponse(
       (response) =>
@@ -9,7 +11,7 @@ async function openAsNewGuest(page: Page, url: string) {
         response.request().method() === "POST",
       { timeout: 15_000 },
     ),
-    page.goto(url),
+    page.getByRole("button", { name: "Continue" }).click(),
   ]);
 
   if (!signup.ok()) {
@@ -19,124 +21,117 @@ async function openAsNewGuest(page: Page, url: string) {
   }
 }
 
-test("a guest starts a garden, invites a teammate, and receives kudos", async ({
-  page: guestA,
+test("a visitor sees the garden at once, gives a name and thanks someone", async ({
+  page,
   browser,
   context,
 }) => {
-  const workspaceName = `e2e-${Date.now()}-${randomUUID().slice(0, 8)}`;
-  const nameA = "Alex";
-  const nameB = "Blair";
-  const addedName = "Casey";
+  // The garden is shared by every run, so names must be unique.
+  const id = randomUUID().slice(0, 8);
+  const me = `Alex ${id}`;
+  const teammate = `Casey ${id}`;
+  const invitee = `Blair ${id}`;
   const note = "Thanks for helping me get started!";
-  const slugPath = new RegExp(`/${workspaceName}(?:-[a-z0-9]+)?$`);
 
-  await test.step("Guest A opens the home page and signs in", async () => {
-    await openAsNewGuest(guestA, "/");
-    await expect(guestA.getByLabel("Workspace name")).toBeVisible();
-  });
-
-  await test.step("Guest A creates a workspace and lands in the garden", async () => {
-    await guestA.getByLabel("Your name").fill(nameA);
-    await guestA.getByLabel("Workspace name").fill(workspaceName);
-    await guestA.getByRole("button", { name: "Create the garden" }).click();
-    await expect(guestA).toHaveURL(slugPath);
+  await test.step("The garden is visible without signing in", async () => {
+    await page.goto("/");
     await expect(
-      guestA.getByRole("heading", { name: workspaceName }),
+      page.getByRole("heading", { name: "Kudos Garden" }),
     ).toBeVisible();
     await expect(
-      guestA.getByRole("button", { name: `${nameA} 0 flowers` }),
+      page.getByRole("button", { name: "Thank someone" }),
+    ).toBeVisible();
+    await expect(page).toHaveURL("/");
+  });
+
+  await test.step("Thanking asks for a name once, then opens the panel", async () => {
+    await page.getByRole("button", { name: "Thank someone" }).click();
+    await giveName(page, me);
+    const form = page.getByRole("dialog", { name: "Thank someone" });
+    await expect(form).toBeVisible();
+    await form.getByRole("button", { name: "Cancel" }).click();
+    await expect(
+      page.getByRole("button", { name: `${me} 0 flowers` }),
     ).toBeVisible();
   });
 
-  const inviteLink =
-    await test.step("Guest A copies the invite link", async () => {
-      const origin = new URL(guestA.url()).origin;
-      await context.grantPermissions(["clipboard-read", "clipboard-write"], {
-        origin,
-      });
-      await guestA.getByRole("button", { name: "Copy invite link" }).click();
-      await expect(
-        guestA.getByRole("button", { name: "Link copied" }),
-      ).toBeVisible();
-      const link = await guestA.evaluate(() => navigator.clipboard.readText());
-      const invite = new URL(link);
-      expect(invite.origin).toBe(origin);
-      expect(invite.pathname).toMatch(/^\/join\/[^/]+$/);
-      return link;
-    });
-
-  // Match the viewport of Guest A while keeping Guest B's cookies isolated.
-  const guestBContext = await browser.newContext({
-    viewport: guestA.viewportSize(),
-  });
-  try {
-    const guestB = await guestBContext.newPage();
-    await test.step("Guest B joins through the invite in a new browser context", async () => {
-      await openAsNewGuest(guestB, inviteLink);
-      await guestB.getByLabel("Your name").fill(nameB);
-      await guestB.getByRole("button", { name: "Join the garden" }).click();
-      await expect(guestB).toHaveURL(guestA.url());
-      await expect(
-        guestB.getByRole("heading", { name: workspaceName }),
-      ).toBeVisible();
-      await expect(
-        guestB.getByRole("button", { name: `${nameB} 0 flowers` }),
-      ).toBeVisible();
-    });
-
-    await test.step("Guest B can thank Guest A but cannot select themself", async () => {
-      await guestB.getByRole("button", { name: "Thank someone" }).click();
-      const form = guestB.getByRole("dialog", { name: "Thank someone" });
-      await form.getByRole("button", { name: "Recipient" }).click();
-      const alex = guestB.getByRole("option", { name: nameA, exact: true });
-      await expect(alex).toBeVisible();
-      await expect(
-        guestB.getByRole("option", { name: nameB, exact: true }),
-      ).toHaveCount(0);
-      await alex.click();
-      await form.getByRole("radio", { name: "Kudos", exact: true }).check();
-      await form.getByLabel("Note (optional)").fill(note);
-      await form.getByRole("button", { name: "Send flower" }).click();
-      await expect(form).toBeHidden();
-      await expect(guestB.getByRole("status")).toHaveText("Flower sent!");
-    });
-  } finally {
-    await guestBContext.close();
-  }
-
-  await test.step("Guest A sees Guest B's flower and note in the Plot panel", async () => {
-    // Reload to fetch the kudos sent from the other browser context.
-    await guestA.reload();
-    await guestA
-      .getByRole("button", { name: `${nameA} 1 flower`, exact: true })
+  await test.step("A person is added and gets a plot", async () => {
+    await page.getByRole("button", { name: "People", exact: true }).click();
+    await page
+      .getByRole("dialog", { name: "People" })
+      .getByRole("button", { name: "Add person" })
       .click();
-    const plot = guestA.getByRole("region", { name: `${nameA}'s plot` });
-    const flower = plot
+    const addPerson = page.getByRole("dialog", { name: "Add person" });
+    await addPerson.getByLabel("Name", { exact: true }).fill(teammate);
+    await addPerson.getByRole("button", { name: "Add person" }).click();
+    await expect(
+      page.getByRole("button", { name: `${teammate} 0 flowers` }),
+    ).toBeVisible();
+  });
+
+  await test.step("The member thanks them, and cannot pick themself", async () => {
+    await page.getByRole("button", { name: "Thank someone" }).click();
+    const form = page.getByRole("dialog", { name: "Thank someone" });
+    await form.getByRole("button", { name: "Recipient" }).click();
+    await expect(
+      page.getByRole("option", { name: me, exact: true }),
+    ).toHaveCount(0);
+    await page.getByRole("option", { name: teammate, exact: true }).click();
+    await form.getByRole("radio", { name: "Kudos", exact: true }).check();
+    await form.getByLabel("Note (optional)").fill(note);
+    await form.getByRole("button", { name: "Send flower" }).click();
+    await expect(form).toBeHidden();
+    await expect(page.getByText("Flower sent!")).toBeVisible();
+  });
+
+  await test.step("The flower and note are in their plot", async () => {
+    await page
+      .getByRole("button", { name: `${teammate} 1 flower`, exact: true })
+      .click();
+    const flower = page
+      .getByRole("region", { name: `${teammate}'s plot` })
       .getByRole("list", { name: "Received flowers" })
       .getByRole("listitem");
     await expect(flower.getByRole("img", { name: /flower$/i })).toBeVisible();
-    await expect(flower).toContainText(nameB);
+    await expect(flower).toContainText(me);
     await expect(flower).toContainText(note);
-    await guestA
-      .getByRole("dialog", { name: nameA })
+    await page
+      .getByRole("dialog", { name: teammate })
       .getByRole("button", { name: "Close" })
       .click();
   });
 
-  await test.step("Guest A adds a person and their plot appears", async () => {
-    await guestA.getByRole("button", { name: "People", exact: true }).click();
-    await guestA
-      .getByRole("dialog", { name: "People" })
-      .getByRole("button", { name: "Add person" })
-      .click();
-    const addPerson = guestA.getByRole("dialog", { name: "Add person" });
-    await addPerson.getByLabel("Name", { exact: true }).fill(addedName);
-    await addPerson.getByRole("button", { name: "Add person" }).click();
+  const inviteLink = await test.step("The invite link can be copied", async () => {
+    const origin = new URL(page.url()).origin;
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], {
+      origin,
+    });
+    await page.getByRole("button", { name: "Copy invite link" }).click();
     await expect(
-      guestA
-        .getByRole("list", { name: "Garden plots" })
-        .getByRole("button", { name: `${addedName} 0 flowers` }),
+      page.getByRole("button", { name: "Link copied" }),
     ).toBeVisible();
+    const link = await page.evaluate(() => navigator.clipboard.readText());
+    expect(new URL(link).origin).toBe(origin);
+    expect(new URL(link).pathname).toMatch(/^\/join\/[^/]+$/);
+    return link;
   });
+
+  // A separate context keeps the invitee's cookies isolated.
+  const inviteeContext = await browser.newContext({
+    viewport: page.viewportSize(),
+  });
+  try {
+    await test.step("A second guest joins through the invite link", async () => {
+      const guest = await inviteeContext.newPage();
+      await guest.goto(inviteLink);
+      await guest.getByLabel("Your name").fill(invitee);
+      await guest.getByRole("button", { name: "Join the garden" }).click();
+      await expect(guest).toHaveURL(page.url());
+      await expect(
+        guest.getByRole("button", { name: `${invitee} 0 flowers` }),
+      ).toBeVisible();
+    });
+  } finally {
+    await inviteeContext.close();
+  }
 });
