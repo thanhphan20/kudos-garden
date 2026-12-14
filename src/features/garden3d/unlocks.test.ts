@@ -7,7 +7,14 @@ describe("unlocks", () => {
     expect(unlockedAnimals(19)).toEqual([]);
     expect(unlockedAnimals(20)).toEqual(["bees"]);
     expect(unlockedAnimals(90)).toEqual(["bees", "birds", "frogs", "koi"]);
-    expect(unlockedAnimals(10_000)).toHaveLength(7);
+    expect(unlockedAnimals(10_000)).toHaveLength(9);
+  });
+
+  it("unlocks the owls at 160 flowers and the eagle at 180", () => {
+    expect(unlockedAnimals(159)).not.toContain("owls");
+    expect(unlockedAnimals(160).at(-1)).toBe("owls");
+    expect(unlockedAnimals(179)).not.toContain("eagle");
+    expect(unlockedAnimals(180).at(-1)).toBe("eagle");
   });
 
   it("unlocks garden decor by total flowers", () => {

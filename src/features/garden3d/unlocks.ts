@@ -1,7 +1,7 @@
 // The garden grows with gratitude: decor and animals unlock from flower counts.
 // Tune the numbers here; the scene reads only these functions.
 
-export const ANIMALS = ["bees", "birds", "frogs", "koi", "hens", "hedgehog", "snail"] as const;
+export const ANIMALS = ["bees", "birds", "frogs", "koi", "hens", "hedgehog", "snail", "owls", "eagle"] as const;
 export type Animal = (typeof ANIMALS)[number];
 
 /** One more animal species for every ANIMAL_STEP flowers in the whole garden. */

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { rgb } from "../palette";
+import { FIELD_HALF, isField } from "../../placement";
 import { LOT, PATH_W, lotCentre } from "../plot";
 import type { buildModel } from "../../model";
 import { lilyPads, type Ground, type Point, type Pond } from "./placement";
@@ -20,7 +21,7 @@ export type Nav = {
 
 export function fencePerches(island: IslandModel): Point[] {
   const edge = LOT / 2 - PATH_W / 2 - 0.3;
-  return island.plots.flatMap((plot) => {
+  const plots: Point[] = island.plots.flatMap((plot) => {
     if (plot.seeds.length < 10 || plot.beds >= 4) return [];
     const [x, z] = lotCentre(plot.a, plot.b);
     return [
@@ -28,6 +29,23 @@ export function fencePerches(island: IslandModel): Point[] {
       [x + edge - 1.15, 0.52, z + edge],
     ];
   });
+  // and the near corner posts of the farm's fields
+  const farm: Point[] = island.lots.flatMap((lot) => {
+    if (!isField(lot.feature)) return [];
+    const [x, z] = lotCentre(lot.a, lot.b);
+    return [
+      [x - FIELD_HALF, 0.72, z + FIELD_HALF],
+      [x + FIELD_HALF, 0.72, z + FIELD_HALF],
+    ];
+  });
+  return [...plots, ...farm];
+}
+
+/** The height of whatever stands highest at (x, z) on an island's mesh. */
+export function topOf(mesh: THREE.Mesh | undefined, ox: number, oz: number, x: number, z: number) {
+  if (!mesh) return;
+  const ray = new THREE.Raycaster(new THREE.Vector3(x + ox, 40, z + oz), new THREE.Vector3(0, -1, 0));
+  return ray.intersectObject(mesh, false)[0]?.point.y;
 }
 
 export function findHabitats(island: IslandModel, scenery: Scenery, nav: Nav) {

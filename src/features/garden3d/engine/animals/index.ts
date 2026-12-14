@@ -1,10 +1,12 @@
 import * as THREE from "three";
-import { ANIMALS, unlockedAnimals, type Animal } from "../../unlocks";
+import { windmillSpot } from "../../placement";
+import { ANIMALS, unlockedAnimals, unlockedDecor, type Animal } from "../../unlocks";
+import { Batches } from "../batches";
 import { personMat } from "../kit";
 import { gouacheMaterial } from "../look";
 import { LOT } from "../plot";
 import { hashStr, RNG } from "../rng";
-import { fencePerches, findHabitats, type IslandModel, type Nav, type Scenery } from "./habitats";
+import { fencePerches, findHabitats, topOf, type IslandModel, type Nav, type Scenery } from "./habitats";
 import {
   chooseFlower,
   extendTrail,
@@ -15,6 +17,7 @@ import {
   type Point,
   type Trail,
 } from "./placement";
+import { eagle, face, owl } from "./raptors";
 import {
   beeBody,
   birdBody,
@@ -28,7 +31,7 @@ import {
   wing,
 } from "./shapes";
 
-type View = { ppm: number; target: THREE.Vector3 };
+export type View = { ppm: number; target: THREE.Vector3 };
 type Tick = (dt: number, time: number, view: View) => void;
 type FlowerPlots = () => Point[][];
 type Actor = { body: THREE.Object3D; tick: Tick };
@@ -45,25 +48,16 @@ const animalMaterial = gouacheMaterial as unknown as (options: {
   shell: { color: string; width: number };
 }) => THREE.ShaderMaterial;
 
-class Population {
+export class Population {
   readonly group = new THREE.Group();
   readonly actors: Actor[] = [];
-  readonly batches = new Map<string, { mesh: THREE.InstancedMesh; parts: THREE.Object3D[] }>();
+  private readonly batches: Batches;
   private time = 0;
 
-  constructor(
-    root: THREE.Group,
-    private capacity: number,
-    private water = false,
-  ) {
-    root.add(this.group);
-  }
-
-  part(parent: THREE.Object3D, key: string, shape: () => THREE.BufferGeometry) {
-    let batch = this.batches.get(key);
-    if (!batch) {
-      const material = this.water
-        ? animalMaterial({
+  constructor(root: THREE.Group, capacity: number, water = false) {
+    const material = water
+      ? () =>
+          animalMaterial({
             vertexColors: true,
             lit: 1,
             deep: 0,
@@ -71,19 +65,13 @@ class Population {
             key: "pond-koi",
             shell: { color: "bay", width: 0.009 },
           })
-        : personMat();
-      const mesh = new THREE.InstancedMesh(shape(), material, this.capacity);
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      mesh.frustumCulled = false;
-      mesh.count = 0;
-      this.group.add(mesh);
-      batch = { mesh, parts: [] };
-      this.batches.set(key, batch);
-    }
-    const part = new THREE.Object3D();
-    parent.add(part);
-    batch.parts.push(part);
-    return part;
+      : personMat;
+    this.batches = new Batches(this.group, material, capacity);
+    root.add(this.group);
+  }
+
+  part(parent: THREE.Object3D, key: string, shape: () => THREE.BufferGeometry) {
+    return this.batches.part(parent, key, shape);
   }
 
   body(key: string, shape: () => THREE.BufferGeometry) {
@@ -93,12 +81,7 @@ class Population {
   }
 
   paint() {
-    for (const actor of this.actors) actor.body.updateMatrixWorld(true);
-    for (const { mesh, parts } of this.batches.values()) {
-      parts.forEach((part, index) => mesh.setMatrixAt(index, part.matrixWorld));
-      mesh.count = parts.length;
-      mesh.instanceMatrix.needsUpdate = true;
-    }
+    this.batches.paint(this.actors.map((actor) => actor.body));
   }
 
   update(dt: number, view: View) {
@@ -108,16 +91,9 @@ class Population {
   }
 
   dispose() {
-    for (const { mesh } of this.batches.values()) {
-      mesh.geometry.dispose();
-      mesh.dispose();
-    }
+    this.batches.dispose();
     this.group.removeFromParent();
   }
-}
-
-function face(body: THREE.Object3D, dx: number, dz: number) {
-  if (dx || dz) body.rotation.y = Math.atan2(-dz, dx);
 }
 
 function bee(pop: Population, rnd: RNG, home: Point, flowers: FlowerPlots, ox: number, oz: number) {
@@ -471,6 +447,9 @@ export class GardenAnimals {
       habitat: Habitat;
       fences: Point[];
       plots: IslandModel["plots"];
+      island: IslandModel;
+      /** The team's great tree, rebuilt as it grows. */
+      tree: () => THREE.Mesh | undefined;
       population: Map<Animal, Population>;
     }
   >();
@@ -479,7 +458,7 @@ export class GardenAnimals {
 
   sync(
     model: { islands: IslandModel[] },
-    sources: Map<string, { scenery: Scenery; nav: Nav }>,
+    sources: Map<string, { scenery: Scenery; nav: Nav; centre?: { solidMesh?: THREE.Mesh } | null }>,
     heads: Map<string, Point[]>,
     total: number,
   ) {
@@ -519,15 +498,20 @@ export class GardenAnimals {
           habitat: findHabitats(island, scenery, nav),
           fences,
           plots: island.plots,
+          island,
+          tree: () => sources.get(tid)?.centre?.solidMesh,
           population: new Map(),
         };
         this.islands.set(tid, site);
       }
       site.plots = island.plots;
+      site.island = island;
       const { habitat, population, nav } = site;
       if (JSON.stringify(site.fences) !== JSON.stringify(fences)) {
-        population.get("birds")?.dispose();
-        population.delete("birds");
+        for (const species of ["birds", "owls"] as const) {
+          population.get(species)?.dispose();
+          population.delete(species);
+        }
         site.fences = fences;
       }
       const flowers = () =>
@@ -535,7 +519,22 @@ export class GardenAnimals {
           const plot = heads.get(pid);
           return plot ? [plot] : [];
         });
+      // the owls keep a fence post (one of the farm's) and the trees the birds do not start on
+      const homes = [site.fences.at(-1), ...habitat.trees.slice(2).reverse()].filter((p): p is Point => !!p);
       const perches = [...site.fences, ...habitat.trees];
+      const open = perches.filter((p) => !homes.slice(0, counts.owls).includes(p));
+      const lookout = site;
+      // the windmill, once it is built, and the tallest tree there is
+      const eaglePerches = () => {
+        const out: Point[] = [];
+        if (unlockedDecor(lookout.island.flowers).includes("windmill")) {
+          const { x, z } = windmillSpot(tid, lookout.island.wild);
+          out.push([x, 5.35, z]);
+        }
+        const top = topOf(lookout.tree(), ox, oz, -0.3, 0.2);
+        if (top) out.push([-0.3, top - 0.08, 0.2]);
+        return out;
+      };
       for (const species of ANIMALS) {
         const count = counts[species],
           existing = population.get(species);
@@ -548,6 +547,7 @@ export class GardenAnimals {
         const pop = new Population(this.root, count, species === "koi");
         pop.group.position.set(ox, 0, oz);
         const rnd = new RNG(hashStr(`${seed}:${species}`));
+        const taken = new Set<Point>();
         for (let i = 0; i < count; i++) {
           const habitatIndex = i % Math.max(1, habitat.ponds.length);
           const water = habitat.ponds[habitatIndex];
@@ -560,7 +560,7 @@ export class GardenAnimals {
                 i % 2 === 0 && site.fences.length
                   ? site.fences[(i / 2) % site.fences.length]
                   : habitat.trees[Math.floor(i / 2) % habitat.trees.length];
-              if (perch) bird(pop, rnd, i, perches, perch, ox, oz);
+              if (perch) bird(pop, rnd, i, open, perch, ox, oz);
               break;
             }
             case "frogs":
@@ -577,6 +577,12 @@ export class GardenAnimals {
               break;
             case "snail":
               if (habitat.stone) snail(pop, rnd, habitat.stone);
+              break;
+            case "owls":
+              if (homes[i]) owl(pop, rnd, i % 2 === 1, open, homes[i]!, taken);
+              break;
+            case "eagle":
+              eagle(pop, rnd, island.half * 0.45, eaglePerches);
               break;
           }
         }

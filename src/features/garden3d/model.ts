@@ -69,6 +69,8 @@ const TEAM = { tid: "main", name: "Our team", colour: "#d9623b" };
 
 /** What a lot of countryside holds. */
 function wildFeature(a: number, b: number, ring: number) {
+  // the front and left corners are the small farm (see placement.ts)
+  if (b === ring && Math.abs(a) === ring) return a > 0 ? "paddock" : "farmyard";
   if (Math.abs(a) === ring && Math.abs(b) === ring) return "flowers";
   if (a === ring && b === 0) return "pond";
   if (b === ring && a === 0) return "picnic";

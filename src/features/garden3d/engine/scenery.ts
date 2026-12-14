@@ -10,7 +10,8 @@ import { Sheet } from "./sheet";
 import { cap } from "./print";
 import { drawFlower } from "./flowers";
 import { LOT, PATH_W, lotCentre } from "./plot";
-import { countrysideReserved } from "../placement";
+import { countrysideReserved, FIELDS, isField } from "../placement";
+import { buildField } from "./farm";
 import { ACCENTS, SIDE_SCALES, VIGNETTE_BASE_R, VIGNETTE_R, vignetteFor, wildVignetteFor } from "../vignettes";
 import { buildDressing, buildVignette } from "./vignettes";
 
@@ -386,7 +387,13 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
     }
     // the countryside
     const f = lot.feature;
-    if (f === 'pond') {
+    if (isField(f)) {
+      // the small farm: its fence and furniture, with a little rough grass in the field (the animals keep to their
+      // own grid inside, see critters.ts)
+      buildField(S, f, x, z);
+      for (const o of Object.values(FIELDS[f])) taken.push([x + o.x, z + o.z, o.r]);
+      grass(10); meadowFlowers(3, ['#ffffff', '#ffd640']);
+    } else if (f === 'pond') {
       pond(S, P, x, z + 0.2, 3.4, 2.6, r, out); take(x, z + 0.2, 3.9, 0);
       meadowFlowers(6, WILD_HEX);
       trees(1, ['round', 'blossom']); bushes(2); grass(8);

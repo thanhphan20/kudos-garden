@@ -12,7 +12,8 @@ Every thank-you grows a flower in a shared, isometric 3D garden. Each person get
 - **Plot panel** with flower portraits (who gave it, when, and the note).
 - **Rules enforced in the database.** Daily give and receive limits and weekly shout limits are checked in Postgres by RLS and `SECURITY DEFINER` RPCs such as `create_kudos`, not in the client.
 - **Unlocks driven by gratitude** (values live in `src/features/garden3d/unlocks.ts`):
-  - Animals: one more species for every 20 flowers in the garden (bees, birds, frogs, koi, hens, hedgehog, snail).
+  - Animals: one more species for every 20 flowers in the garden (bees, birds, frogs, koi, hens, hedgehog, snail, owls, eagle).
+  - Always there, no unlock: dogs (a Pomeranian among them), cats in four coats, bunnies, ducks, and a small farm of sheep, goats, pigs and a cow in two fenced countryside fields.
   - Garden decor: tools and signs from the start, lanterns at 30 flowers, a windmill at 60, a stream with a bridge at 100.
   - Plot milestones (per plot): scarecrow at 10 flowers, rose arch at 25, greenhouse at 50.
   - Lawn vignettes: bare lawn cells are filled with small scenes (picnic, bench, birdbath, firepit and more).

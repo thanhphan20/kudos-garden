@@ -222,3 +222,138 @@ export function snailBody() {
   }
   return finish();
 }
+
+// An egg leaning sideways (about x), for ear tufts and the slants of a face.
+function lean({ b }: Painter, color: string, x: number, y: number, z: number, rx: number, ry: number, rz: number, roll: number) {
+  b.xf = turn(x, y, z, 0, roll);
+  b.ball(x, y, z, rx, ry, rz, 0, rgb(color), {});
+  b.xf = null;
+}
+
+// Two owls: the little scops owl with ear tufts (cu meo) and the barn owl with its
+// white heart of a face. Body from the feet up; the head turns about the neck.
+const OWL = {
+  little: { back: "#8b6844", wing: "#6b4c30", front: "#dcc59e", face: "#dcc59e" },
+  barn: { back: "#e2b56c", wing: "#cf9a52", front: "#f8f3e8", face: "#fdfaf3" },
+};
+
+export function owlBody(barn: boolean) {
+  const p = painter();
+  const { b, egg, finish } = p;
+  const c = OWL[barn ? "barn" : "little"];
+  egg(c.back, -0.02, 0.19, 0, 0.115, 0.17, 0.125, -0.12);
+  egg(c.front, 0.045, 0.165, 0, 0.085, 0.13, 0.095, -0.1);
+  egg(c.wing, -0.11, 0.06, 0, 0.085, 0.022, 0.06, 0.55);
+  for (const side of [-1, 1]) {
+    egg(c.wing, -0.035, 0.18, side * 0.108, 0.075, 0.14, 0.036, -0.3);
+    egg("mustard", 0.035, 0.018, side * 0.045, 0.045, 0.018, 0.022);
+  }
+  b.outline = 0;
+  // freckles down the front
+  for (let i = 0; i < 7; i++) egg(barn ? "kraft" : c.wing, 0.128 - Math.abs(i - 3) * 0.004, 0.2 - (i % 3) * 0.045, (i - 3) * 0.022, 0.006, 0.014, 0.008);
+  return finish();
+}
+
+export function owlHead(barn: boolean) {
+  const p = painter();
+  const { b, egg, finish } = p;
+  const c = OWL[barn ? "barn" : "little"];
+  egg(c.back, -0.012, 0.085, 0, 0.108, 0.112, 0.128);
+  if (barn) {
+    // the heart: two round cheeks over a point, rimmed in gold
+    for (const side of [-1, 1]) egg(c.wing, 0.062, 0.108, side * 0.047, 0.04, 0.066, 0.064);
+    egg(c.wing, 0.062, 0.05, 0, 0.036, 0.062, 0.058);
+    b.outline = 0;
+    for (const side of [-1, 1]) egg(c.face, 0.078, 0.107, side * 0.044, 0.034, 0.056, 0.053);
+    egg(c.face, 0.078, 0.06, 0, 0.031, 0.052, 0.046);
+    for (const side of [-1, 1]) {
+      egg("graphite", 0.11, 0.105, side * 0.042, 0.01, 0.022, 0.019);
+      egg("chalk", 0.119, 0.113, side * 0.038, 0.004, 0.006, 0.006);
+    }
+    egg("skinA", 0.116, 0.062, 0, 0.016, 0.034, 0.012);
+  } else {
+    for (const side of [-1, 1]) {
+      lean(p, c.wing, -0.01, 0.205, side * 0.085, 0.028, 0.072, 0.024, side * 0.5);
+      egg(c.face, 0.072, 0.09, side * 0.052, 0.04, 0.056, 0.055);
+    }
+    b.outline = 0;
+    for (const side of [-1, 1]) {
+      egg("mustard", 0.112, 0.098, side * 0.05, 0.012, 0.033, 0.033);
+      egg("graphite", 0.123, 0.098, side * 0.05, 0.008, 0.019, 0.019);
+      egg("chalk", 0.131, 0.107, side * 0.044, 0.003, 0.006, 0.006);
+      lean(p, c.wing, 0.108, 0.137, side * 0.047, 0.014, 0.012, 0.05, side * -0.35);
+    }
+    b.outline = 1;
+    egg("kraft", 0.122, 0.055, 0, 0.022, 0.032, 0.015);
+  }
+  return finish();
+}
+
+/** Shut eyes, laid over the open ones for a blink. */
+export function owlLids(barn: boolean) {
+  const { b, egg, finish } = painter();
+  b.outline = 0;
+  const [x, y, z] = barn ? [0.118, 0.106, 0.042] : [0.129, 0.099, 0.05];
+  for (const side of [-1, 1]) {
+    egg(barn ? OWL.barn.face : OWL.little.front, x, y, side * z, 0.008, barn ? 0.026 : 0.037, barn ? 0.024 : 0.037);
+    egg("graphite", x + 0.008, y - 0.006, side * z, 0.004, 0.006, barn ? 0.022 : 0.032);
+  }
+  return finish();
+}
+
+/** A barn owl's open wing, from the shoulder outwards. */
+export function owlWing(side: number) {
+  const { egg, finish } = painter(0.75);
+  egg(OWL.barn.back, -0.02, 0.008, side * 0.17, 0.095, 0.018, 0.18);
+  egg(OWL.barn.front, -0.02, -0.012, side * 0.16, 0.075, 0.012, 0.155);
+  egg(OWL.barn.wing, -0.05, 0, side * 0.34, 0.055, 0.012, 0.09);
+  return finish();
+}
+
+// The eagle: dark brown, white head and tail, yellow hooked beak.
+export function eagleSitting() {
+  const p = painter();
+  const { egg, finish } = p;
+  egg("#4d3423", -0.04, 0.34, 0, 0.19, 0.3, 0.18, -0.5);
+  egg("#5c402b", 0.04, 0.38, 0, 0.14, 0.2, 0.15, -0.35);
+  for (const side of [-1, 1]) {
+    egg("#35231a", -0.11, 0.31, side * 0.16, 0.11, 0.3, 0.06, -0.6);
+    egg("#4d3423", 0.02, 0.15, side * 0.08, 0.06, 0.1, 0.06);
+    egg("mustard", 0.05, 0.05, side * 0.08, 0.03, 0.06, 0.03);
+    for (const toe of [-1, 0, 1]) egg("mustard", 0.1, 0.012, side * 0.08 + toe * 0.028, 0.055, 0.015, 0.013);
+  }
+  egg("#f7f3ea", -0.3, 0.12, 0, 0.07, 0.17, 0.09, -0.75);
+  return finish();
+}
+
+export function eagleFlying() {
+  const { egg, finish } = painter();
+  egg("#4d3423", 0, 0, 0, 0.36, 0.15, 0.16);
+  egg("#5c402b", 0.14, 0.01, 0, 0.19, 0.14, 0.15);
+  egg("#f7f3ea", -0.42, 0, 0, 0.17, 0.028, 0.15);
+  egg("#f7f3ea", -0.5, -0.004, 0, 0.11, 0.022, 0.19);
+  for (const side of [-1, 1]) egg("mustard", -0.2, -0.12, side * 0.06, 0.09, 0.025, 0.028);
+  return finish();
+}
+
+export function eagleHead() {
+  const p = painter();
+  const { b, egg, finish } = p;
+  egg("#f7f3ea", -0.02, 0.01, 0, 0.11, 0.12, 0.11, -0.6);
+  egg("#f7f3ea", 0.045, 0.075, 0, 0.12, 0.1, 0.095);
+  egg("mustard", 0.175, 0.062, 0, 0.082, 0.042, 0.042);
+  egg("mustard", 0.24, 0.035, 0, 0.026, 0.046, 0.028);
+  eyes(p, 0.11, 0.11, 0.074, 0.02);
+  b.outline = 0;
+  for (const side of [-1, 1]) lean(p, "#35231a", 0.11, 0.138, side * 0.076, 0.045, 0.01, 0.022, side * -0.25);
+  return finish();
+}
+
+/** One wide wing with its fingers, from the shoulder outwards. */
+export function eagleWing(side: number) {
+  const { egg, finish } = painter(0.8);
+  egg("#4d3423", 0, 0, side * 0.42, 0.21, 0.035, 0.46);
+  egg("#35231a", -0.05, -0.006, side * 0.84, 0.15, 0.024, 0.3);
+  for (let i = 0; i < 4; i++) egg("#35231a", 0.07 - i * 0.075, -0.008, side * (1.13 - i * 0.035), 0.03, 0.012, 0.19);
+  return finish();
+}

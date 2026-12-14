@@ -9,7 +9,7 @@ import { clamp, state } from "./kit";
 import { _pv, toPic } from "./sheet";
 import { stageOf } from "./flowers";
 import { BED_SPOTS, BED_W, BED_Y, LOT, MAX_PLOTS, PATH_W, Plot, lotCentre } from "./plot";
-import { lotLayout, toolSpots } from "../placement";
+import { FIELD_HALF, isField, lotLayout, toolSpots } from "../placement";
 import { unlockedDecor } from "../unlocks";
 import { buildDecor } from "./decor";
 import { ISLAND_DEPTH, SQUARE_R, buildBridges, buildCentre, buildScenery } from "./scenery";
@@ -74,8 +74,8 @@ class Island {
       this.nav = this.buildNav(I);
       let salt = 0;
       for (const ch of I.tid) salt = (salt * 31 + ch.charCodeAt(0)) | 0;
-      if (fresh) this.critters.populate(this.scenery, this.nav, I.wild, many, salt);
-      else this.critters.setNav(this.nav);
+      if (fresh) this.critters.populate(this.scenery, this.nav, I.wild, many, salt, I.lots);
+      else this.critters.setNav(this.nav, I.lots);
     }
     this.critters.group.position.set(this.ox, 0, this.oz);
   }
@@ -89,8 +89,11 @@ class Island {
     for (const p of sc.ponds) nav.oval(p.x, p.z, p.a * 1.14, p.b * 1.14);
     for (const [x, z, r] of this.decor.blocks()) nav.disc(x, z, r);
     for (const lot of I.lots) {
+      const [x, z] = lotCentre(lot.a, lot.b);
+      // the farm's fields are its own: nobody else walks in
+      if (isField(lot.feature)) nav.box(x - FIELD_HALF, z - FIELD_HALF, x + FIELD_HALF, z + FIELD_HALF);
       if (lot.kind !== 'plot') continue;
-      const [x, z] = lotCentre(lot.a, lot.b), m = BED_W / 2 + 0.4;
+      const m = BED_W / 2 + 0.4;
       for (const [bx, bz] of BED_SPOTS[clamp(lot.beds || 1, 1, MAX_PLOTS)]) nav.box(x + bx - m, z + bz - m, x + bx + m, z + bz + m);
       const L = lotLayout(lot.beds || 1);
       const props = [L.sign, L.scarecrow, ...L.arch, L.greenhouse, ...Object.values(L.keepsakes), ...toolSpots(lot.pid, lot.beds || 1)];
