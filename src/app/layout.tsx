@@ -12,9 +12,20 @@ const body = Instrument_Sans({
   variable: "--font-instrument-sans",
 });
 
+const siteUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL
+  ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+  : "http://localhost:3000";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: "Kudos Garden",
   description: "A garden of appreciation for your team.",
+  openGraph: {
+    title: "Kudos Garden",
+    description: "A garden of appreciation for your team.",
+    type: "website",
+    siteName: "Kudos Garden",
+  },
 };
 
 export const viewport: Viewport = { viewportFit: "cover" };
