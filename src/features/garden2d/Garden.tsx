@@ -24,6 +24,7 @@ export function Garden({
   kudos,
   weekStart,
   thankButton,
+  joinPrompt,
 }: {
   workspaceName: string;
   slug: string;
@@ -31,6 +32,8 @@ export function Garden({
   kudos: GardenKudos[];
   weekStart: number;
   thankButton?: ReactNode;
+  /** Shown instead of the add-person form to a viewer who has not joined. */
+  joinPrompt?: ReactNode;
 }) {
   const [panel, setPanel] = useState<OpenPanel | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
@@ -171,7 +174,9 @@ export function Garden({
         }
         description={
           panel?.type === "add" ? (
-            "Add someone by name to give them a plot on your island."
+            joinPrompt
+              ? "Tell us your name first; then you can add people."
+              : "Add someone by name to give them a plot on your island."
           ) : (
             <span className="sr-only">
               {plotMember
@@ -197,7 +202,8 @@ export function Garden({
             onAddPerson={() => setPanel({ type: "add" })}
           />
         )}
-        {panel?.type === "add" && (
+        {panel?.type === "add" && joinPrompt}
+        {panel?.type === "add" && !joinPrompt && (
           <AddPersonForm
             slug={slug}
             onCancel={() => setPanel({ type: "people" })}

@@ -6,10 +6,14 @@ import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 
 const db = new PGlite();
+const dir = "supabase/migrations";
+const migrations = () => readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
+const migrate = (target: PGlite, files: string[]) =>
+  files.reduce<Promise<unknown>>((done, file) => done.then(() => target.exec(readFileSync(`${dir}/${file}`, "utf8"))), Promise.resolve());
 
-beforeAll(async () => {
+async function supabaseStubs(target: PGlite) {
   // Like Supabase: client roles get all privileges by default, so RLS and revokes are the gate.
-  await db.exec(`
+  await target.exec(`
     create role anon;
     create role authenticated;
     create schema auth;
@@ -19,10 +23,11 @@ beforeAll(async () => {
     alter default privileges in schema public grant all on tables to anon, authenticated;
     alter default privileges in schema public grant execute on functions to anon, authenticated;
   `);
-  const dir = "supabase/migrations";
-  for (const file of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) {
-    await db.exec(readFileSync(`${dir}/${file}`, "utf8"));
-  }
+}
+
+beforeAll(async () => {
+  await supabaseStubs(db);
+  await migrate(db, migrations());
 }, 60_000);
 
 async function as<T = Record<string, unknown>>(
@@ -363,5 +368,92 @@ describe("review hardening", () => {
     ]) {
       await violates(set(rules), "workspaces_rules_bounds");
     }
+  });
+});
+
+describe("public default garden", () => {
+  const garden = async () =>
+    (await db.query<{ id: string; is_public: boolean }>("select id, is_public from workspaces where slug = 'garden'")).rows[0];
+  const join = (user: string | null, name = "Vi", role = "authenticated") =>
+    as(user, "select * from join_public_garden($1)", [name], role);
+  const anon = (sql: string, params: unknown[] = []) => as(null, sql, params, "anon");
+
+  it("is seeded once, public, with one island", async () => {
+    const { id, is_public } = await garden();
+    expect(is_public).toBe(true);
+    expect((await db.query("select 1 from islands where workspace_id = $1", [id])).rows).toHaveLength(1);
+  });
+
+  it("adopts a garden that already exists instead of adding a second", async () => {
+    const live = new PGlite();
+    await supabaseStubs(live);
+    const files = migrations();
+    const at = files.findIndex((file) => file.startsWith("0004_"));
+    await migrate(live, files.slice(0, at));
+    await live.exec(`
+      insert into workspaces (name, slug, rules) values ('Kudos Garden', 'garden', '{}');
+      insert into islands (workspace_id, name, colour, position) select id, 'Main island', '#4f6a33', '{}' from workspaces;
+    `);
+    await migrate(live, files.slice(at));
+    const { rows } = await live.query(
+      "select w.slug, w.is_public from workspaces w join islands i on i.workspace_id = w.id",
+    );
+    expect(rows).toEqual([{ slug: "garden", is_public: true }]);
+    await live.close();
+  }, 60_000);
+
+  it("is readable by anon and signed-in strangers, unlike private workspaces", async () => {
+    const { id } = await garden();
+    const [a, b] = [randomUUID(), randomUUID()];
+    await join(a);
+    await join(b);
+    const { rows: [bee] } = await db.query<{ id: string }>("select id from members where user_id = $1", [b]);
+    await give(a, id, bee.id);
+    const hidden = await workspace();
+    await give(hidden.members[0].user, hidden.ws, hidden.members[1].id);
+    for (const [table, column] of [
+      ["workspaces", "id"],
+      ["islands", "workspace_id"],
+      ["members", "workspace_id"],
+      ["kudos", "workspace_id"],
+    ]) {
+      const sql = `select ${column} from ${table} where ${column} = $1`;
+      expect((await anon(sql, [id])).rows.length, table).toBeGreaterThan(0);
+      expect((await as(randomUUID(), sql, [id])).rows.length, table).toBeGreaterThan(0);
+      expect((await anon(sql, [hidden.ws])).rows, table).toEqual([]);
+      expect((await as(randomUUID(), sql, [hidden.ws])).rows, table).toEqual([]);
+    }
+  });
+
+  it("never exposes user_id or email to clients", async () => {
+    for (const column of ["user_id", "email", "*"]) {
+      await expect(anon(`select ${column} from members`), column).rejects.toThrow("permission denied");
+      await expect(as(randomUUID(), `select ${column} from members`), column).rejects.toThrow("permission denied");
+    }
+  });
+
+  it("joins once, returns the caller's member id, and refuses anon", async () => {
+    const { id } = await garden();
+    const user = randomUUID();
+    await join(user);
+    await join(user, "Other");
+    const { rows } = await db.query<{ id: string }>("select id from members where user_id = $1", [user]);
+    expect(rows).toHaveLength(1);
+    expect((await as(user, "select my_member_id($1) as me", [id])).rows).toEqual([{ me: rows[0].id }]);
+    await expect(join(randomUUID(), " ")).rejects.toThrow("INVALID_NAME");
+    await expect(join(null, "Vi", "anon")).rejects.toThrow("permission denied");
+  });
+
+  it("does not let a viewer who has not joined send kudos", async () => {
+    const { id } = await garden();
+    const user = randomUUID();
+    await join(user);
+    const { rows: [member] } = await db.query<{ id: string }>("select id from members where user_id = $1", [user]);
+    await expect(give(randomUUID(), id, member.id)).rejects.toThrow("NOT_MEMBER");
+  });
+
+  it("cannot be published or unpublished by clients", async () => {
+    const { ws, members: [owner] } = await workspace();
+    await expect(as(owner.user, "update workspaces set is_public = true where id = $1", [ws])).rejects.toThrow("FORBIDDEN");
   });
 });

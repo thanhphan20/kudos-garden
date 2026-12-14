@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { Button, Combobox, Dialog, type ComboboxOption } from "@/components/ui";
+import { JoinPrompt } from "@/features/workspace/JoinPrompt";
 import { thankAction, type ThankResult } from "./actions";
 
 export type ThankPanelProps = {
@@ -36,9 +37,10 @@ export function ThankPanel({
   members,
   meId,
   defaultToId,
+  defaultOpen = false,
   trigger = <Button>Thank someone</Button>,
-}: ThankPanelProps & { trigger?: ReactNode }) {
-  const [open, setOpen] = useState(false);
+}: ThankPanelProps & { defaultOpen?: boolean; trigger?: ReactNode }) {
+  const [open, setOpen] = useState(defaultOpen);
   const [lastResult, setLastResult] = useState<ThankResult | null>(null);
   const [showSuccess, setShowSuccess] = useState(false);
   const [result, submit, pending] = useActionState<
@@ -114,15 +116,36 @@ export function ThankPanel({
   );
 }
 
-export function ThankButton(props: ThankPanelProps) {
+export function ThankButton({
+  meId,
+  ...props
+}: Omit<ThankPanelProps, "meId"> & { meId: string | null }) {
+  const [asking, setAsking] = useState(false);
+  const [justJoined, setJustJoined] = useState(false);
+  const button = (onClick?: () => void) => (
+    <Button variant="quiet" className="min-h-12 min-w-12 text-xs" onClick={onClick}>
+      Thank someone
+    </Button>
+  );
+
+  // A viewer gives their name once; the panel opens when the refreshed page knows them.
+  if (meId === null) {
+    return asking ? (
+      <JoinPrompt
+        onJoined={() => setJustJoined(true)}
+        onCancel={() => setAsking(false)}
+      />
+    ) : (
+      button(() => setAsking(true))
+    );
+  }
+
   return (
     <ThankPanel
       {...props}
-      trigger={
-        <Button variant="quiet" className="min-h-12 min-w-12 text-xs">
-          Thank someone
-        </Button>
-      }
+      meId={meId}
+      defaultOpen={justJoined}
+      trigger={button()}
     />
   );
 }
