@@ -1,0 +1,46 @@
+export type GardenMember = {
+  id: string;
+  display_name: string;
+  palette: string[];
+  hidden: boolean;
+};
+
+export type GardenKudos = {
+  id: string;
+  to_member: string;
+  from_member: string;
+  note: string | null;
+  flower: unknown;
+  created_at: string;
+};
+
+export function groupKudosByMember(kudos: readonly GardenKudos[]) {
+  const grouped = new Map<string, GardenKudos[]>();
+  const newestFirst = [...kudos].sort(
+    (first, second) =>
+      Date.parse(second.created_at) - Date.parse(first.created_at),
+  );
+
+  for (const row of newestFirst) {
+    const flowers = grouped.get(row.to_member);
+    if (flowers) flowers.push(row);
+    else grouped.set(row.to_member, [row]);
+  }
+
+  return grouped;
+}
+
+export function filterByGiver(kudos: readonly GardenKudos[], giverId: string) {
+  return giverId ? kudos.filter((row) => row.from_member === giverId) : kudos;
+}
+
+export function startOfUtcWeek(date: Date) {
+  const monday = new Date(date);
+  monday.setUTCHours(0, 0, 0, 0);
+  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+  return monday.getTime();
+}
+
+export function flowerCount(count: number) {
+  return `${count} ${count === 1 ? "flower" : "flowers"}`;
+}
