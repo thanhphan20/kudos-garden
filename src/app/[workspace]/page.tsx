@@ -6,6 +6,7 @@ import {
   type GardenKudos,
   type GardenMember,
 } from "@/features/garden2d/data";
+import { ThankButton } from "@/features/kudos/ThankPanel";
 import { getWorkspaceContext } from "@/features/workspace/context";
 
 async function readRows<Row>(
@@ -56,7 +57,7 @@ async function WorkspaceGarden({
 }) {
   await connection();
   const { workspace: slug } = await params;
-  const { supabase, workspace } = await getWorkspaceContext(slug);
+  const { supabase, workspace, me } = await getWorkspaceContext(slug);
   const [members, kudos] = await Promise.all([
     readRows<GardenMember>((from, to) =>
       supabase
@@ -87,8 +88,9 @@ async function WorkspaceGarden({
       members={members}
       kudos={kudos}
       weekStart={startOfUtcWeek(new Date())}
-      // TODO: Pass the coordinator's ThankButton into the Dock.
-      thankButton={null}
+      thankButton={
+        <ThankButton slug={workspace.slug} members={members} meId={me.id} />
+      }
     />
   );
 }
