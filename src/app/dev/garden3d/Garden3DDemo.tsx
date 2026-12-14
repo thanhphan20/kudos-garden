@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   groupKudosByMember,
   type GardenKudos,
@@ -10,8 +10,8 @@ import {
 import { RNG } from "../../../features/garden3d/engine/rng";
 import type { AnimalPreview } from "../../../features/garden3d/stage";
 import { useGarden3DStore } from "../../../features/garden3d/store";
-import { PlotPanel } from "../../../features/plots/PlotPanel";
 import { ANIMALS, unlockedAnimals } from "../../../features/garden3d/unlocks";
+import { PlotPanel } from "../../../features/plots/PlotPanel";
 import { randomFlower } from "../../../lib/ai/flower";
 
 const Garden3D = dynamic(() => import("../../../features/garden3d/Garden3D"), {
@@ -52,16 +52,30 @@ const person = (i: number): GardenMember => ({
   hidden: false,
 });
 
+/** Flower totals that show each level of unlocks (and the 500 we measure). */
+const TOTALS = [0, 30, 60, 100, 500];
+/** Flowers in the first person's plot, to show each milestone. */
+const FIRST_PLOT = [10, 25, 50];
+
 /** 30 visible people, plus a hidden one whose spot stays lawn. */
-function fakeGarden() {
-  const members = Array.from({ length: 31 }, (_, i) => ({
-    ...person(i),
-    hidden: i === 7,
-  }));
+const fakeMembers = () =>
+  Array.from({ length: 31 }, (_, i) => ({ ...person(i), hidden: i === 7 }));
+
+/** `total` thank-yous shared round; `first` of them, if given, all go to the first person. */
+function fakeKudos(
+  members: GardenMember[],
+  total: number,
+  first: number | null,
+): GardenKudos[] {
   const visible = members.filter((member) => !member.hidden);
   const rng = new RNG(42);
-  const kudos: GardenKudos[] = Array.from({ length: 500 }, (_, i) => {
-    const to = visible[i % visible.length]!;
+  return Array.from({ length: total }, (_, i) => {
+    const to =
+      first === null
+        ? visible[i % visible.length]!
+        : i < first
+          ? visible[0]!
+          : visible[1 + (i % (visible.length - 1))]!;
     return {
       id: `kudos-${i}`,
       to_member: to.id,
@@ -75,27 +89,6 @@ function fakeGarden() {
       created_at: new Date(Date.UTC(2026, 0, 1) + i * 3_600_000).toISOString(),
     };
   });
-  // The first plot has one of each of the plants worth comparing.
-  (["sunflower", "beanstalk", "tulip", "daisy"] as const).forEach(
-    (species, i) => {
-      kudos.push({
-        id: `sample-${species}`,
-        to_member: members[0]!.id,
-        from_member: members[i + 1]!.id,
-        note: `A ${species} for you`,
-        flower: {
-          ...randomFlower({
-            seed: i + 3,
-            kind: "thanks",
-            palette: members[i]!.palette,
-          }),
-          species,
-        },
-        created_at: new Date(Date.UTC(2026, 5, 1, i)).toISOString(),
-      });
-    },
-  );
-  return { members, kudos };
 }
 
 /** Frames the garden actually drew (each draws once to the screen); 0 = asleep. */
@@ -138,56 +131,38 @@ function Fps() {
   );
 }
 
-/** Stand-in for the real overlay, to check the positions in the store. */
-function Tags({
-  members,
-  kudos,
-}: {
-  members: GardenMember[];
-  kudos: GardenKudos[];
-}) {
-  const { plots, hovered } = useGarden3DStore();
+/** Stand-in for the real flower tooltip, to check the position in the store. */
+function Tip({ kudos }: { kudos: GardenKudos[] }) {
+  const hovered = useGarden3DStore((state) => state.hovered);
   const note = kudos.find((row) => row.id === hovered?.kudosId);
+  if (!hovered || !note) return null;
   return (
-    <div
-      className="pointer-events-none absolute inset-0 overflow-hidden text-xs"
+    <span
       aria-hidden="true"
+      className="pointer-events-none absolute -translate-x-1/2 -translate-y-[150%] bg-ink px-2 py-1 text-xs whitespace-nowrap text-white"
+      style={{ left: hovered.x, top: hovered.y }}
     >
-      {members.map((member) => {
-        const point = plots.get(member.id);
-        return (
-          point?.visible && (
-            <span
-              key={member.id}
-              className="absolute -translate-x-1/2 border border-ink bg-white/85 px-1 whitespace-nowrap"
-              style={{ left: point.x, top: point.y }}
-            >
-              {member.display_name}
-            </span>
-          )
-        );
-      })}
-      {hovered && note && (
-        <span
-          className="absolute -translate-x-1/2 -translate-y-[150%] bg-ink px-2 py-1 whitespace-nowrap text-white"
-          style={{ left: hovered.x, top: hovered.y }}
-        >
-          {note.note}
-        </span>
-      )}
-    </div>
+      {note.note}
+    </span>
   );
 }
 
 const button = "border border-ink bg-white/85 px-3 py-2";
 
 export default function Garden3DDemo() {
-  const [{ members, kudos }, setGarden] = useState(fakeGarden);
+  const [members, setMembers] = useState(fakeMembers);
+  const [{ total, first }, setFlowers] = useState<{
+    total: number;
+    first: number | null;
+  }>({ total: 500, first: null });
+  const kudos = useMemo(
+    () => fakeKudos(members, total, first),
+    [members, total, first],
+  );
   const [selectedId, setSelectedId] = useState<string>();
   const [paused, setPaused] = useState(false);
   const [plotOpen, setPlotOpen] = useState(false);
   const plotMember = members.find((member) => member.id === selectedId);
-  const [total, setTotal] = useState(500);
   const garden = useRef<HTMLElement>(null);
   const species = unlockedAnimals(total);
 
@@ -200,11 +175,7 @@ export default function Garden3DDemo() {
   }
 
   return (
-    <main
-      ref={garden}
-      className="fixed inset-0"
-      data-animal-flower-count={total}
-    >
+    <main ref={garden} className="fixed inset-0">
       <Garden3D
         members={members}
         kudos={kudos}
@@ -213,30 +184,59 @@ export default function Garden3DDemo() {
         onHoverFlower={() => {}}
         paused={paused}
       />
-      <Tags members={members} kudos={kudos} />
+      <Tip kudos={kudos} />
       <div className="absolute right-4 bottom-4 left-4 flex flex-wrap items-center justify-end gap-2 text-sm">
         <span className="bg-white/85 px-2 py-1">
           {members.filter((m) => !m.hidden).length} people, {kudos.length}{" "}
-          flowers drawn
+          flowers
         </span>
-        <label className={button}>
-          Total flowers for animal unlocks{" "}
-          <input
-            type="number"
-            min={0}
-            max={500}
-            value={total}
-            className="ml-1 w-16 border border-ink bg-white px-1 tabular-nums"
-            onChange={(event) => {
-              const count = Math.max(
-                0,
-                Math.min(500, Math.floor(event.target.valueAsNumber || 0)),
-              );
-              setTotal(count);
-              preview({ total: count });
-            }}
-          />
-        </label>
+        <div role="group" aria-label="Total flowers" className="flex gap-1">
+          {TOTALS.map((n) => (
+            <button
+              key={n}
+              type="button"
+              className={`${button} aria-pressed:bg-ink aria-pressed:text-white`}
+              aria-pressed={first === null && total === n}
+              onClick={() => setFlowers({ total: n, first: null })}
+            >
+              {n}
+            </button>
+          ))}
+        </div>
+        <div
+          role="group"
+          aria-label="Flowers in the first plot"
+          className="flex gap-1"
+        >
+          {FIRST_PLOT.map((n) => (
+            <button
+              key={n}
+              type="button"
+              className={`${button} aria-pressed:bg-ink aria-pressed:text-white`}
+              aria-pressed={first === n}
+              onClick={() => {
+                setFlowers({ total: Math.max(total, n), first: n });
+                setSelectedId(members[0]!.id);
+              }}
+            >
+              Plot {n}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          className={button}
+          onClick={() => useGarden3DStore.getState().pulseLanterns()}
+        >
+          Pulse lanterns
+        </button>
+        <button
+          type="button"
+          className={button}
+          onClick={() => setMembers((list) => [...list, person(list.length)])}
+        >
+          Add person
+        </button>
         <label className={button}>
           Find animal{" "}
           <select
@@ -262,54 +262,10 @@ export default function Garden3DDemo() {
         <button
           type="button"
           className={button}
-          onClick={() =>
-            setGarden((g) => ({
-              ...g,
-              members: [...g.members, person(g.members.length)],
-            }))
-          }
-        >
-          Add person
-        </button>
-        <button
-          type="button"
-          className={button}
-          onClick={() =>
-            setGarden((g) => ({
-              ...g,
-              kudos: [
-                ...g.kudos,
-                {
-                  ...g.kudos[0]!,
-                  id: `new-${g.kudos.length}`,
-                  to_member: selectedId ?? g.members[0]!.id,
-                  flower: randomFlower({
-                    seed: g.kudos.length,
-                    kind: "thanks",
-                    palette: PALETTES[1]!,
-                  }),
-                  created_at: new Date().toISOString(),
-                },
-              ],
-            }))
-          }
-        >
-          Add flower
-        </button>
-        <button
-          type="button"
-          className={button}
-          onClick={() => setPlotOpen(true)}
           disabled={!selectedId}
+          onClick={() => setPlotOpen(true)}
         >
           Open plot panel
-        </button>
-        <button
-          type="button"
-          className={button}
-          onClick={() => setSelectedId(members[0]!.id)}
-        >
-          First plot
         </button>
         <button
           type="button"

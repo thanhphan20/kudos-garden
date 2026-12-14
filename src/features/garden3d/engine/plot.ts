@@ -4,12 +4,16 @@
 import * as THREE from "three";
 import { rgb } from "./palette";
 import { registerStyles } from "./styles";
-import { LEAF_GREEN, ball, box, clamp, cone, cyl, gable, merge, state } from "./kit";
+import { ball, box, clamp, cone, cyl, gable, merge, state } from "./kit";
 import { Sheet, toPic } from "./sheet";
 import { drawFlower, stageOf } from "./flowers";
 import { bench } from "./scenery";
 import { hashStr } from "./rng";
-import { BED_N, BED_W, LOT, MAX_PLOTS, TILE, lotCells, lotCentre, ringFor } from "../layout";
+import { BED_N, BED_SPOTS, BED_W, LOT, MAX_PLOTS, PATH_W, TILE, lotCells, lotCentre, ringFor } from "../layout";
+import { lotLayout, toolSpots } from "../placement";
+import { plotMilestones } from "../unlocks";
+import { addSignText, buildSignPost } from "./signs";
+import { buildScarecrow, buildTool } from "./props";
 
 // From 62-ui.js: each giver's dot colour on the stepping stones.
 const AV_COLOURS = ['#d9623b', '#4d9a7c', '#6f9fd0', '#c9668a', '#e0aa3c', '#7c9150', '#b9b4d6', '#c2664f'];
@@ -23,12 +27,6 @@ const avColour = pid => AV_COLOURS[hashStr(pid || '') % AV_COLOURS.length];
 // grows a stage, and a new or growing flower (or a new plot) draws itself in where everyone can see.
 // =====================================================================================================
 const BED_Y = 0.45;                 // the height of the soil in a bed
-const PATH_W = 1.5;
-// where the plots stand on a lot, for one to four of them (x, z from the lot's middle)
-const BED_SPOTS = (() => {
-  const a = (BED_W + 1.8) / 2;           // a person's plots stand well apart, with lawn to walk between
-  return [null, [[0, 0]], [[-a, a], [a, -a]], [[-a, a], [a, -a], [-a, -a]], [[-a, a], [a, -a], [-a, -a], [a, a]]];
-})();
 
 const lookKey = s => `${s.kind}|${s.petal}|${s.accent}|${s.center}|${s.height}|${s.leaves}|${s.variant}|${s.golden ? 1 : 0}`;
 
@@ -205,12 +203,10 @@ class Plot {
     for (const b of this.beds) for (const h of b.heads) out.push({ id: h.id, p: [h.p[0] + g.x + b.pos[0], h.p[1], h.p[2] + g.z + b.pos[1]], r: h.r, stage: h.stage });
     return out;
   }
-  // in front of the patch, centred: where the name tag stands
+  // where the name sign stands, at the front of the patch
   front() {
-    let reach = 0;
-    for (const b of this.beds) reach = Math.max(reach, (b.goal[0] + b.goal[1]) / 2);
-    const g = this.group.position, d = reach + BED_W / 2 + 0.4;
-    return [g.x + d, g.z + d];
+    const { sign } = lotLayout(this.beds.length), g = this.group.position;
+    return [g.x + sign.x, g.z + sign.z];
   }
 
   update(dt) {
@@ -226,7 +222,8 @@ class Plot {
     return busy;
   }
   sheets() { return this.beds.flatMap(b => b.sheets()).concat(this.keep ? [this.keep] : []); }
-  // the keepsakes the thanks have built round the plots (see below); rebuilt only when something new is earned
+  // the name sign, the garden tools and what the thanks have built round the plots (see below); rebuilt only
+  // when something changes
   setKeepsakes(p, animate) {
     this.tid = p.tid;
     const k = keepsakesFor(p);
@@ -234,63 +231,85 @@ class Plot {
     if (key === this.keepKey) return;
     this.keepKey = key;
     if (this.keep) this.keep.dispose();
-    this.keep = buildKeepsakes(k, 'keep:' + this.pid);
+    this.keep = buildKeepsakes(k, this.pid);
     this.group.add(this.keep.group);
     if (animate && this.keepKey0 !== undefined) { this.keep.setReveal(0, this.sweepCentre()); this.keepT = -0.2; }
     else { this.keep.setReveal(1); this.keepT = null; }
     this.keepKey0 = key;
   }
-  sweepCentre() { const g = this.group.position; const [px, py] = toPic(g.x + 3, 0.3, g.z + 3); return [px, py, 5]; }
+  sweepCentre() { const g = this.group.position; const [px, py] = toPic(g.x, 0.3, g.z); return [px, py, 10]; }
   dispose() { for (const b of this.beds) b.dispose(); this.beds = []; if (this.keep) this.keep.dispose(); this.group.removeFromParent(); }
 }
 
 // ------------------------------------------------------------------------------------------ keepsakes
 // Thanks build more than flowers. Round each person's plots, things appear as their thanks add up: a stepping
 // stone for every person who has thanked them (with a dot of that person's colour), then a birdhouse, a bench, a
-// picket fence, a rose arch over the path, string lights, and a little greenhouse. Each golden flower brings a
-// garden gnome. They stand in the front corner of the lot, where the plots leave room.
-const KEEPSAKES = [[3, 'birdhouse'], [6, 'bench'], [10, 'fence'], [15, 'arch'], [20, 'lights'], [30, 'greenhouse']];
+// picket fence and string lights, and the milestones: a scarecrow, a rose arch and a little greenhouse. Each golden
+// flower brings a garden gnome. Where each stands is in ../placement. The name sign and the garden tools are always
+// there.
+const KEEPSAKES = [[3, 'birdhouse'], [6, 'bench'], [10, 'fence'], [20, 'lights']];
 function keepsakesFor(p) {
   const givers = [];
   for (const s of p.seeds.slice().sort((a, b) => a.at - b.at)) if (s.from && !givers.includes(s.from)) givers.push(s.from);
-  const n = p.seeds.length, golden = Math.min(3, p.seeds.filter(s => s.golden).length);
-  const have = KEEPSAKES.filter(([at]) => n >= at).map(([, what]) => what);
-  const beds = clamp(p.beds || 1, 1, MAX_PLOTS);
-  return { beds, givers: givers.slice(0, 10), have, golden, key: beds + '|' + givers.slice(0, 10).join(',') + '|' + have.join(',') + '|' + golden };
-}
-// where keepsakes can go on a lot with this many plots (lot space), and how much room each takes, for the animals
-function keepsakeSpots(beds) {
-  if (beds >= 4) return [[0, 0, 0.45]];
-  const c = beds === 1 ? 4.35 : 3.6;
-  return [[5.2, 2.9, 0.3], [2.9, 5.2, 1.0], [c + 0.75, c + 0.75, 0.25], [c - 0.75, c - 0.75, 0.25], [4.6, 0.6, 1.0], [3.35, 3.55, 0.25], [3.75, 3.1, 0.25]];
+  const n = p.count ?? p.seeds.length, golden = Math.min(3, p.seeds.filter(s => s.golden).length);
+  const have = [...KEEPSAKES.filter(([at]) => n >= at).map(([, what]) => what), ...plotMilestones(n)];
+  const beds = clamp(p.beds || 1, 1, MAX_PLOTS), name = p.name || '';
+  return { beds, name, givers: givers.slice(0, 10), have, golden, key: beds + '|' + givers.slice(0, 10).join(',') + '|' + have.join(',') + '|' + golden + '|' + name };
 }
 const _keepStyles = new Map();
 const paintStyle = hex => {
   if (!_keepStyles.has(hex)) _keepStyles.set(hex, { solid: { color: hex, shade: 0, fill: 0.96, lit: 0.92, deep: 0.12, flat: 0 }, fill: null, line: { color: 'graphite', width: 0.05, pressure: 0.9, over: 0, overSd: 0.01, again: 0 } });
   return _keepStyles.get(hex);
 };
-function buildKeepsakes(k, seed) {
-  const S = new Sheet(seed + ':' + k.key, { sweep: true, capacity: 4096 });
+function buildKeepsakes(k, pid) {
+  const S = new Sheet('keep:' + pid + ':' + k.key, { sweep: true, capacity: 4096 });
   const rng = S.rng, has = w => k.have.includes(w);
-  const four = k.beds >= 4;
+  const four = k.beds >= 4, L = lotLayout(k.beds);
   // the path of stepping stones, from the front corner of the lot in toward the plots
-  const from = four ? [0, LOT / 2 - PATH_W / 2 - 0.35] : [LOT / 2 - PATH_W / 2 - 0.4, LOT / 2 - PATH_W / 2 - 0.4];
-  const to = four ? [0, 1.0] : k.beds === 1 ? [BED_W / 2 + 0.5, BED_W / 2 + 0.5] : [1.2, 1.2];
+  const { from, to } = L.stones;
   const n = k.givers.length;
   k.givers.forEach((g, i) => {
-    const t = n > 1 ? i / (n - 1) : 0.5, L = Math.min(1, n * 0.45 / Math.hypot(to[0] - from[0], to[1] - from[1]));
-    const x = from[0] + (to[0] - from[0]) * t * L + (i % 2 ? 0.12 : -0.12), z = from[1] + (to[1] - from[1]) * t * L + (i % 2 ? -0.12 : 0.12);
+    const t = n > 1 ? i / (n - 1) : 0.5, l = Math.min(1, n * 0.45 / Math.hypot(to[0] - from[0], to[1] - from[1]));
+    const x = from[0] + (to[0] - from[0]) * t * l + (i % 2 ? 0.12 : -0.12), z = from[1] + (to[1] - from[1]) * t * l + (i % 2 ? -0.12 : 0.12);
     S.addStatic(cyl(0.2, 0.05, { x, z, sx: 1.15, ry: rng.f() * 3 }, 9), 'stone');
     S.addStatic(cyl(0.065, 0.015, { x, y: 0.05, z }, 8), paintStyle(avColour(g)));
   });
+  for (const tool of toolSpots(pid, k.beds)) buildTool(S, tool);
+  buildSignPost(S, L.sign.x, L.sign.z);
+  if (has('scarecrow')) buildScarecrow(S, L.scarecrow.x, L.scarecrow.z);
+  if (has('roseArch')) {
+    // along the first plot's path side: two posts and a curve, climbing roses
+    const [p1, p2] = L.arch.map(q => [q.x, q.z]);
+    const H = 2.1, R = 1.15;
+    S.addStatic(merge([cyl(0.08, H, { x: p1[0], z: p1[1] }, 7), cyl(0.08, H, { x: p2[0], z: p2[1] }, 7)]), 'card');
+    const at = t => [p1[0] + (p2[0] - p1[0]) * t, H + Math.sin(Math.PI * t) * R, p1[1] + (p2[1] - p1[1]) * t];
+    // roses and leaves, thick over the top and climbing each post
+    const red = [], pink = [], leaves = [];
+    const rose = ([x, y, z], i) => {
+      const j = () => (rng.f() - 0.5) * 0.14;
+      (i % 4 === 1 ? leaves : i % 4 === 3 ? red : pink).push(ball(i % 4 === 1 ? 0.13 : 0.15, { x: x + j(), y: y + j(), z: z + j(), sy: 0.85 }, 8, 6));
+    };
+    for (let i = 0; i <= 22; i++) rose(at(i / 22), i);
+    for (const q of [p1, p2]) for (let i = 0; i < 6; i++) rose([q[0], 0.45 + i * 0.3, q[1]], i + 1);
+    S.addStatic(merge(red), 'red');
+    S.addStatic(merge(pink), 'fig');
+    S.addStatic(merge(leaves), 'foliage');
+  }
+  if (has('greenhouse')) {
+    const { x, z } = L.greenhouse;
+    S.addStatic(box(1.5, 0.3, 1.2, { x, z }), 'brick');
+    S.addStatic(box(1.5, 0.9, 1.2, { x, y: 0.3, z }), 'glass');
+    S.addStatic(gable(x, z, 1.5, 1.2, 1.2, 0.5, 'x', 0.05), 'glass');
+    for (let i = 0; i < 3; i++) S.addStatic(ball(0.18, { x: x - 0.4 + i * 0.4, y: 0.5, z: z, sy: 0.8 }, 8, 6), 'foliage');
+  }
   if (four) {
     // only the middle is free: a bird bath where the four plots meet
     if (has('birdhouse')) { S.addStatic(cyl(0.12, 0.6, {}, 10), 'stone'); S.addStatic(cyl(0.38, 0.12, { y: 0.6 }, 14, 0.42), 'stone'); S.addStatic(cyl(0.32, 0.02, { y: 0.71 }, 14), 'water'); }
-    return S.finish();
+    return finishKeepsakes(S, k, L);
   }
-  const c = k.beds === 1 ? 4.35 : 3.6;
+  const K = L.keepsakes;
   if (has('birdhouse')) {
-    const [x, z] = [5.2, 2.9];
+    const { x, z } = K.birdhouse;
     S.addStatic(cyl(0.05, 1.35, { x, z }, 6), 'wood');
     S.addStatic(box(0.4, 0.42, 0.36, { x, y: 1.3, z }), paintStyle(rng.pick(['#6f9fd0', '#e9a9b4', '#efd58a', '#a9c0a0'])));
     S.addStatic(gable(x, z, 0.4, 0.36, 1.72, 0.24, 'x', 0.08), 'brick');
@@ -300,7 +319,7 @@ function buildKeepsakes(k, seed) {
     S.addStatic(ball(0.05, { x: x + 0.06, y: 2.06, z: z + 0.02 }, 8, 6), 'bay');
     S.addStatic(cone(0.018, 0.05, { x: x + 0.11, y: 2.05, z: z + 0.03, rz: -Math.PI / 2 }, 5), 'mustard');
   }
-  if (has('bench')) bench(S, 2.9, 5.2, 0);
+  if (has('bench')) bench(S, K.bench.x, K.bench.z, 0);
   if (has('fence')) {
     const rail = (x0, z0, x1, z1) => {
       const L = Math.hypot(x1 - x0, z1 - z0), m = Math.floor(L / 0.5), parts = [];
@@ -309,53 +328,37 @@ function buildKeepsakes(k, seed) {
       for (const y of [0.18, 0.4]) parts.push(box(L, 0.05, 0.03, { x: (x0 + x1) / 2, y, z: (z0 + z1) / 2, ry: ang }));
       S.addStatic(merge(parts), 'card');
     };
-    const e = LOT / 2 - PATH_W / 2 - 0.3;
+    const e = K.fenceZ.z;
     rail(e, -1.6, e, e - 1.15); rail(-1.6, e, e - 1.15, e);
   }
-  if (has('arch')) {
-    // over the path where it starts: two posts and a curve, climbing roses
-    const ax = c + 0.75, d = 0.62, p1 = [ax + d * 0.707, ax - d * 0.707], p2 = [ax - d * 0.707, ax + d * 0.707];
-    S.addStatic(merge([cyl(0.045, 1.75, { x: p1[0], z: p1[1] }, 6), cyl(0.045, 1.75, { x: p2[0], z: p2[1] }, 6)]), 'card');
-    const arc = [];
-    for (let i = 0; i <= 8; i++) { const t = i / 8, a = Math.PI * t; arc.push([p1[0] + (p2[0] - p1[0]) * t, 1.75 + Math.sin(a) * 0.55, p1[1] + (p2[1] - p1[1]) * t]); }
-    const beads = [];
-    for (let i = 0; i < arc.length - 1; i++) for (let j = 0; j < 3; j++) { const t = j / 3, [x0, y0, z0] = arc[i], [x1, y1, z1] = arc[i + 1]; beads.push(ball(0.05, { x: x0 + (x1 - x0) * t, y: y0 + (y1 - y0) * t, z: z0 + (z1 - z0) * t }, 6, 4)); }
-    S.addStatic(merge(beads), 'card');
-    for (let i = 0; i < 26; i++) {
-      const j = rng.int(arc.length - 1), t = rng.f(), [x0, y0, z0] = arc[j], [x1, y1, z1] = arc[j + 1];
-      const x = x0 + (x1 - x0) * t + (rng.f() - 0.5) * 0.12, y = y0 + (y1 - y0) * t + (rng.f() - 0.5) * 0.12, z = z0 + (z1 - z0) * t;
-      S.stroke('crayon', [x - 0.03, y, z + 0.03, x + 0.03, y + 0.01, z - 0.03], { width: i % 3 ? 0.1 : 0.08, color: rgb(i % 3 ? '#e8466f' : LEAF_GREEN), pressure: 1, seed: rng.f() * 1000, taper: 0.3, order0: 0.6, order1: 0.9 });
-    }
-    for (const q of [p1, p2]) for (let i = 0; i < 6; i++) { const y = 0.2 + i * 0.27; S.stroke('crayon', [q[0] - 0.03, y, q[1] + 0.03, q[0] + 0.03, y + 0.01, q[1] - 0.03], { width: 0.09, color: rgb(i % 2 ? LEAF_GREEN : '#e8466f'), pressure: 1, seed: rng.f() * 1000, taper: 0.3, order0: 0.6, order1: 0.9 }); }
-  }
   if (has('lights')) {
-    // a string of lights from the birdhouse post to the bench
-    const a = [5.2, 1.6, 2.9], b = [2.9, 1.25, 5.2], pts = [];
+    // a string of lights across the front corner, between two little posts
+    const p = K.lightPost1, q = K.lightPost2;
+    S.addStatic(merge([cyl(0.05, 1.25, { x: p.x, z: p.z }, 6), cyl(0.05, 1.25, { x: q.x, z: q.z }, 6)]), 'wood');
+    const a = [p.x, 1.25, p.z], b = [q.x, 1.25, q.z], pts = [];
     for (let i = 0; i <= 12; i++) { const t = i / 12; pts.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - Math.sin(t * Math.PI) * 0.35, a[2] + (b[2] - a[2]) * t]); }
     S.addWire(pts, 'crayon_graphite_thin');
     for (let i = 1; i < 12; i++) S.addStatic(ball(0.05, { x: pts[i][0], y: pts[i][1] - 0.06, z: pts[i][2] }, 8, 6), i % 2 ? 'butter' : 'mustard');
   }
-  if (has('greenhouse')) {
-    const [x, z] = [4.6, 0.6];
-    S.addStatic(box(1.5, 0.3, 1.2, { x, z }), 'brick');
-    S.addStatic(box(1.5, 0.9, 1.2, { x, y: 0.3, z }), 'glass');
-    S.addStatic(gable(x, z, 1.5, 1.2, 1.2, 0.5, 'x', 0.05), 'glass');
-    for (let i = 0; i < 3; i++) S.addStatic(ball(0.18, { x: x - 0.4 + i * 0.4, y: 0.5, z: z, sy: 0.8 }, 8, 6), 'foliage');
-  }
   // a gnome for each golden flower
-  const gnomes = [[3.35, 3.55], [3.75, 3.1], [3.0, 3.95]];
+  const gnomes = [K.gnome1, K.gnome2, K.gnome3];
   for (let i = 0; i < k.golden; i++) {
-    const [x, z] = gnomes[i];
+    const { x, z } = gnomes[i];
     S.addStatic(cone(0.15, 0.32, { x, z }, 10), 'bay');
-    S.addStatic(ball(0.085, { x, y: 0.38, z }, 10, 7), 'skinA');
+    S.addStatic(ball(0.085, { x, y: 0.38, z }, 10, 7), 'oat');
     S.addStatic(cone(0.08, 0.16, { x: x + 0.05, y: 0.26, z: z + 0.05, rz: Math.PI }, 8), 'card');
     S.addStatic(cone(0.09, 0.26, { x, y: 0.43, z }, 10), 'red');
   }
-  return S.finish();
+  return finishKeepsakes(S, k, L);
+}
+function finishKeepsakes(S, k, L) {
+  S.finish();
+  addSignText(S, k.name, L.sign.x, L.sign.z);
+  return S;
 }
 registerStyles({
   glass: { solid: { color: '#dcebf0', shade: 0, fill: 0.9, lit: 0.98, deep: 0.05, flat: 0 }, fill: null, line: { color: '#7d97a3', width: 0.04, pressure: 0.9, over: 0.01, overSd: 0.01, again: 0, weights: { outline: 1, border: 1, crease: 1, seam: 1 } } },
 });
 
 
-export { BED_N, BED_SPOTS, BED_W, BED_Y, Bed, KEEPSAKES, LOT, MAX_PLOTS, PATH_W, Plot, TILE, _keepStyles, buildKeepsakes, keepsakeSpots, keepsakesFor, lookKey, lotCells, lotCentre, paintStyle, ringFor };
+export { BED_N, BED_SPOTS, BED_W, BED_Y, Bed, KEEPSAKES, LOT, MAX_PLOTS, PATH_W, Plot, TILE, _keepStyles, buildKeepsakes, keepsakesFor, lookKey, lotCells, lotCentre, paintStyle, ringFor };

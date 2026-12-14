@@ -8,7 +8,19 @@ export const TILE = 1.5;
 export const BED_W = BED_N * TILE;
 export const LOT = 13.4;
 
+export const PATH_W = 1.5;
+
 export const lotCentre = (a: number, b: number) => [a * LOT, b * LOT] as const;
+
+/** Where the beds stand on a lot, for one to four of them (x, z from the lot's middle). */
+const SPREAD = (BED_W + 1.8) / 2; // a person's beds stand well apart, with lawn to walk between
+export const BED_SPOTS: readonly (readonly (readonly [number, number])[])[] = [
+  [],
+  [[0, 0]],
+  [[-SPREAD, SPREAD], [SPREAD, -SPREAD]],
+  [[-SPREAD, SPREAD], [SPREAD, -SPREAD], [-SPREAD, -SPREAD]],
+  [[-SPREAD, SPREAD], [SPREAD, -SPREAD], [-SPREAD, -SPREAD], [SPREAD, SPREAD]],
+];
 
 /** Lots around the plaza, nearest ring first, each starting from the front of the picture. */
 export function lotCells(ringMax: number) {

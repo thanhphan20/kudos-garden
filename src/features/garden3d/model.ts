@@ -136,7 +136,17 @@ export function buildModel(members: readonly GardenMember[], kudos: readonly Gar
       return { ...entry, golden: count % 10 === 0 };
     });
     const beds = Math.max(1, ...slots.map((s) => s!.bed + 1));
-    plots.push({ pid: member.id, tid: TEAM.tid, a, b, beds, seeds: [...seeds].reverse(), theme: null });
+    plots.push({
+      pid: member.id,
+      tid: TEAM.tid,
+      name: member.display_name,
+      count: received.get(member.id)?.length ?? 0,
+      a,
+      b,
+      beds,
+      seeds: [...seeds].reverse(),
+      theme: null,
+    });
     lots.push({ a, b, kind: "plot", pid: member.id, beds });
     seeds.forEach((seed, j) => {
       const { bed, qx, qy } = slots[j]!;
