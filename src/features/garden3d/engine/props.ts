@@ -69,4 +69,17 @@ function buildTool(S, { kind, x, z, turn }) {
   for (const [geo, style] of parts(kind)) S.addStatic(tf(geo, { ry: turn ? -Math.PI / 2 : 0, x, z }), style);
 }
 
-export { buildScarecrow, buildTool };
+function buildBirdbath(S, x, z, s = 1) {
+  S.addStatic(cyl(0.12 * s, 0.6 * s, { x, z }, 10), 'stone');
+  S.addStatic(cyl(0.38 * s, 0.12 * s, { x, y: 0.6 * s, z }, 14, 0.42 * s), 'stone');
+  S.addStatic(cyl(0.32 * s, 0.02 * s, { x, y: 0.71 * s, z }, 14), 'water');
+}
+
+function buildGnome(S, x, z, s = 1, coat = 'bay', hat = 'red') {
+  S.addStatic(cone(0.15 * s, 0.32 * s, { x, z }, 10), coat);
+  S.addStatic(ball(0.085 * s, { x, y: 0.38 * s, z }, 10, 7), 'oat');
+  S.addStatic(cone(0.08 * s, 0.16 * s, { x: x + 0.05 * s, y: 0.26 * s, z: z + 0.05 * s, rz: Math.PI }, 8), 'card');
+  S.addStatic(cone(0.09 * s, 0.26 * s, { x, y: 0.43 * s, z }, 10), hat);
+}
+
+export { buildBirdbath, buildGnome, buildScarecrow, buildTool };
