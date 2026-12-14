@@ -18,6 +18,8 @@ export type Mood = {
   shadow: number;
   /** The sheet behind the island. */
   paper: Vec3;
+  /** Weights for the morning, dusk and night paper treatments. */
+  sky: Vec3;
   /** Lanterns and windows. */
   glow: number;
   /** Stars and fireflies. */
@@ -35,6 +37,7 @@ export const MOODS: Record<MoodName, Mood> = {
     shade: [0.74, 0.72, 0.9],
     shadow: 0.85,
     paper: [1, 0.945, 0.88],
+    sky: [1, 0, 0],
     glow: 0,
     night: 0,
   },
@@ -45,6 +48,7 @@ export const MOODS: Record<MoodName, Mood> = {
     shade: [0.7, 0.71, 0.88],
     shadow: 1,
     paper: [1, 1, 1],
+    sky: [0, 0, 0],
     glow: 0,
     night: 0,
   },
@@ -56,16 +60,18 @@ export const MOODS: Record<MoodName, Mood> = {
     shade: [0.68, 0.57, 0.74],
     shadow: 1.1,
     paper: [1, 0.83, 0.61],
+    sky: [0, 1, 0],
     glow: 0.6,
     night: 0,
   },
   night: {
     sun: [0.3, 0.75, 0.55],
-    tint: [0.5, 0.64, 1],
-    ambient: 0.74,
-    shade: [0.68, 0.72, 0.92],
-    shadow: 0.8,
-    paper: [0.11, 0.16, 0.31],
+    tint: [0.80, 0.89, 1.06],
+    ambient: 0.89,
+    shade: [0.76, 0.80, 0.96],
+    shadow: 0.63,
+    paper: [0.14, 0.17, 0.34],
+    sky: [0, 0, 1],
     glow: 1,
     night: 1,
   },
@@ -106,6 +112,7 @@ export function blendMoods(from: Mood, to: Mood, k: number): Mood {
     shade: mix(from.shade, to.shade, k),
     shadow: lerp(from.shadow, to.shadow, k) * Math.abs(1 - 2 * k),
     paper: mix(from.paper, to.paper, k),
+    sky: mix(from.sky, to.sky, k),
     glow: lerp(from.glow, to.glow, k),
     night: lerp(from.night, to.night, k),
   };

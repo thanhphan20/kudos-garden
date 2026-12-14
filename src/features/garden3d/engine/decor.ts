@@ -162,7 +162,14 @@ function buildStream(seed, wild) {
     S.stroke('crayon', rail, { width: 0.11, color: rgb('#8a5a2e'), pressure: 1, seed: side * 10 + 5, taper: 0.15, order0: 0.5, order1: 0.9 });
   }
   S.finish(); P.finish();
-  return { sheets: [S, P], plan };
+  const reflections = [[pool.x, 0.057, pool.z, pool.r * 1.35, pool.r * 0.67, 0.50]];
+  for (let i = 3; i < n - 4; i += 6) {
+    const [x, z] = pts[i];
+    if (onBridge(plan, x, z)) continue;
+    const [nx, nz] = normal(i);
+    reflections.push([x, 0.056, z, 1.3, STREAM_W * 0.61, 0.46, Math.atan2(-nx, nz)]);
+  }
+  return { sheets: [S, P], plan, reflections };
 }
 
 // ------------------------------------------------------------------------------------------ together
@@ -191,10 +198,11 @@ function buildDecor(seed, wild, unlocked) {
   }
   let angle = 0, glowing = GLOW_SECONDS;
   // what shines after dark: the lanterns, and the windmill's window
-  const glows = chime ? glow.at.map(([x, y, z]) => [x, y, z, 1.7]) : [];
+  const glows = chime ? glow.at.map(([x, y, z]) => [x, y, z, 2.7, 1.25]) : [];
   if (mill) { const { x, z } = windmillSpot(seed, wild); glows.push([x + 0.92 * OUT, 2.45, z + 0.92 * OUT, 1.4]); }
   return {
-    group, sheets, glows,
+    group, sheets, glows, reflections: stream?.reflections ?? [],
+    pools: glow?.at.map(([x, , z]) => [x, 0.080, z, 3.7, 3.7, 0.26]) ?? [],
     /** Where animals cannot walk: [x, z, r] in island space. */
     blocks() {
       const out = [];

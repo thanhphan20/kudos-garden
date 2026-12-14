@@ -3,6 +3,7 @@
 // The things that lie about a gardener's lot: a scarecrow, a wheelbarrow, watering cans, baskets of vegetables,
 // terracotta pots and short picket fences. Drawn with the same kit and crayons as the rest of the scenery.
 import { rgb } from "./palette";
+import { stringLights } from "./light-layout";
 import { ball, box, boxC, cone, cyl, merge, tf } from "./kit";
 import * as THREE from "three";
 
@@ -65,8 +66,13 @@ function parts(kind) {
   return [[merge(pickets), 'card']];
 }
 
-function buildTool(S, { kind, x, z, turn }) {
+function buildTool(S, { kind, x, z, turn }, bulbs) {
   for (const [geo, style] of parts(kind)) S.addStatic(tf(geo, { ry: turn ? -Math.PI / 2 : 0, x, z }), style);
+  if (kind === 'fence' && bulbs) {
+    const a = turn ? [x + 0.06, 0.6, z - 0.6] : [x - 0.6, 0.6, z + 0.06];
+    const b = turn ? [x + 0.06, 0.6, z + 0.6] : [x + 0.6, 0.6, z + 0.06];
+    stringLights(bulbs, pts => S.addWire(pts, 'crayon_graphite_thin'), a, b, 0.10);
+  }
 }
 
 function buildBirdbath(S, x, z, s = 1) {
@@ -82,4 +88,23 @@ function buildGnome(S, x, z, s = 1, coat = 'bay', hat = 'red') {
   S.addStatic(cone(0.09 * s, 0.26 * s, { x, y: 0.43 * s, z }, 10), hat);
 }
 
-export { buildBirdbath, buildGnome, buildScarecrow, buildTool };
+// Glazing faces +z. The warm overlay leaves the chalk-painted mullions open.
+function buildWindow(S, lights, x, y, z, width, height) {
+  S.addStatic(boxC(width + 0.12, height + 0.12, 0.07, { x, y, z }), 'wood');
+  S.addStatic(boxC(width, height, 0.04, { x, y, z: z + 0.032 }), 'mist');
+  S.addStatic(merge([
+    boxC(0.04, height, 0.03, { x, y, z: z + 0.055 }),
+    boxC(width, 0.04, 0.03, { x, y, z: z + 0.055 }),
+  ]), 'wood');
+  lights.panes.push([x, y, z + 0.061, width, height]);
+  lights.glows.push([x, y, z + 0.065, Math.max(width, height) * 2.5, 0.40]);
+}
+
+function buildPorchLight(S, lights, x, y, z) {
+  S.addStatic(boxC(0.19, 0.27, 0.10, { x, y, z }), 'graphite');
+  S.addStatic(boxC(0.13, 0.16, 0.11, { x, y, z: z + 0.035 }), 'butter');
+  lights.bulbs.push([x, y, z + 0.10, 0.67, 0.9]);
+  lights.pools.push([x, 0.050, z + 0.72, 3.1, 2.2, 0.36]);
+}
+
+export { buildBirdbath, buildGnome, buildPorchLight, buildScarecrow, buildTool, buildWindow };

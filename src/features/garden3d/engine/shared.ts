@@ -35,6 +35,9 @@ const U = {
   uGrade:     { value: new THREE.Vector3(1, 1, 1) },
   uShadeTint: { value: new THREE.Vector3(...MOODS.day.shade) },
   uShading:   { value: 1 },
+  uSky:       { value: new THREE.Vector3() },
+  uGlow:      { value: 0 },
+  uNight:     { value: 0 },
 };
 
 let lit = MOODS.day;
@@ -46,6 +49,9 @@ function setLighting(mood) {
   U.uGrade.value.set(...mood.tint).multiplyScalar(mood.ambient);
   U.uShadeTint.value.set(...mood.shade);
   U.uShading.value = mood.shadow;
+  U.uSky.value.set(...mood.sky);
+  U.uGlow.value = mood.glow;
+  U.uNight.value = mood.night;
   return was;
 }
 

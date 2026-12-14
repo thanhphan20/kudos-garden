@@ -86,6 +86,20 @@ describe("after dark", () => {
   };
   const nav = { pick: () => [6, 0], route: () => [[0, 0], [6, 0]] };
 
+  it.each(["horse", "foal"])("a resting %s keeps its legs under it and lowers its head", (kind) => {
+    const animal = new engine.Critter(kind, {}, () => 0.5, parts);
+    clock.night = true;
+    try {
+      animal.update(0.1, 0, nav, null, null, false);
+      expect(animal.mode).toBe("doze");
+      expect(animal.lie).toBe(0);
+      expect(animal.legs.map((leg: THREE.Object3D) => leg.rotation.z)).toEqual([0, 0, 0, 0]);
+      expect(animal.head.rotation.z).toBeLessThan(-0.4);
+    } finally {
+      clock.night = false;
+    }
+  });
+
   it.each(["sheep", "cat"])("a %s lies down where it is, and gets up in the morning", (kind) => {
     const animal = new engine.Critter(kind, {}, () => 0.5, parts);
     const run = (seconds: number) => {

@@ -9,6 +9,7 @@ import { ball, box, cone, cyl, merge, slabShape } from "./kit";
 import { VIGNETTE_SCALE } from "../vignettes";
 import { WILD_HEX, bench, boulder, fern, grassClump, mushroom, picnic, tree, wildflower } from "./scenery";
 import { buildBirdbath, buildGnome, buildTool } from "./props";
+import { emptyLights } from "./light-layout";
 
 const H = Math.SQRT1_2;
 const FACE = Math.PI / 4;                 // turns a thing's +x to picture right and its +z to the camera
@@ -122,14 +123,14 @@ const BUILD = {
     S.addStatic(merge(chips), 'oat');
     flowers(P, at, 6, 2.2, 2.6, ['#ffffff', '#ffd640'], rng);
   },
-  firePit({ S, x, z, at, block, rng }) {
+  firePit({ S, x, z, at, block, rng, lights, scale }) {
     patch(S, at, 'track', 2.6, rng);
     S.addStatic(cyl(0.72, 0.04, { x, y: 0.02, z }, 16), 'graphite');
     const stones = [];
     for (let i = 0; i < 11; i++) { const t = i / 11 * Math.PI * 2; stones.push(ball(0.2 + rng.f() * 0.05, { x: x + Math.cos(t) * 0.82, y: 0.12, z: z + Math.sin(t) * 0.82, sy: 0.7 }, 8, 6)); }
     S.addStatic(merge(stones), 'stone');
     S.addStatic(merge([0, 1, 2].map(i => cyl(0.09, 1.0, { x, y: 0.05, z, rz: 0.75, ry: i * 2.1 }, 7))), 'bark');
-    for (const [r, h, v, style] of [[0.34, 1.0, 0, 'red'], [0.24, 0.75, 0.18, 'mustard'], [0.13, 0.45, 0.32, 'butter']]) { const [px, pz] = at(0, v); S.addStatic(cone(r, h, { x: px, y: 0.08, z: pz }, 8), style); }
+    lights.fires.push([x, 0.08 * scale, z, scale]);
     block(0, 0, 1.0);
     for (const [u, v] of [[-1.7, -0.2], [0.5, -1.8]]) { const [px, pz] = at(u, v); log(S, px, 0.26, pz, 0.26, 1.3); block(u, v, 0.6); }
     const [px, pz] = at(1.7, 0.7);
@@ -167,10 +168,10 @@ const grown = (S, x, z, k) => {
 };
 
 /** Draws one vignette with its middle at (x, z), `k` times the size its builder was written for. */
-function buildVignette(kind, { S, P, Tr, block }, x, z, k = VIGNETTE_SCALE) {
+function buildVignette(kind, { S, P, Tr, block, lights = emptyLights() }, x, z, k = VIGNETTE_SCALE) {
   const at = (u, v) => [x + (u + v) * H, z + (v - u) * H];
   BUILD[kind]({
-    S: grown(S, x, z, k), P: grown(P, x, z, k), Tr: grown(Tr, x, z, k), x, z, at,
+    S: grown(S, x, z, k), P: grown(P, x, z, k), Tr: grown(Tr, x, z, k), x, z, at, lights, scale: k,
     block: (u, v, r) => block(...at(u * k, v * k), r * k),
     rng: new RNG(`vignette-art:${x},${z}`),
   });
@@ -180,7 +181,7 @@ function buildVignette(kind, { S, P, Tr, block }, x, z, k = VIGNETTE_SCALE) {
  * Dresses the corners of a cell round what stands in its middle: stepping stones in from the front, a run of
  * fence along one back edge, and a bush among flowers in each of the other corners. `take` keeps the scatter off.
  */
-function buildDressing({ S, P, take }, x, z, rng) {
+function buildDressing({ S, P, take, lights }, x, z, rng) {
   const E = 4.6;
   const stones = [];
   for (let i = 0; i < 4; i++) {
@@ -192,7 +193,7 @@ function buildDressing({ S, P, take }, x, z, rng) {
   const alongX = rng.chance(0.5);
   for (const t of [-2.1, -0.7, 0.7, 2.1]) {
     const u = alongX ? x + t : x - 5.4, v = alongX ? z - 5.4 : z + t;
-    buildTool(S, { kind: 'fence', x: u, z: v, turn: !alongX });
+    buildTool(S, { kind: 'fence', x: u, z: v, turn: !alongX }, lights.bulbs);
     take(u, v, 0.45);
   }
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1]]) {

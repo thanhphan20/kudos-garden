@@ -14,6 +14,8 @@ import { countrysideReserved, FIELDS, isField } from "../placement";
 import { buildField } from "./farm";
 import { ACCENTS, SIDE_SCALES, VIGNETTE_BASE_R, VIGNETTE_R, vignetteFor, wildVignetteFor } from "../vignettes";
 import { buildDressing, buildVignette } from "./vignettes";
+import { emptyLights } from "./light-layout";
+import { buildPorchLight, buildWindow } from "./props";
 
 // ---- 35-scenery.js
 // =====================================================================================================
@@ -228,11 +230,12 @@ function mushroom(S, x, z, s, cap = 'red') {
   S.addStatic(ball(0.13 * s, { x, y: 0.2 * s, z, sy: 0.62 }, 10, 6), cap);
 }
 function boulder(S, x, z, r, rng) { S.addStatic(ball(r, { x, y: r * 0.35, z, sy: 0.72, ry: rng.f() * 3 }, 9, 6), 'stone'); }
-function shed(S, x, z) {
+function shed(S, x, z, lights) {
   S.addStatic(box(2.6, 1.9, 2.0, { x, z }), 'oat');
   S.addStatic(gable(x, z, 2.6, 2.0, 1.9, 0.95, 'x', 0.25), 'brick');
   S.addStatic(boxC(0.8, 1.4, 0.05, { x: x + 0.4, y: 0.7, z: z + 1.02 }), 'bay');
-  S.addStatic(boxC(0.6, 0.5, 0.05, { x: x - 0.7, y: 1.2, z: z + 1.02 }), 'mist');
+  buildWindow(S, lights, x - 0.65, 1.22, z + 1.03, 0.66, 0.58);
+  buildPorchLight(S, lights, x + 0.45, 1.62, z + 1.08);
 }
 function doghouse(S, x, z) {
   S.addStatic(box(1.0, 0.7, 1.1, { x, z }), 'clay');
@@ -267,7 +270,8 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
   const rng = S.rng;
   const half = (wild + 0.5) * LOT + 2.0, rr = Math.min(9.5, LOT * 0.85);
   // what stands on the ground, for the animals: circles [x, z, r], and the ponds
-  const out = { circles: [], ponds: [], fairies: [], glows: [], half, rr };      // glows: lamps and windows, for the night [x, y, z, size]
+  const lights = emptyLights();
+  const out = { circles: [], ponds: [], fairies: [], lights, half, rr };
   const block = (x, z, r) => out.circles.push([x, z, r]);
   // the island: a rounded slab of earth with a lawn on top
   const pts = [];
@@ -318,7 +322,14 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
   for (const lot of lots) {
     const [x, z] = lotCentre(lot.a, lot.b);
     const r = new RNG('lot:' + lot.a + ',' + lot.b);
-    if (lot.kind === 'plaza') { teamSquare(S, x, z, block); for (const [dx, dz] of SQUARE_LAMPS) out.glows.push([x + dx, 3.3, z + dz, 2.4]); continue; }
+    if (lot.kind === 'plaza') {
+      teamSquare(S, x, z, block);
+      for (const [dx, dz] of SQUARE_LAMPS) {
+        lights.glows.push([x + dx, 3.3, z + dz, 3.2, 1.2]);
+        lights.pools.push([x + dx, 0.082, z + dz, 5.4, 5.4, 0.31]);
+      }
+      continue;
+    }
     if (lot.kind !== 'meadow' && lot.kind !== 'wild') continue;
     // everything here has a footprint, and nothing is put where it would touch something else, or the sea
     const room = LOT / 2 - PATH_W / 2 - 0.25;
@@ -369,7 +380,7 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
         // (a hair inside, or rounding puts the corner spot just outside what free() allows)
         const q = VIGNETTE_BASE_R * k, u = x + sx * (room - q - 0.01), v = z + sz * (room - q - 0.01);
         if (!free(u, v, q)) continue;
-        buildVignette(kind, { S, P, Tr, block }, u, v, k);
+        buildVignette(kind, { S, P, Tr, block, lights }, u, v, k);
         take(u, v, q, 0);
         return;
       }
@@ -378,8 +389,8 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
       if (lot.pond) { pond(S, P, x + 0.4, z - 0.3, 2.5, 1.8, r, out); take(x + 0.4, z - 0.3, 2.85, 0); }
       // bare cells hold a scene, or on a calm one a small accent (see ../vignettes); the scatter goes round it
       const scene = vignetteFor(lot), calm = ACCENTS.includes(scene);
-      if (scene) { buildVignette(scene, { S, P, Tr, block }, x, z); take(x, z, calm ? 3 : VIGNETTE_R, 0); }
-      if (!calm) buildDressing({ S, P, take }, x, z, new RNG('dressing:' + lot.a + ',' + lot.b));
+      if (scene) { buildVignette(scene, { S, P, Tr, block, lights }, x, z); take(x, z, calm ? 3 : VIGNETTE_R, 0); }
+      if (!calm) buildDressing({ S, P, take, lights }, x, z, new RNG('dressing:' + lot.a + ',' + lot.b));
       // no room is left for trees round a whole scene
       if (!scene || calm) trees(lot.pond ? 1 : 1 + r.int(2), ['round', 'round', 'blossom', 'pine', 'fruit', 'birch', 'poplar']);
       bushes(2);
@@ -392,7 +403,7 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
     if (isField(f)) {
       // the small farm: its fence and furniture, with a little rough grass in the field (the animals keep to their
       // own grid inside, see critters.ts)
-      buildField(S, f, x, z);
+      buildField(S, f, x, z, lights);
       for (const o of Object.values(FIELDS[f])) taken.push([x + o.x, z + o.z, o.r]);
       grass(10); meadowFlowers(3, ['#ffffff', '#ffd640']);
     } else if (f === 'pond') {
@@ -433,8 +444,7 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
       meadowFlowers(16, ['#b590ec', '#7b55dc', '#b590ec', '#ffd640'], 0.35, 0.7);
       bushes(2); grass(6);
     } else if (f === 'shed') {
-      shed(S, x - 1.8, z - 1.6); take(x - 1.8, z - 1.6, 1.9); block(x - 1.8, z - 2.4, 1.4); block(x - 1.8, z - 0.8, 1.4);
-      out.glows.push([x - 2.5, 1.2, z - 0.56, 1.6]);                 // its window
+      shed(S, x - 1.8, z - 1.6, lights); take(x - 1.8, z - 1.6, 1.9); block(x - 1.8, z - 2.4, 1.4); block(x - 1.8, z - 0.8, 1.4);
       doghouse(S, x + 2.0, z + 0.6); take(x + 2.0, z + 0.6, 1.0); out.home = [x + 3.0, z + 1.6];
       const pots = [];
       for (const [dx, dz] of [[-0.5, 0.0], [-3.2, -0.2]]) pots.push(cyl(0.26, 0.42, { x: x + dx, z: z + dz }, 10, 0.32));
@@ -443,7 +453,8 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
       trees(1, ['round', 'fruit']); bushes(2); grass(6); meadowFlowers(4, ['#ee3a2b', '#ffd640']);
     } else if (f === 'well') {
       well(S, x, z); take(x, z, 1.25);
-      lamp(S, x + 1.8, z + 1.2); take(x + 1.8, z + 1.2, 0.4); out.glows.push([x + 1.8, 3.3, z + 1.2, 2.4]);
+      lamp(S, x + 1.8, z + 1.2); take(x + 1.8, z + 1.2, 0.4); lights.glows.push([x + 1.8, 3.3, z + 1.2, 2.9]);
+      lights.pools.push([x + 1.8, 0.05, z + 1.2, 4.4, 4.4, 0.3]);
       side();
       trees(1, ['round', 'blossom', 'birch']); bushes(2); grass(6); meadowFlowers(5, WILD_HEX);
     } else if (f === 'fairy') {

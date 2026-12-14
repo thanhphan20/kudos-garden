@@ -104,6 +104,9 @@ void main(){
 const FRAG = /* glsl */`
 ${GLSL_COMMON}
 ${GLSL_TOOTH}
+#ifdef HIGHLIGHT
+uniform float uGlow;
+#endif
 uniform float uReveal;
 uniform vec2 uGrain2, uRag2, uStreak2, uSoft2, uOpacity2, uEdge2, uCrisp2;     // (pencil, crayon)
 varying float vTool;
@@ -131,7 +134,10 @@ void main(){
   cover *= vFade * uOpacity;
   if (cover < 0.004) discard;
   vec3 pig = vColor * mix(1.05, 0.93, breath) * uGrade;
-#ifdef CHALK
+#ifdef HIGHLIGHT
+  vec3 chalk = mix(vec3(0.99, 0.92, 0.70), vec3(1.0, 0.68, 0.32), step(0.29, vColor.r));
+  gl_FragColor = vec4(mix(pig, chalk, smoothstep(0.0, 0.56, uGlow)), cover);
+#elif defined(CHALK)
   gl_FragColor = vec4(pig, cover);
 #else
   gl_FragColor = vec4(mix(vec3(1.0), pig, cover), 1.0);
@@ -151,17 +157,17 @@ const TOOLS = {
 
 // tool: 'ink' (pencil and crayon together, each stroke says which), or 'pencil' / 'crayon' / 'chalk' alone.
 function makeStrokeMaterial(tool = 'ink', overrides = {}) {
-  const { sway, ...rest } = overrides;
+  const { sway, highlight, ...rest } = overrides;
   const a = { ...TOOLS[tool === 'ink' ? 'pencil' : tool], ...rest }, b = { ...TOOLS[tool === 'ink' ? 'crayon' : tool], ...rest };
   const uniforms = { ...U, uReveal: { value: 2 }, uSway: { value: new THREE.Vector3(...(sway || [0, 0, 0])) }, uFlatBias: FLAT_BIAS };
   for (const k in a) uniforms[k + '2'] = { value: new THREE.Vector2(a[k], b[k]) };
   const chalk = tool === 'chalk';
   const m = new THREE.ShaderMaterial({
     vertexShader: VERT, fragmentShader: FRAG, uniforms,
-    defines: chalk ? { CHALK: 1 } : {},
+    defines: highlight ? { HIGHLIGHT: 1 } : chalk ? { CHALK: 1 } : {},
     depthTest: true, depthWrite: false, transparent: true, side: THREE.DoubleSide,
   });
-  if (chalk) {
+  if (chalk || highlight) {
     m.blending = THREE.NormalBlending;
   } else {
     // "darken": wax and graphite only ever take light away from the paper, and two passes of the same
