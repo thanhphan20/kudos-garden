@@ -1,0 +1,112 @@
+/** Pure, deterministic placement, moved from the prototype (30-plot.js, 50-garden.js). No three.js. */
+import { hashStr } from "./engine/rng";
+
+/** Every bed is 3 x 3 tiles of 1.5 m; a person can have up to four beds on their lot. */
+export const BED_N = 3;
+export const MAX_PLOTS = 4;
+export const TILE = 1.5;
+export const BED_W = BED_N * TILE;
+export const LOT = 13.4;
+
+export const lotCentre = (a: number, b: number) => [a * LOT, b * LOT] as const;
+
+/** Lots around the plaza, nearest ring first, each starting from the front of the picture. */
+export function lotCells(ringMax: number) {
+  const cells: { a: number; b: number; ring: number; ang: number }[] = [];
+  for (let a = -ringMax; a <= ringMax; a++) {
+    for (let b = -ringMax; b <= ringMax; b++) {
+      if (!a && !b) continue;
+      const ring = Math.max(Math.abs(a), Math.abs(b));
+      let ang = Math.atan2(a - b, a + b);
+      if (ang < 0) ang += Math.PI * 2;
+      cells.push({ a, b, ring, ang: ang + ring * 10 });
+    }
+  }
+  return cells.sort((p, q) => p.ang - q.ang);
+}
+
+export const ringFor = (n: number) => {
+  let r = 1;
+  while ((2 * r + 1) ** 2 - 1 < n) r++;
+  return r;
+};
+
+/** Rings of countryside around the plots. */
+export const WILD = 1;
+/** Half the side of the island's ground slab. */
+export const islandHalf = (ring: number) => (ring + WILD + 0.5) * LOT + 2;
+
+/**
+ * Person i gets lot i, so pass ids in join order (oldest first): appending
+ * never moves an existing plot.
+ */
+export function layoutGarden(memberIds: readonly string[]) {
+  const ring = ringFor(memberIds.length);
+  const cells = lotCells(ring);
+  const plots = memberIds.map((id, i) => {
+    const { a, b } = cells[i]!;
+    const [x, z] = lotCentre(a, b);
+    return { id, a, b, x, z };
+  });
+  return { ring, radius: islandHalf(ring), plots };
+}
+
+// ---------------------------------------------------------------- places in a bed
+// Small flowers sit on odd quarter-tiles from a bed's middle; a sunflower takes
+// the four around an even one.
+
+export type Slot = { bed: number; qx: number; qy: number };
+const SLOT_MAX = 2 * BED_N - 1;
+
+function hash2(x: number, y: number, s: number) {
+  let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(s | 0, 1442695041);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+function slotOrder(owner: string, bed: number) {
+  const h = hashStr(`${owner}#${bed}`);
+  // Three spots along the back are kept for sunflowers.
+  const E = SLOT_MAX - 1;
+  const KEEP = [[-E, -E], [-E, 0], [0, -E]] as const;
+  const kept = (x: number, y: number) => KEEP.some(([kx, ky]) => Math.abs(x - kx) === 1 && Math.abs(y - ky) === 1);
+  const small: number[][] = [];
+  for (let x = -SLOT_MAX; x <= SLOT_MAX; x += 2) {
+    for (let y = -SLOT_MAX; y <= SLOT_MAX; y += 2) {
+      small.push([x, y, kept(x, y) ? 1 : 0, Math.max(Math.abs(x), Math.abs(y)), hash2(x, y, h)]);
+    }
+  }
+  small.sort((a, b) => a[2]! - b[2]! || a[3]! - b[3]! || a[4]! - b[4]!);
+  const big: number[][] = [];
+  for (let x = -E; x <= E; x += 2) {
+    for (let y = -E; y <= E; y += 2) {
+      big.push([x, y, KEEP.findIndex(([kx, ky]) => kx === x && ky === y), hash2(y, x, h)]);
+    }
+  }
+  big.sort((a, b) => Number(b[2]! >= 0) - Number(a[2]! >= 0) || a[0]! + a[1]! - (b[0]! + b[1]!) || a[3]! - b[3]!);
+  return { small, big };
+}
+
+const AROUND = [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const;
+
+/**
+ * Places for one person's flowers, given oldest first so planted ones stay put.
+ * A new bed is dug only when the earlier ones are full; null once all four are.
+ */
+export function assignSlots(owner: string, flowers: readonly { big: boolean }[]): (Slot | null)[] {
+  const taken = new Set<string>();
+  const orders = Array.from({ length: MAX_PLOTS }, (_, bed) => slotOrder(owner, bed));
+  return flowers.map(({ big }) => {
+    const cells = (x: number, y: number) => (big ? AROUND.map(([dx, dy]) => [x + dx, y + dy]) : [[x, y]]);
+    for (let bed = 0; bed < MAX_PLOTS; bed++) {
+      for (const [x, y] of big ? orders[bed]!.big : orders[bed]!.small) {
+        const keys = cells(x!, y!).map(([cx, cy]) => `${bed}:${cx},${cy}`);
+        if (keys.some((key) => taken.has(key))) continue;
+        keys.forEach((key) => taken.add(key));
+        return { bed, qx: x!, qy: y! };
+      }
+    }
+    return null;
+  });
+}

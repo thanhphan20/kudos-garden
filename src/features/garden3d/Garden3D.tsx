@@ -1,0 +1,119 @@
+"use client";
+
+/**
+ * The 3D garden: the prototype's drawing (docs/reference/kudos-garden.html)
+ * behind a React component. Client only: load it with
+ * `dynamic(..., { ssr: false })`. It fills its parent, which must have a height.
+ *
+ *   <Garden3D members kudos selectedId onSelectPlot onHoverFlower paused />
+ *
+ * `members` must be in JOIN ORDER (oldest first): a person's lot is their
+ * index, so appending keeps every plot still. Hidden members keep their lot as
+ * lawn. Pass stable (memoised) `members`/`kudos`; new arrays redraw what changed.
+ * Only one garden can be on the page at a time (the drawing shares uniforms).
+ *
+ * Overlays (name tags, tooltip) read `useGarden3DStore` from "./store":
+ *   plots    Map<memberId, { x, y, distance, visible }>  just in front of each plot
+ *   hovered  { kudosId, memberId, x, y, distance, visible } | null
+ * x/y are CSS pixels inside this component's box; updated at most every 50ms,
+ * only when the view, the data or the hovered flower changed.
+ *
+ * Controls: drag to pan, wheel / pinch / double-tap to zoom (the view angle is
+ * fixed, as in the prototype). Each plot has a button (shown on focus); with
+ * the canvas focused, arrows pan and +/- zoom.
+ */
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { flowerCount, groupKudosByMember, type GardenKudos, type GardenMember } from "../garden2d/data";
+import { buildModel } from "./model";
+import { createStage, type Stage } from "./stage";
+
+export type Garden3DProps = {
+  members: GardenMember[];
+  kudos: GardenKudos[];
+  selectedId?: string;
+  onSelectPlot: (memberId: string) => void;
+  onHoverFlower: (kudosId: string | null) => void;
+  paused?: boolean;
+};
+
+const REDUCED = "(prefers-reduced-motion: reduce)";
+
+function subscribe(onChange: () => void) {
+  const query = window.matchMedia(REDUCED);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+export default function Garden3D({
+  members,
+  kudos,
+  selectedId,
+  onSelectPlot,
+  onHoverFlower,
+  paused = false,
+}: Garden3DProps) {
+  const host = useRef<HTMLDivElement>(null);
+  const stage = useRef<Stage | null>(null);
+  const [failed, setFailed] = useState(false);
+  const reducedMotion = useSyncExternalStore(
+    subscribe,
+    () => window.matchMedia(REDUCED).matches,
+    () => false,
+  );
+  const counts = useMemo(() => groupKudosByMember(kudos), [kudos]);
+  const events = useRef({ onSelectPlot, onHoverFlower });
+  useEffect(() => {
+    events.current = { onSelectPlot, onHoverFlower };
+  });
+
+  useEffect(() => {
+    try {
+      stage.current = createStage(host.current!, {
+        onSelectPlot: (id) => events.current.onSelectPlot(id),
+        onHoverFlower: (id) => events.current.onHoverFlower(id),
+      });
+    } catch (error) {
+      console.error(error);
+      queueMicrotask(() => setFailed(true));
+    }
+    return () => {
+      stage.current?.dispose();
+      stage.current = null;
+    };
+  }, []);
+
+  // Order matters: calm and data are set before the first frame is drawn.
+  useEffect(() => stage.current?.setCalm(paused || reducedMotion), [paused, reducedMotion]);
+  useEffect(() => stage.current?.setData(buildModel(members, kudos, Date.now())), [members, kudos]);
+  useEffect(() => stage.current?.select(selectedId ?? null), [selectedId]);
+
+  const plots = members.filter((member) => !member.hidden);
+
+  return (
+    <div className="relative h-full w-full overflow-hidden bg-white text-ink">
+      <div ref={host} className="absolute inset-0" />
+      {failed && (
+        <p id="nogl" className="relative mx-auto max-w-sm p-6 text-center">
+          The garden needs WebGL, which is turned off or unavailable in this browser. Turn on hardware
+          acceleration, or try another browser.
+        </p>
+      )}
+      <nav aria-label="Garden plots">
+        <ul>
+          {plots.map((member) => (
+            <li key={member.id}>
+              <button
+                type="button"
+                className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-10 focus:border focus:border-ink focus:bg-white focus:px-3 focus:py-2"
+                aria-pressed={member.id === selectedId}
+                onClick={() => onSelectPlot(member.id)}
+              >
+                {member.display_name}, {flowerCount(counts.get(member.id)?.length ?? 0)}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </div>
+  );
+}
