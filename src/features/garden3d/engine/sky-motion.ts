@@ -1,5 +1,7 @@
+import * as THREE from "three";
 import type { MoodName, Vec3 } from "./moods";
 import { hashStr, RNG } from "./rng";
+import { VIEW_F, VIEW_R, VIEW_U } from "./shared";
 
 type Body = { x: number; y: number; size: number; opacity: number };
 type SkyPose = { sun: Body; moon: Body };
@@ -54,6 +56,60 @@ export function cloudWrap(distance: number) {
   const x = ((((distance + EDGE) % width) + width) % width) - EDGE;
   const fade = Math.max(0, Math.min(1, (EDGE - Math.abs(x)) / 0.34));
   return { x, opacity: fade * fade * (3 - 2 * fade) };
+}
+
+export type SkyIsland = {
+  ox: number;
+  oz: number;
+  half: number;
+  exit: { x: number; z: number };
+};
+export type LowerCloud = {
+  center: THREE.Vector3;
+  scale: THREE.Vector3;
+  opacity: number;
+  feather: number;
+};
+/** How far a bank wanders (in its own width and height) and rocks (radians). */
+export const BANK_DRIFT = { x: 0.32, y: 0.43, roll: 0.08 };
+
+// Under the rock tip and under the waterfall. Offsets are along picture right,
+// up and into the picture; offsets and sizes are in island half-widths.
+// [anchor, offset, size, opacity, softness]
+const BANKS = [
+  ["tip", [-0.64, 0.11, 0.05], [0.19, 0.072, 0.12], 0.6, 0.38],
+  ["tip", [0.44, -0.13, 0.09], [0.2, 0.082, 0.13], 0.64, 0.42],
+  ["tip", [-0.13, 0.045, -0.36], [0.25, 0.12, 0.15], 0.8, 0.36],
+  ["fall", [-0.07, -0.04, -0.24], [0.2, 0.14, 0.12], 0.9, 0.45],
+  // wisps of spray rising off the fall's bank
+  ["fall", [-0.09, 0.02, -0.28], [0.086, 0.044, 0.065], 0.47, 0.84],
+  ["fall", [0.035, 0.115, -0.31], [0.091, 0.036, 0.04], 0.39, 0.96],
+  ["fall", [0.16, 0.07, -0.32], [0.078, 0.037, 0.04], 0.39, 0.88],
+] as const;
+
+/**
+ * The sparse cloud layer under an island whose rock reaches `depth` down.
+ * Every bank stays below the lawn (y = 0), so in this downward view the depth
+ * test always puts the garden in front of it.
+ */
+export function lowerClouds(
+  { ox, oz, half, exit }: SkyIsland,
+  depth: number,
+): LowerCloud[] {
+  const anchors = {
+    tip: new THREE.Vector3(ox + half * 0.14, -depth, oz + half * 0.17),
+    fall: new THREE.Vector3(ox + exit.x, -depth, oz + exit.z),
+  };
+  return BANKS.map(([anchor, [r, u, f], size, opacity, feather]) => ({
+    center: anchors[anchor]
+      .clone()
+      .addScaledVector(VIEW_R, r * half)
+      .addScaledVector(VIEW_U, u * half)
+      .addScaledVector(VIEW_F, f * half),
+    scale: new THREE.Vector3(...size).multiplyScalar(half),
+    opacity,
+    feather,
+  }));
 }
 
 export const SHOOT_DURATION = 0.95;
