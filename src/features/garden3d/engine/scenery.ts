@@ -16,17 +16,17 @@ import { ACCENTS, SIDE_SCALES, VIGNETTE_BASE_R, VIGNETTE_R, vignetteFor, wildVig
 import { buildDressing, buildVignette } from "./vignettes";
 import { emptyLights } from "./light-layout";
 import { buildPorchLight, buildWindow } from "./props";
+import { planRiver, TRACK_W, WATER_Y } from "../river";
+import { cliffDepth, cutTurf, drawCliffs, drawRiver, floatingRocks, riverMotion } from "./river-island";
 
 // ---- 35-scenery.js
 // =====================================================================================================
-// The island the garden grows on: a thick slab of earth with a lawn on top, sandy paths between the lots, a
+// The island the garden grows on: a lawn and river above a rocky taper, sandy paths between the lots, a
 // cobbled plaza with the thank-you stand in the middle, meadow wherever nobody has a plot yet, and all round the
 // plots a ring of countryside: woods, an orchard, ponds, a picnic, beehives, a shed with a doghouse, a well and a
 // fairy ring. Grasses, reeds and wildflowers go in a sheet of their own that bends in the wind. Everything that
 // stands on the ground is noted, so the animals know where they can walk. Drawn once for each layout.
 // =====================================================================================================
-const ISLAND_DEPTH = 1.8;
-
 // Trees: a trunk that tapers and forks, under a crown of overlapping clumps of leaves (or tiers of a pine, or the
 // tall plume of a poplar, or the light, broken crown of a birch). They are drawn in a sheet of their own that
 // bends a little in the wind, so the crowns sway.
@@ -269,21 +269,23 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
   const Tr = new Sheet('trees:' + ring + ':' + wild + ':' + seed, { capacity: 32768, sway: { base: 0, amp: 0.32 } });
   const rng = S.rng;
   const half = (wild + 0.5) * LOT + 2.0, rr = Math.min(9.5, LOT * 0.85);
+  const river = planRiver(ring, wild);
   // what stands on the ground, for the animals: circles [x, z, r], and the ponds
   const lights = emptyLights();
-  const out = { circles: [], ponds: [], fairies: [], lights, half, rr };
+  const out = { circles: [], ponds: [], fairies: [], lights, half, rr, river };
   const block = (x, z, r) => out.circles.push([x, z, r]);
-  // the island: a rounded slab of earth with a lawn on top
+  // Rounded turf cut through by the river, over the tapered strata.
   const pts = [];
   for (let q = 0; q < 4; q++) {
     const cx = (q === 0 || q === 3 ? 1 : -1) * (half - rr), cz = (q < 2 ? 1 : -1) * (half - rr);
     for (let i = 0; i <= 8; i++) {
       const t = q * Math.PI / 2 + i / 8 * Math.PI / 2;
-      const wob = 1 + (hash2(q, i, 5) - 0.5) * 0.05;
+      const wob = i === 0 || i === 8 ? 1 : 1 + (hash2(q, i, 5) - 0.5) * 0.05;
       pts.push([cx + Math.cos(t) * rr * wob, cz + Math.sin(t) * rr * wob]);
     }
   }
-  S.addStatic(slabShape(pts, -ISLAND_DEPTH, ISLAND_DEPTH), ['meadow', 'cutEarth'], { order: [0, 0.3], creaseDeg: 50 });
+  cutTurf(S, pts, river);
+  drawCliffs(S, pts, river);
   const inside = (x, z, m) => {
     const qx = Math.abs(x) - (half - rr), qz = Math.abs(z) - (half - rr);
     if (qx <= 0 || qz <= 0) return Math.abs(x) <= half - m && Math.abs(z) <= half - m;
@@ -296,13 +298,17 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
     const c = (k - 0.5) * LOT;
     paths.push(box(2 * span + PATH_W, 0.03, PATH_W, { z: c }), box(PATH_W, 0.03, 2 * span + PATH_W, { x: c }));
     if (wild > ring) {
-      // as far as the coast lets it go, less a little
-      let end = span;
-      while (end < half && inside(end + 0.5, c, 1.6) && inside(c, end + 0.5, 1.6)) end += 0.5;
+      const end = river.trackEnd;
       const len = end - span - P2;
-      if (len > 1) for (const sgn of [1, -1]) {
-        const mid = sgn * (span + P2 + len / 2);
-        tracks.push(box(len, 0.025, TRACK_W, { x: mid, z: c }), box(TRACK_W, 0.025, len, { x: c, z: mid }));
+      if (len > 1) {
+        const mid = span + P2 + len / 2;
+        tracks.push(box(len, 0.025, TRACK_W, { x: mid, z: c }), box(len, 0.025, TRACK_W, { x: -mid, z: c }),
+          box(TRACK_W, 0.025, len, { x: c, z: mid }));
+        const bridge = river.bridges[k + ring];
+        for (const [a, b] of [[-end, bridge.start + 0.12], [bridge.end - 0.12, -span - P2]]) {
+          const from = Math.max(-end, a), to = Math.min(-span - P2, b);
+          if (to > from) tracks.push(box(TRACK_W, 0.025, to - from, { x: c, z: (from + to) / 2 }));
+        }
       }
     }
   }
@@ -314,10 +320,11 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
     const L = Math.hypot(bx - ax, bz - az), n = Math.floor(L / 3.2);
     for (let k = 0; k < n; k++) {
       const t = (k + rng.f()) / n, px = ax + (bx - ax) * t, pz = az + (bz - az) * t, l = Math.hypot(px, pz) || 1;
-      if (rng.chance(0.75)) grassClump(P, px - px / l * 0.9, pz - pz / l * 0.9, 0.5 + rng.f() * 0.3, rng);
+      const x = px - px / l * 0.9, z = pz - pz / l * 0.9;
+      if (!river.blocked(x, z, 0.55) && rng.chance(0.75)) grassClump(P, x, z, 0.5 + rng.f() * 0.3, rng);
     }
   }
-  // ground kept for the stream and the windmill the garden may earn (see decor.ts)
+  // Ground kept for the river and the mills the garden may earn.
   const reserved = countrysideReserved(seed, wild).map(c => [c.x, c.z, c.r]);
   for (const lot of lots) {
     const [x, z] = lotCentre(lot.a, lot.b);
@@ -333,7 +340,7 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
     if (lot.kind !== 'meadow' && lot.kind !== 'wild') continue;
     // everything here has a footprint, and nothing is put where it would touch something else, or the sea
     const room = LOT / 2 - PATH_W / 2 - 0.25;
-    const taken = [...reserved];
+    const taken = reserved.filter(([u, v, q]) => Math.abs(u - x) < room + q && Math.abs(v - z) < room + q);
     const free = (u, v, q) => Math.abs(u - x) <= room - q && Math.abs(v - z) <= room - q && inside(u, v, q + 0.8) && taken.every(([a, b, t]) => Math.hypot(a - u, b - v) >= t + q);
     const take = (u, v, q, walk = q) => { taken.push([u, v, q]); if (walk > 0) block(u, v, walk); };
     const spot = (q, tries = 60, near = null) => {
@@ -407,7 +414,8 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
       for (const o of Object.values(FIELDS[f])) taken.push([x + o.x, z + o.z, o.r]);
       grass(10); meadowFlowers(3, ['#ffffff', '#ffd640']);
     } else if (f === 'pond') {
-      pond(S, P, x, z + 0.2, 3.4, 2.6, r, out); take(x, z + 0.2, 3.9, 0);
+      const site = [[x, z + 0.2], [x, z - 2], [x, z + 2]].find(([u, v]) => free(u, v, 3.9));
+      if (site) { pond(S, P, ...site, 3.4, 2.6, r, out); take(...site, 3.9, 0); }
       meadowFlowers(6, WILD_HEX);
       trees(1, ['round', 'blossom']); bushes(2); grass(8);
     } else if (f === 'woods') {
@@ -432,7 +440,7 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
       side();
       bushes(2); meadowFlowers(5, WILD_HEX); grass(5);
     } else if (f === 'flowers') {
-      bench(S, x - 1.5, z - 2.5, 0); take(x - 1.5, z - 2.5, 1.1);
+      if (free(x - 1.5, z - 2.5, 1.1)) { bench(S, x - 1.5, z - 2.5, 0); take(x - 1.5, z - 2.5, 1.1); }
       side();
       meadowFlowers(30, WILD_HEX, 0.3, 0.75);
       bushes(2); grass(10);
@@ -475,10 +483,35 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
       trees(2, ['pine', 'poplar']); grass(10); meadowFlowers(4, ['#ffffff', '#ffd640']);
     }
   }
+  const { frogPads, foam } = drawRiver(S, river, (x, z, r) => {
+    grassClump(P, x, z, r.range(0.37, 0.67), r);
+    if (r.chance(0.78)) reed(P, x, z, r.range(0.85, 1.5), r);
+  });
+  out.frogPads = frogPads;
+  out.reflections = river.points.filter((p, i) => i > 3 && i < river.points.length - 4 &&
+    i % 8 === 3 && !river.bridges.some(b => Math.abs(b.x - p.x) < 1.5)).map(({ x, z, width }) => {
+      const angle = Math.atan2(river.at(x + 0.5).z - river.at(x - 0.5).z, 1);
+      return [x, WATER_Y + 0.029, z, 2.75, width * 1.38, 0.66, angle];
+    });
+  const fall = riverMotion(river, foam), rocks = floatingRocks(half);
+  fall.group.add(rocks.group);
+  out.motion = {
+    group: fall.group,
+    points: [...pts.map(([x, z]) => [x, 0, z]), [0.14 * half, -cliffDepth(half) - 4, 0.17 * half],
+      [river.exit.x + 4.5, -fall.depth, river.exit.z], ...rocks.places.map(([x, y, z, s]) => [x + Math.sign(x) * s, y - 2 * s, z + s])],
+    update(dt) { if (dt) { fall.update(dt); rocks.update(dt); } },
+    dispose() {
+      fall.group.traverse(mesh => {
+        mesh.geometry?.dispose();
+        if (mesh.material?.transparent) mesh.material.dispose();
+        if (mesh.isInstancedMesh) mesh.dispose();
+      });
+      fall.group.removeFromParent();
+    },
+  };
   S.finish(); P.finish(); Tr.finish();
   return { main: S, plants: P, trees: Tr, ...out };
 }
-const TRACK_W = 1.1;
 registerStyles({
   chalkLine: { solid: null, fill: null, wire: { tool: 'chalk', color: 'chalk', width: 0.06, pressure: 0.95, again: 0.2, taper: 0.4 } },
   chalkThin: { solid: null, fill: null, wire: { tool: 'chalk', color: 'chalk', width: 0.04, pressure: 0.9, again: 0.1, taper: 0.4 } },
@@ -545,4 +578,4 @@ function buildBridges(list, islands) {
 }
 
 
-export { GRASS, ISLAND_DEPTH, SQUARE_LAMPS, SQUARE_R, TRACK_W, WILD_HEX, beehives, bench, boulder, buildBridges, buildCentre, buildScenery, bush, doghouse, fern, grassClump, lamp, mixHex, mushroom, picnic, pond, postbox, reed, shed, sideOf, teamSquare, tree, well, wildflower };
+export { GRASS, SQUARE_LAMPS, SQUARE_R, WILD_HEX, beehives, bench, boulder, buildBridges, buildCentre, buildScenery, bush, doghouse, fern, grassClump, lamp, mixHex, mushroom, picnic, pond, postbox, reed, shed, sideOf, teamSquare, tree, well, wildflower };

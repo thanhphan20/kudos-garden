@@ -123,11 +123,11 @@ describe("vignette footprint", () => {
     expect(VIGNETTE_R).toBeLessThanOrEqual(ROOM - 1);
   });
 
-  it.each([1, 2, 3, 4, 6])("keeps clear of the stream and windmill (%i rings of lots)", (ring) => {
+  it.each([1, 2, 3, 4, 6])("keeps clear of the river and windmill (%i rings of lots)", (ring) => {
     for (let seed = 0; seed < 20; seed++) {
       const reserved = countrysideReserved(`g${seed}`, ring + 1);
       for (const { a, b } of lotCells(ring)) {
-        for (const c of reserved) expect(Math.hypot(c.x - a * LOT, c.z - b * LOT)).toBeGreaterThan(c.r + VIGNETTE_R);
+        expect(reserved.every((c) => Math.hypot(c.x - a * LOT, c.z - b * LOT) > c.r + VIGNETTE_R)).toBe(true);
       }
     }
   });

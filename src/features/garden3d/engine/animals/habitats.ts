@@ -9,11 +9,13 @@ export type IslandModel = ReturnType<typeof buildModel>["islands"][number];
 export type Scenery = {
   circles: [x: number, z: number, radius: number][];
   ponds: Pond[];
+  frogPads?: Point[];
   main: { solidMesh?: THREE.Mesh };
   trees: { solidMesh?: THREE.Mesh };
 };
 export type Nav = {
   at(x: number, z: number): number;
+  deckHeight?(x: number, z: number): number;
   near(x: number, z: number): Ground | null;
   pick(x: number, z: number, min: number, max: number, rng: () => number, want?: number): Ground | null;
   route(ax: number, az: number, bx: number, bz: number, cost: number[], want?: number): Ground[] | null;
@@ -117,5 +119,5 @@ export function findHabitats(island: IslandModel, scenery: Scenery, nav: Nav) {
     pond,
     pads: lilyPads(pond, Math.round(pond.x / LOT), Math.round(pond.z / LOT)),
   }));
-  return { hives, trees, bushes, stone, ponds };
+  return { hives, trees, bushes, stone, ponds, frogPads: scenery.frogPads ?? [] };
 }

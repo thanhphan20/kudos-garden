@@ -372,8 +372,9 @@ class Critter {
     this.g.scale.setScalar(this.size);
   }
   place(x, z) { this.leave(); this.x = x; this.z = z; this.y = 0; this.route = []; this.go = false; this.settle(); }
-  settle() {
-    this.g.position.set((this.field ? this.field.ox : 0) + this.x, 0.03 + this.y, (this.field ? this.field.oz : 0) + this.z);
+  settle(nav) {
+    const deck = !this.perched && !this.jump ? (nav?.deckHeight?.(this.x, this.z) ?? 0) : 0;
+    this.g.position.set((this.field ? this.field.ox : 0) + this.x, 0.03 + this.y + deck, (this.field ? this.field.oz : 0) + this.z);
     this.g.rotation.y = this.ang;
   }
   // up onto a bench, the rim of a bed or a rock, and off it again
@@ -524,7 +525,7 @@ class Critter {
       }
     }
     this.pose(asleep && !moving ? 1 : dt, t, moving);       // with motion off, lie down at once
-    this.settle();
+    this.settle(nav);
   }
 
   pose(dt, t, moving) {
@@ -595,7 +596,7 @@ class Ducks {
   }
   update(dt, moving) {
     if (moving) this.t += dt * 0.12 * this.dir;
-    const { x, z, a, b } = this.pond;
+    const { x, z, a, b, dy = 0 } = this.pond;
     this.list.forEach((d, i) => {
       // round a gently wobbling loop well inside the bank; the little ones follow on behind
       const s = this.t - (i ? 0.05 + (i - 1) * 0.04 : 0) * this.dir;
@@ -603,7 +604,7 @@ class Ducks {
       const px = x + Math.cos(s * 2 * Math.PI) * a * w, pz = z + Math.sin(s * 2 * Math.PI) * b * w;
       const dx = -Math.sin(s * 2 * Math.PI) * a * this.dir, dz = Math.cos(s * 2 * Math.PI) * b * this.dir;
       d.x = px; d.z = pz; d.ang = Math.atan2(-dz, dx);
-      d.g.position.set(px, 0.035 + Math.sin(this.t * 40 + i * 1.7) * 0.006, pz);
+      d.g.position.set(px, dy + 0.035 + Math.sin(this.t * 40 + i * 1.7) * 0.006, pz);
       d.g.rotation.y = d.ang;
       d.torso.rotation.z = Math.sin(this.t * 25 + i) * 0.04;
     });
@@ -725,7 +726,7 @@ class Critters {
         herd('cow', COW);
       }
     }
-    sc.ponds.forEach((p) => {
+    [...sc.ponds, ...(sc.river ? [sc.river.habitat] : [])].forEach((p) => {
       const d = new Ducks(p, rnd, p.a > 3, parts);
       d.update(0, false);
       this.ducks.push(d);

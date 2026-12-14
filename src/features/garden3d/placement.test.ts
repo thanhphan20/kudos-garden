@@ -1,17 +1,15 @@
+import { planRiver } from "./river";
 import { describe, expect, it } from "vitest";
 import { LOT, PATH_W } from "./layout";
 import { buildModel } from "./model";
 import {
-  BRIDGE_LEN,
   ROOM,
-  STREAM_W,
   bedRects,
   countrysideReserved,
   corralLot,
   FIELD_HALF,
   lotLayout,
   overlaps,
-  streamPlan,
   toolSpots,
   windmillSpot,
   type Rect,
@@ -66,7 +64,6 @@ describe("lot placement", () => {
   it("is the same on every visit and differs between gardens", () => {
     expect(toolSpots("an", 1)).toEqual(toolSpots("an", 1));
     expect(toolSpots("an", 1)).not.toEqual(toolSpots("binh", 1));
-    expect(streamPlan("main", 3)).toEqual(streamPlan("main", 3));
     expect(windmillSpot("main", 3)).toEqual(windmillSpot("main", 3));
   });
 });
@@ -75,26 +72,13 @@ describe("countryside placement", () => {
   // the lanes run between lots, at (k - 0.5) * LOT both ways
   const toLane = (v: number) => Math.abs(v - (Math.round(v / LOT + 0.5) - 0.5) * LOT);
 
-  it.each([2, 3, 4, 6])("crosses a lane only under the bridge (ring %i)", (wild) => {
-    for (const seed of SEEDS.slice(0, 20)) {
-      const { points, pool, bridge } = streamPlan(seed, wild);
-      expect(toLane(bridge.z)).toBeCloseTo(0);
-      for (const [x, z] of points) {
-        const onLane = toLane(x) < (PATH_W + STREAM_W) / 2 || toLane(z) < (PATH_W + STREAM_W) / 2;
-        if (onLane) expect(Math.hypot(x - bridge.x, z - bridge.z)).toBeLessThan(BRIDGE_LEN);
-      }
-      expect(toLane(pool.x)).toBeGreaterThan(pool.r);
-      expect(toLane(pool.z)).toBeGreaterThan(pool.r);
-    }
-  });
-
-  it.each([2, 3, 4, 6])("keeps the windmill off the lanes and the stream (ring %i)", (wild) => {
+  it.each([2, 3, 4, 6])("keeps the windmill off the lanes and the river (ring %i)", (wild) => {
     for (const seed of SEEDS.slice(0, 20)) {
       const mill = windmillSpot(seed, wild);
       expect(toLane(mill.x)).toBeGreaterThan(mill.r + PATH_W / 2);
       expect(toLane(mill.z)).toBeGreaterThan(mill.r + PATH_W / 2);
-      for (const [x, z] of streamPlan(seed, wild).points) {
-        expect(Math.hypot(x - mill.x, z - mill.z)).toBeGreaterThan(mill.r + STREAM_W);
+      for (const { x, z, width } of planRiver(wild - 1).points) {
+        expect(Math.hypot(x - mill.x, z - mill.z)).toBeGreaterThan(mill.r + width);
       }
       expect(countrysideReserved(seed, wild).length).toBeGreaterThan(10);
     }
@@ -105,7 +89,7 @@ describe("the horses' corral", () => {
   const members = (n: number) =>
     Array.from({ length: n }, (_, i) => ({ id: `m${i}`, display_name: `M ${i}`, palette: ["#d9623b"], hidden: false }));
 
-  it("takes a small-prop lot next to the farm, clear of the stream and the windmill, whatever the seed", () => {
+  it("takes a small-prop lot next to the farm, clear of the river and the windmill, whatever the seed", () => {
     for (const n of [1, 10, 30, 60]) {
       const { lots, wild } = buildModel(members(n), [], 0).islands[0]!;
       // as the countryside was before the corral took one of its lots

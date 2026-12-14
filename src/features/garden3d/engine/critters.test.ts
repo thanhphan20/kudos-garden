@@ -19,7 +19,7 @@ const members = (n: number) =>
 const islandFor = (n: number) => buildModel(members(n), [], Date.now()).islands[0]!;
 
 describe("the small farm", () => {
-  it("has one paddock, farmyard and corral, clear of the stream and the windmill", () => {
+  it("has one paddock, farmyard and corral, clear of the river and the windmill", () => {
     for (const n of [1, 10, 30, 60]) {
       const island = islandFor(n);
       const fields = island.lots.filter((lot) => isField(lot.feature));
