@@ -1,12 +1,8 @@
-"use client";
+import { notFound } from "next/navigation";
 
-import dynamic from "next/dynamic";
+export default async function SpikePage() {
+  if (process.env.NODE_ENV === "production") notFound();
 
-const Spike = dynamic(() => import("../../../features/garden/spike/Spike"), {
-  ssr: false,
-  loading: () => <p className="p-6">Loading garden…</p>,
-});
-
-export default function SpikePage() {
-  return <Spike />;
+  const { default: SpikeDemo } = await import("./SpikeDemo");
+  return <SpikeDemo />;
 }
