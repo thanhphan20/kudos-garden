@@ -12,6 +12,8 @@ import { state, narrowScreen } from "./engine/kit";
 import { pokePlant } from "./engine/sheet";
 import { View } from "./engine/view";
 import { Garden } from "./engine/world";
+import { SIGN_LAYER, onSignPaint } from "./engine/signs";
+import { flowerCount } from "../garden2d/data";
 import type { buildModel } from "./model";
 import { useGarden3DStore, type ScreenPoint } from "./store";
 
@@ -63,22 +65,29 @@ type GardenHandle = {
   tagAnchor(pid: string): THREE.Vector3 | null;
   pickFlower(view: ViewHandle, x: number, y: number): Head | null;
   pickPlot(view: ViewHandle, x: number, y: number): string | null;
+  pulseLanterns(): void;
 };
 const uniforms = U as unknown as Record<
   "uTime" | "uBoil" | "uWind" | "uHideMarks" | "uTooth" | "uCloud",
   { value: unknown }
 >;
 const PUBLISH_MS = 50;
+// Below this many pixels per metre a painted name is too small to read.
+const SIGN_MIN_PPM = 7.5;
 
 export type Stage = {
   setData(model: ReturnType<typeof buildModel>): void;
   select(memberId: string | null): void;
+  /** Highlights a plot, as the pointer would (keyboard focus on its button). */
+  highlight(memberId: string | null): void;
   setCalm(calm: boolean): void;
   dispose(): void;
 };
 
 export function createStage(
   host: HTMLElement,
+  /** The one HTML name tag, moved here with a transform each frame. */
+  tag: HTMLElement,
   events: {
     onSelectPlot(memberId: string): void;
     onHoverFlower(kudosId: string | null): void;
@@ -216,7 +225,7 @@ export function createStage(
   function publish() {
     const flower = hover.flower;
     const key = [view.target.x, view.target.z, view.ppm, view.w, view.h].map((n) => n.toFixed(2)).join() +
-      `|${version}|${flower?.id ?? ""}|${garden.sliding}`;
+      `|${version}|${flower?.id ?? ""}`;
     if (key === published.key) return;
     const now = performance.now();
     if (now - published.at < PUBLISH_MS) {
@@ -234,15 +243,23 @@ export function createStage(
       const distance = p.distanceTo(view.camera.position);
       return { x, y, distance, visible: x >= 0 && x <= view.w && y >= 0 && y <= view.h };
     };
-    const plots = new Map<string, ScreenPoint>();
-    for (const plot of synced?.plots ?? []) {
-      const anchor = garden.tagAnchor(plot.pid);
-      if (anchor) plots.set(plot.pid, toScreen(anchor));
-    }
     useGarden3DStore.setState({
-      plots,
       hovered: flower && { kudosId: flower.id, memberId: flower.pid, ...toScreen(new THREE.Vector3(...flower.p)) },
     });
+  }
+
+  // The hovered or selected person's name and count, under their sign. Set
+  // straight on the element: no React work per frame.
+  function placeTag() {
+    const id = garden.hover ?? selected;
+    const plot = id ? synced?.plots.find((p) => p.pid === id) : undefined;
+    const anchor = plot && garden.tagAnchor(plot.pid);
+    tag.hidden = !anchor;
+    if (!plot || !anchor) return;
+    const text = `${plot.name} · ${flowerCount(plot.count)}`;
+    if (tag.textContent !== text) tag.textContent = text;
+    const { x, y } = view.screen(anchor, { x: 0, y: 0 });
+    tag.style.transform = `translate(${x}px, ${y + 8}px) translateX(-50%)`;
   }
 
   function setHovered(flower: Head | null) {
@@ -302,6 +319,8 @@ export function createStage(
     const moving = view.update(dt);
     garden.update(dt, state.time, Date.now());
     uniforms.uHideMarks.value = view.ppm < 6 ? 1 : 0;
+    if (view.ppm < SIGN_MIN_PPM) view.camera.layers.disable(SIGN_LAYER);
+    else view.camera.layers.enable(SIGN_LAYER);
     // Shadows only move with the view and the garden; otherwise (animals, growth)
     // the drawing's own 15-a-second beat is enough.
     const shadowKey = `${view.target.x},${view.target.z},${view.ppm},${view.w},${view.h},${version}`;
@@ -311,6 +330,7 @@ export function createStage(
     // The view slid under a still pointer: what it points at may have changed.
     if (moving && hover.inside && !view.dragging) point();
     publish();
+    placeTag();
 
     // Render on demand: keep going only while something is still changing.
     const busy = !state.calm || uniforms.uWind.value !== want || moving || !!view.fly || !!view.zoomGoal ||
@@ -321,6 +341,14 @@ export function createStage(
       else last = 0;
     }
   }
+
+  onSignPaint(invalidate);
+  useGarden3DStore.setState({
+    pulseLanterns: () => {
+      garden.pulseLanterns();
+      invalidate();
+    },
+  });
 
   const observer = new ResizeObserver(resize);
   observer.observe(host);
@@ -351,6 +379,10 @@ export function createStage(
       }
       invalidate();
     },
+    highlight(memberId) {
+      garden.hover = memberId;
+      invalidate();
+    },
     setCalm(calm) {
       state.calm = calm;
       // Reduced motion and pause both stop the wind at once.
@@ -370,7 +402,8 @@ export function createStage(
       renderer.dispose();
       renderer.forceContextLoss();
       canvas.remove();
-      useGarden3DStore.setState({ plots: new Map(), hovered: null });
+      onSignPaint(null);
+      useGarden3DStore.setState({ hovered: null, pulseLanterns: () => {} });
     },
   };
 }

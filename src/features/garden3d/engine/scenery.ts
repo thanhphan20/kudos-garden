@@ -10,6 +10,7 @@ import { Sheet } from "./sheet";
 import { cap } from "./print";
 import { drawFlower } from "./flowers";
 import { LOT, PATH_W, lotCentre } from "./plot";
+import { countrysideReserved } from "../placement";
 
 // ---- 35-scenery.js
 // =====================================================================================================
@@ -307,6 +308,8 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
       if (rng.chance(0.75)) grassClump(P, px - px / l * 0.9, pz - pz / l * 0.9, 0.5 + rng.f() * 0.3, rng);
     }
   }
+  // ground kept for the stream and the windmill the garden may earn (see decor.ts)
+  const reserved = countrysideReserved(seed, wild).map(c => [c.x, c.z, c.r]);
   for (const lot of lots) {
     const [x, z] = lotCentre(lot.a, lot.b);
     const r = new RNG('lot:' + lot.a + ',' + lot.b);
@@ -314,7 +317,7 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
     if (lot.kind !== 'meadow' && lot.kind !== 'wild') continue;
     // everything here has a footprint, and nothing is put where it would touch something else, or the sea
     const room = LOT / 2 - PATH_W / 2 - 0.25;
-    const taken = [];
+    const taken = [...reserved];
     const free = (u, v, q) => Math.abs(u - x) <= room - q && Math.abs(v - z) <= room - q && inside(u, v, q + 0.8) && taken.every(([a, b, t]) => Math.hypot(a - u, b - v) >= t + q);
     const take = (u, v, q, walk = q) => { taken.push([u, v, q]); if (walk > 0) block(u, v, walk); };
     const spot = (q, tries = 60, near = null) => {

@@ -98,6 +98,21 @@ export function GardenTags({
   );
 }
 
+/**
+ * The hovered or selected plot's name and count. The garden fills it in and
+ * moves it each frame; the plot list carries the same words for screen readers.
+ */
+export function PlotTag({ ref }: { ref: React.Ref<HTMLDivElement> }) {
+  return (
+    <div
+      ref={ref}
+      hidden
+      aria-hidden="true"
+      className="pointer-events-none absolute top-0 left-0 border border-ink bg-white px-2 py-1 text-sm font-semibold whitespace-nowrap text-ink"
+    />
+  );
+}
+
 export function FlowerTooltip({
   flower,
 }: {

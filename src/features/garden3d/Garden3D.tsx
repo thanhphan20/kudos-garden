@@ -12,18 +12,22 @@
  * lawn. Pass stable (memoised) `members`/`kudos`; new arrays redraw what changed.
  * Only one garden can be on the page at a time (the drawing shares uniforms).
  *
- * Overlays (name tags, tooltip) read `useGarden3DStore` from "./store":
- *   plots    Map<memberId, { x, y, distance, visible }>  just in front of each plot
+ * Names are painted on wooden signs in the scene; the hovered or selected plot
+ * also gets one HTML tag (name and count) under its sign.
+ *
+ * Overlays (the flower tooltip) read `useGarden3DStore` from "./store":
  *   hovered  { kudosId, memberId, x, y, distance, visible } | null
  * x/y are CSS pixels inside this component's box; updated at most every 50ms,
  * only when the view, the data or the hovered flower changed.
+ * `useGarden3DStore.getState().pulseLanterns()` makes the lanterns glow.
  *
  * Controls: drag to pan, wheel / pinch / double-tap to zoom (the view angle is
- * fixed, as in the prototype). Each plot has a button (shown on focus); with
+ * fixed, as in the prototype). Each plot has a button (visually hidden until
+ * focused); with
  * the canvas focused, arrows pan and +/- zoom.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { NoWebGL } from "@/components/ui/GardenChrome";
+import { NoWebGL, PlotTag } from "@/components/ui/GardenChrome";
 import {
   flowerCount,
   groupKudosByMember,
@@ -41,6 +45,7 @@ export type Garden3DProps = {
   onSelectPlot: (memberId: string, trigger?: HTMLElement) => void;
   onHoverFlower?: (kudosId: string | null) => void;
   paused?: boolean;
+  /** Ignored: kept so callers from the HTML-tag days still type-check. */
   projectedTags?: boolean;
 };
 
@@ -51,9 +56,9 @@ export default function Garden3D({
   onSelectPlot,
   onHoverFlower,
   paused = false,
-  projectedTags = false,
 }: Garden3DProps) {
   const host = useRef<HTMLDivElement>(null);
+  const tag = useRef<HTMLDivElement>(null);
   const stage = useRef<Stage | null>(null);
   const [failed, setFailed] = useState(false);
   const reducedMotion = useGardenReducedMotion();
@@ -75,7 +80,7 @@ export default function Garden3D({
     probe.getExtension("WEBGL_lose_context")?.loseContext();
 
     try {
-      stage.current = createStage(element, {
+      stage.current = createStage(element, tag.current!, {
         onSelectPlot: (id) =>
           events.current.onSelectPlot(
             id,
@@ -118,27 +123,28 @@ export default function Garden3D({
     <div className="relative h-full w-full overflow-hidden bg-white text-ink">
       <div ref={host} className="absolute inset-0" />
       <NoWebGL visible={failed} />
-      {!projectedTags && (
-        <nav aria-label="Garden plots">
-          <ul>
-            {plots.map((member) => (
-              <li key={member.id}>
-                <button
-                  type="button"
-                  className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-10 focus:border focus:border-ink focus:bg-white focus:px-3 focus:py-2"
-                  aria-pressed={member.id === selectedId}
-                  onClick={(event) =>
-                    onSelectPlot(member.id, event.currentTarget)
-                  }
-                >
-                  {member.display_name},{" "}
-                  {flowerCount(counts.get(member.id)?.length ?? 0)}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      )}
+      <PlotTag ref={tag} />
+      <nav aria-label="Garden plots">
+        <ul>
+          {plots.map((member) => (
+            <li key={member.id}>
+              <button
+                type="button"
+                className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-1/2 focus:z-10 focus:-translate-x-1/2 focus:border focus:border-ink focus:bg-white focus:px-3 focus:py-2"
+                aria-pressed={member.id === selectedId}
+                onClick={(event) =>
+                  onSelectPlot(member.id, event.currentTarget)
+                }
+                onFocus={() => stage.current?.highlight(member.id)}
+                onBlur={() => stage.current?.highlight(null)}
+              >
+                {member.display_name},{" "}
+                {flowerCount(counts.get(member.id)?.length ?? 0)}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </nav>
     </div>
   );
 }

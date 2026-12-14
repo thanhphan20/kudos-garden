@@ -13,18 +13,21 @@ export type ScreenPoint = {
 };
 
 export type Garden3DState = {
-  /** memberId -> front edge of the plot, where a name tag stands. */
+  /** Not published any more: names are wooden signs in the scene. */
   plots: ReadonlyMap<string, ScreenPoint>;
   /** Head of the flower under the pointer. */
   hovered: (ScreenPoint & { kudosId: string; memberId: string }) | null;
   /** Uses the canvas's keyboard zoom path once a renderer is available. */
   zoom: ((key: "+" | "-") => void) | null;
+  /** Makes the lanterns glow for a moment, once the garden has earned them. */
+  pulseLanterns: () => void;
 };
 
 export const useGarden3DStore = create<Garden3DState>(() => ({
   plots: new Map(),
   hovered: null,
   zoom: null,
+  pulseLanterns: () => {},
 }));
 
 const reducedMotionQuery = "(prefers-reduced-motion: reduce)";

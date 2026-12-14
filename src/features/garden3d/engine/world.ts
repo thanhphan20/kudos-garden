@@ -8,7 +8,10 @@ import { StrokeSet, makeStrokeMaterial } from "./strokes";
 import { clamp, state } from "./kit";
 import { _pv, toPic } from "./sheet";
 import { stageOf } from "./flowers";
-import { BED_SPOTS, BED_W, BED_Y, LOT, MAX_PLOTS, PATH_W, Plot, keepsakeSpots, lotCentre } from "./plot";
+import { BED_SPOTS, BED_W, BED_Y, LOT, MAX_PLOTS, PATH_W, Plot, lotCentre } from "./plot";
+import { lotLayout, toolSpots } from "../placement";
+import { unlockedDecor } from "../unlocks";
+import { buildDecor } from "./decor";
 import { ISLAND_DEPTH, SQUARE_R, buildBridges, buildCentre, buildScenery } from "./scenery";
 import { Life } from "./life";
 import { Critters, NavGrid } from "./critters";
@@ -25,6 +28,7 @@ class Island {
     this.garden = garden; this.tid = tid;
     this.scenery = null; this.key = ''; this.centre = null; this.centreKey = '';
     this.nav = null; this.navKey = '';
+    this.decor = null; this.decorKey = '';
     this.critters = new Critters(garden.root);
     this.ox = 0; this.oz = 0; this.half = 30; this.ring = 1; this.wild = 2; this.I = null;
   }
@@ -50,10 +54,21 @@ class Island {
       this.garden.root.add(this.centre.group);
       this.centreKey = ck; grew = true;
     }
+    // lanterns, windmill and stream, as the whole garden earns them
+    const unlocked = unlockedDecor(I.flowers);
+    const decorKey = I.ring + '|' + I.wild + '|' + unlocked.join(',');
+    if (decorKey !== this.decorKey) {
+      if (this.decor) this.decor.dispose();
+      this.decor = buildDecor(I.tid, I.wild, unlocked);
+      for (const S of this.decor.sheets) S.setReveal(1);
+      this.garden.root.add(this.decor.group);
+      this.decorKey = decorKey;
+    }
+    this.decor.group.position.set(this.ox, 0, this.oz);
     if (fresh || moved) for (const k of ['main', 'plants', 'trees']) this.place(this.scenery[k]);
     if (grew || moved) this.place(this.centre);
     // where the animals can walk: the island, less everything standing on it and every bed
-    const navKey = key + '#' + I.lots.filter(l => l.kind === 'plot').map(l => l.a + ',' + l.b + ':' + l.beds).join(';');
+    const navKey = key + '#' + decorKey + '#' + I.lots.filter(l => l.kind === 'plot').map(l => l.a + ',' + l.b + ':' + l.beds).join(';');
     if (navKey !== this.navKey) {
       this.navKey = navKey;
       this.nav = this.buildNav(I);
@@ -72,18 +87,22 @@ class Island {
     nav.each((x, z) => (sc.inside(x, z, 0.9) ? (onPath(x, z) ? 2 : 1) : 0));
     for (const [x, z, r] of sc.circles) nav.disc(x, z, r);
     for (const p of sc.ponds) nav.oval(p.x, p.z, p.a * 1.14, p.b * 1.14);
+    for (const [x, z, r] of this.decor.blocks()) nav.disc(x, z, r);
     for (const lot of I.lots) {
       if (lot.kind !== 'plot') continue;
       const [x, z] = lotCentre(lot.a, lot.b), m = BED_W / 2 + 0.4;
       for (const [bx, bz] of BED_SPOTS[clamp(lot.beds || 1, 1, MAX_PLOTS)]) nav.box(x + bx - m, z + bz - m, x + bx + m, z + bz + m);
-      for (const [dx, dz, r] of keepsakeSpots(lot.beds || 1)) nav.disc(x + dx, z + dz, r);
+      const L = lotLayout(lot.beds || 1);
+      const props = [L.sign, L.scarecrow, ...L.arch, L.greenhouse, ...Object.values(L.keepsakes), ...toolSpots(lot.pid, lot.beds || 1)];
+      for (const q of props) nav.box(x + q.x - q.hw, z + q.z - q.hd, x + q.x + q.hw, z + q.z + q.hd);
     }
     return nav;
   }
-  sheets() { return this.scenery ? [this.scenery.main, this.scenery.trees, this.scenery.plants, this.centre].filter(Boolean) : []; }
+  sheets() { return this.scenery ? [this.scenery.main, this.scenery.trees, this.scenery.plants, this.centre, ...this.decor.sheets].filter(Boolean) : []; }
   sweep() { const [px, py] = toPic(this.ox, 0, this.oz); return [px, py, this.half * 1.45]; }
   dispose() {
     for (const S of this.sheets()) S.dispose();
+    if (this.decor) this.decor.dispose();
     this.critters.dispose();
   }
 }
@@ -242,7 +261,9 @@ class Garden {
   revealOf(o) { return o.bed ? o.bed.sweepCentre() : o.plot ? o.plot.sweepCentre() : o.centre; }
   setAllReveal(r) { for (const o of this.sheets()) o.s.setReveal(r, this.revealOf(o)); }
 
-  busy() { return !!this.intro || [...this.plots.values()].some(p => p.beds.some(b => b.dig || b.fresh.some(f => f.t < 1.6))); }
+  pulseLanterns() { for (const i of this.islands.values()) i.decor?.pulse(); }
+
+  busy() { return !!this.intro || [...this.islands.values()].some(i => i.decor?.pulsing()) || [...this.plots.values()].some(p => p.beds.some(b => b.dig || b.fresh.some(f => f.t < 1.6))); }
 
   update(dt, t, now) {
     if (this.intro) {
@@ -272,7 +293,7 @@ class Garden {
     this.life.update(dt, t, state.calm);
     this.life.walk(dt);
     const show = !this.intro || this.intro.t > 1.0;
-    for (const isl of this.islands.values()) { isl.critters.visible = show; isl.critters.update(dt, t, !state.calm); }
+    for (const isl of this.islands.values()) { isl.critters.visible = show; isl.critters.update(dt, t, !state.calm); isl.decor?.update(dt, t, state.calm); }
     this.drawOutlines();
   }
 
