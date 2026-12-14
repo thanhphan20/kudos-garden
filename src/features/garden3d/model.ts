@@ -7,6 +7,7 @@ import type { GardenKudos, GardenMember } from "../garden2d/data";
 import { CENTRE_HEX, CENTRES, CROPS, FLOWER_HEX, KINDS, PETALS } from "./crayons";
 import { assignSlots, islandHalf, lotCells, ringFor, MAX_PLOTS, WILD } from "./layout";
 import { hashStr } from "./engine/rng";
+import { corralLot } from "./placement";
 
 type Kind = (typeof KINDS)[number] | Flower["species"];
 export type PlantSpec = {
@@ -174,6 +175,9 @@ export function buildModel(members: readonly GardenMember[], kudos: readonly Gar
   for (const cell of lotCells(wild)) {
     if (cell.ring > ring) lots.push({ a: cell.a, b: cell.b, kind: "wild", feature: wildFeature(cell.a, cell.b, cell.ring) });
   }
+
+  const corral = corralLot(TEAM.tid, wild, lots);
+  if (corral) corral.feature = "corral";
 
   const island = {
     ...TEAM,

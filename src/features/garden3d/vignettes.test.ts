@@ -60,7 +60,7 @@ describe("cell vignettes", () => {
 
   it("puts a second scene on countryside lots that have no large prop", () => {
     for (const { a, b } of GRID) {
-      for (const feature of ["pond", "woods", "orchard", "shed", "paddock", "farmyard"]) expect(wildVignetteFor(wild(a, b, feature))).toBeNull();
+      for (const feature of ["pond", "woods", "orchard", "shed", "paddock", "farmyard", "corral"]) expect(wildVignetteFor(wild(a, b, feature))).toBeNull();
       for (const feature of ["picnic", "flowers", "hives", "well", "fairy", "rocks"]) expect(VIGNETTES).toContain(wildVignetteFor(wild(a, b, feature)));
       // no second picnic, and nothing a snail could take for its stone
       expect(["picnic", "bench"]).not.toContain(wildVignetteFor(wild(a, b, "picnic")));
@@ -73,7 +73,7 @@ describe("cell vignettes", () => {
     const members = Array.from({ length: 12 }, (_, i) => ({ id: `p${i}`, display_name: `P ${i}`, palette: ["#f2c14e"], hidden: false }));
     const lots = buildModel(members, [], 0).islands[0]!.lots;
     for (const lot of lots.filter((l) => l.kind === "wild")) {
-      expect(["pond", "woods", "orchard", "shed", "paddock", "farmyard"].includes(lot.feature!) || !!wildVignetteFor(lot), lot.feature).toBe(true);
+      expect(["pond", "woods", "orchard", "shed", "paddock", "farmyard", "corral"].includes(lot.feature!) || !!wildVignetteFor(lot), lot.feature).toBe(true);
     }
     for (const lot of lots.filter((l) => l.kind === "meadow" && !l.pond)) expect(vignetteFor(lot)).not.toBeNull();
   });

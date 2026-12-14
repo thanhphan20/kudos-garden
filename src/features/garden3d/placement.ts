@@ -188,7 +188,7 @@ export const FIELD_HALF = 4.8;
 /**
  * What stands in each field, from the lot's middle: the animals walk round it.
  * Sheep and goats share the paddock (a goat likes the rock); the pigs and the
- * cow have the farmyard.
+ * cow have the farmyard; the horses have the corral.
  */
 export const FIELDS = {
   paddock: {
@@ -200,7 +200,34 @@ export const FIELDS = {
     mud: { x: 2.0, z: 1.8, r: 1.6 },
     bales: { x: -3.1, z: 2.6, r: 0.9 },
   },
+  corral: {
+    shelter: { x: -3.1, z: -3.8, r: 1.5 },
+    trough: { x: 2.9, z: -3.6, r: 0.8 },
+  },
 } as const;
 export type Field = keyof typeof FIELDS;
 export const isField = (feature: string | undefined): feature is Field =>
-  feature === "paddock" || feature === "farmyard";
+  feature === "paddock" || feature === "farmyard" || feature === "corral";
+
+/**
+ * The countryside lot the horses' corral takes: one next to the paddock or the
+ * farmyard that only holds a small prop, clear of the ground kept for the stream
+ * and the windmill. Not a lot an animal needs (hives, rocks, fairy ring).
+ */
+export function corralLot<L extends { a: number; b: number; feature?: string }>(
+  seed: string,
+  wild: number,
+  lots: readonly L[],
+): L | undefined {
+  const reserved = countrysideReserved(seed, wild);
+  const beside = [[wild, wild - 1], [wild - 1, wild], [1 - wild, wild], [-wild, wild - 1]] as const;
+  for (const [a, b] of beside) {
+    const lot = lots.find((l) => l.a === a && l.b === b);
+    if (lot?.feature !== "flowers" && lot?.feature !== "well") continue;
+    const clear = reserved.every(
+      (c) =>
+        Math.hypot(Math.max(0, Math.abs(c.x - a * LOT) - FIELD_HALF), Math.max(0, Math.abs(c.z - b * LOT) - FIELD_HALF)) > c.r,
+    );
+    if (clear) return lot;
+  }
+}

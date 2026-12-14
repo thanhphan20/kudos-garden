@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { LOT, PATH_W } from "./layout";
+import { buildModel } from "./model";
 import {
   BRIDGE_LEN,
   ROOM,
   STREAM_W,
   bedRects,
   countrysideReserved,
+  corralLot,
+  FIELD_HALF,
   lotLayout,
   overlaps,
   streamPlan,
@@ -94,6 +97,41 @@ describe("countryside placement", () => {
         expect(Math.hypot(x - mill.x, z - mill.z)).toBeGreaterThan(mill.r + STREAM_W);
       }
       expect(countrysideReserved(seed, wild).length).toBeGreaterThan(10);
+    }
+  });
+});
+
+describe("the horses' corral", () => {
+  const members = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ id: `m${i}`, display_name: `M ${i}`, palette: ["#d9623b"], hidden: false }));
+
+  it("takes a small-prop lot next to the farm, clear of the stream and the windmill, whatever the seed", () => {
+    for (const n of [1, 10, 30, 60]) {
+      const { lots, wild } = buildModel(members(n), [], 0).islands[0]!;
+      // as the countryside was before the corral took one of its lots
+      const before = lots.map((l) =>
+        l.feature === "corral" ? { ...l, feature: l.a === wild || l.b !== wild ? "flowers" : "well" } : l,
+      );
+      for (const seed of ["main", "a", "b", "c", "d", "e", "f", "g"]) {
+        const lot = corralLot(seed, wild, before)!;
+        expect(["flowers", "well"]).toContain(lot.feature);
+        // one lot along from the paddock or the farmyard
+        const farm = [wild, -wild].map((a) => Math.abs(lot.a - a) + Math.abs(lot.b - wild));
+        expect(Math.min(...farm)).toBe(1);
+        for (const c of countrysideReserved(seed, wild)) {
+          const dx = Math.max(0, Math.abs(c.x - lot.a * LOT) - FIELD_HALF),
+            dz = Math.max(0, Math.abs(c.z - lot.b * LOT) - FIELD_HALF);
+          expect(Math.hypot(dx, dz)).toBeGreaterThan(c.r);
+        }
+      }
+    }
+  });
+
+  it("never takes a lot with a large prop or one an animal needs", () => {
+    const taken = ["pond", "woods", "orchard", "shed", "paddock", "farmyard", "hives", "rocks", "fairy", "picnic"];
+    for (const feature of taken) {
+      const lots = [[2, 1], [1, 2], [-1, 2], [-2, 1]].map(([a, b]) => ({ a: a!, b: b!, feature }));
+      expect(corralLot("main", 2, lots)).toBeUndefined();
     }
   });
 });
