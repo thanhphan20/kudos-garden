@@ -1,6 +1,15 @@
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { MOODS } from "./moods";
-import { cloudWrap, shootingStarSchedule, skyPose } from "./sky-motion";
+import { VIEW_F, VIEW_R, VIEW_U } from "./shared";
+import {
+  BANK_DRIFT,
+  cloudWrap,
+  lowerClouds,
+  shootingStarSchedule,
+  skyPose,
+} from "./sky-motion";
+import { cloudShape } from "./sky-shapes";
 
 describe("sky poses", () => {
   it("raises the sun in the day, then enlarges and lowers it at dusk", () => {
@@ -55,4 +64,26 @@ it("schedules reproducible, short bursts 20 to 40 seconds apart", () => {
     count++;
   }
   expect(count).toBeGreaterThanOrEqual(4);
+});
+
+it("keeps the lower banks under the lawn, however far they drift", () => {
+  const cloud = cloudShape();
+  cloud.computeBoundingBox();
+  const { min, max } = cloud.boundingBox!;
+  const facing = new THREE.Matrix4().makeBasis(
+    VIEW_R,
+    VIEW_U,
+    VIEW_F.clone().negate(),
+  );
+  for (const half of [15, 30, 60, 120]) {
+    const island = { ox: 0, oz: 0, half, exit: { x: half, z: -half / 2 } };
+    for (const bank of lowerClouds(island, 3 + half * 0.92) /* cliffDepth */) {
+      // The shape's top and sides, rocked and lifted as far as the drift goes.
+      const roll = Math.sin(BANK_DRIFT.roll) * Math.max(-min.x, max.x);
+      const up = (max.y + BANK_DRIFT.y) * bank.scale.y + roll * bank.scale.x;
+      const near = Math.max(-min.z, max.z) * bank.scale.z;
+      const top = new THREE.Vector3(0, up, near).applyMatrix4(facing).y;
+      expect(bank.center.y + top).toBeLessThan(0);
+    }
+  }
 });

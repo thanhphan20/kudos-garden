@@ -1,11 +1,16 @@
 import * as THREE from "three";
-import { GLSL_BRUSH, SUN } from "./look";
+import { GLSL_BRUSH, STROKE_LAYER, SUN } from "./look";
 import { MOODS, type Vec3 } from "./moods";
+import { cliffDepth } from "./river-island";
 import { hashStr, RNG } from "./rng";
 import { GLSL_COMMON, GLSL_TOOTH, U, VIEW_F, VIEW_R, VIEW_U } from "./shared";
 import {
+  BANK_DRIFT,
   CLOUD_LAYOUT,
   cloudWrap,
+  lowerClouds,
+  type LowerCloud,
+  type SkyIsland,
   SHOOT_DURATION,
   shootingStarSchedule,
   skyPose,
@@ -46,22 +51,26 @@ uniform vec3 uSky;
 uniform float uElapsed, uOpacity;
 attribute vec3 aRound;
 attribute float aPaint, aTrail;
-#ifdef USE_INSTANCING
+#ifdef STAR
 attribute vec2 aStyle;
+#endif
+#ifdef CLOUD
+varying float vFeather;
 #endif
 varying vec3 vNormal, vRound, vWorld;
 varying float vPaint, vOpacity, vY;
 void main() {
   vec3 p = position;
   vOpacity = uOpacity * aTrail;
-#ifdef USE_INSTANCING
-  vOpacity *= aStyle.x;
+#ifdef CLOUD
+  vOpacity *= instanceColor.r;
+  vFeather = instanceColor.g;
 #endif
 #ifdef STAR
   float phase = aStyle.y;
   float pulse = sin(uElapsed * (1.05 + phase * 0.20) + phase);
   p *= 0.9 + 0.13 * pulse;
-  vOpacity *= uSky.z * (0.72 + 0.23 * pulse) + uSky.y * step(5.35, phase) * 0.38;
+  vOpacity *= aStyle.x * (uSky.z * (0.72 + 0.23 * pulse) + uSky.y * step(5.35, phase) * 0.38);
 #endif
   mat4 world = modelMatrix;
 #ifdef USE_INSTANCING
@@ -69,8 +78,15 @@ void main() {
 #endif
   vWorld = (world * vec4(p, 1.0)).xyz;
   mat3 rotation = mat3(viewMatrix * world);
+#ifdef CLOUD
+  // Correct the normals on puffs stretched into wide, flat banks.
+  vec3 scaleSquared = vec3(dot(rotation[0], rotation[0]), dot(rotation[1], rotation[1]), dot(rotation[2], rotation[2]));
+  vNormal = normalize(rotation * (normal / scaleSquared));
+  vRound = normalize(rotation * (aRound / scaleSquared));
+#else
   vNormal = normalize(rotation * normal);
   vRound = normalize(rotation * aRound);
+#endif
   vPaint = aPaint;
   vY = p.y;
   gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
@@ -87,6 +103,9 @@ uniform vec3 uColor, uSky;
 uniform float uRim, uHaze, uChalkRag;
 varying vec3 vNormal, vRound, vWorld;
 varying float vPaint, vOpacity, vY;
+#ifdef CLOUD
+varying float vFeather;
+#endif
 void main() {
   if (vOpacity < 0.005) discard;
   vec2 picture = pictureOf(vWorld);
@@ -108,9 +127,17 @@ void main() {
   float edgeLight = smoothstep(-0.76, 0.92, roundNormal.y);
   vec3 chalk = mix(vec3(0.98, 0.95, 0.94), vec3(0.64, 0.77, 1.0), uSky.z);
   pigment = mix(pigment, chalk, rim * (0.24 + 0.76 * edgeLight) * uRim);
+  float coverage = vOpacity;
+#ifdef CLOUD
+  if (vFeather > 0.0) {
+    float edge = roundNormal.z + (tooth - 0.5) * 0.15;
+    coverage *= smoothstep(0.0, 0.31 + vFeather * 0.58, edge);
+    pigment = mix(pigment, uColor, vFeather * 0.68);
+  }
+#endif
   float haze = (1.0 - smoothstep(-0.9, 0.24, vY)) * uHaze;
   pigment = mix(pigment, vec3(1.0, 0.63, 0.48), haze * 0.58);
-  gl_FragColor = vec4(pigment * (0.88 + 0.23 * tooth), vOpacity * (1.0 - haze * 0.85));
+  gl_FragColor = vec4(pigment * (0.88 + 0.23 * tooth), coverage * (1.0 - haze * 0.85));
 }`;
 
 const HALO_FRAG = /* glsl */ `
@@ -145,7 +172,7 @@ const paintColor = (r: number, g: number, b: number) => ({
   value: new THREE.Vector3(r, g, b),
 });
 
-export function createSky() {
+export function createSky(gardenScene: THREE.Scene) {
   const scene = new THREE.Scene();
   const elapsed = { value: 0 };
   const geometries = new Set<THREE.BufferGeometry>();
@@ -249,21 +276,30 @@ export function createSky() {
     new THREE.Mesh(meteorShape(), paint(paintColor(0.79, 0.89, 1), 0.08)),
     4,
   );
-  const clouds = add(
-    new THREE.InstancedMesh(
-      cloudShape(),
-      paint(cloudColor, 0.82, { CLOUD: 1 }),
-      CLOUD_LAYOUT.length,
-    ),
-    5,
-  );
-  const cloudStyle = new THREE.InstancedBufferAttribute(
-    new Float32Array(CLOUD_LAYOUT.length * 2),
-    2,
-  );
-  clouds.geometry.setAttribute("aStyle", cloudStyle);
-  cloudStyle.setUsage(THREE.DynamicDrawUsage);
-  clouds.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const cloudGeometry = cloudShape();
+  const cloudPaint = paint(cloudColor, 0.82, { CLOUD: 1 });
+  const lowerPaint = cloudPaint.clone();
+  lowerPaint.uniforms = cloudPaint.uniforms;
+  lowerPaint.depthWrite = false;
+  materials.add(lowerPaint);
+
+  // instanceColor carries (opacity, softness, unused). It belongs to the mesh,
+  // not the geometry, so both cloud batches can share one geometry.
+  function cloudBatch(count: number, material: THREE.ShaderMaterial) {
+    const mesh = new THREE.InstancedMesh(cloudGeometry, material, count);
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(
+      new Float32Array(count * 3),
+      3,
+    );
+    mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.frustumCulled = false;
+    mesh.raycast = () => {};
+    return mesh;
+  }
+  const clouds = add(cloudBatch(CLOUD_LAYOUT.length, cloudPaint), 5);
+  let lower: ReturnType<typeof cloudBatch> | null = null;
+  let banks: LowerCloud[] = [];
 
   const stars = add(
     new THREE.InstancedMesh(
@@ -330,7 +366,7 @@ export function createSky() {
     position(view, x, pose.y + bob, depth, 0.18, mesh.position);
     mesh.quaternion.copy(view.camera.quaternion);
     mesh.rotateY(tilt);
-    const size = diameter * 0.5 / view.ppm;
+    const size = (diameter * 0.5) / view.ppm;
     mesh.scale.setScalar(size);
     mesh.material.uniforms.uOpacity.value = pose.opacity;
     mesh.material.uniforms.uHaze.value = haze;
@@ -343,6 +379,26 @@ export function createSky() {
 
   return {
     scene,
+    place(islands: SkyIsland[]) {
+      banks = islands.flatMap((island) =>
+        lowerClouds(island, cliffDepth(island.half)),
+      );
+      if (lower && lower.count === banks.length) return;
+      lower?.removeFromParent();
+      lower?.dispose();
+      lower = null;
+      if (banks.length) {
+        lower = cloudBatch(banks.length, lowerPaint);
+        // Draw over the fall and cliff hatching with terrain depth still
+        // active. The shadow camera skips the stroke layer.
+        lower.layers.set(STROKE_LAYER);
+        lower.renderOrder = 32;
+        for (const [i, bank] of banks.entries()) {
+          lower.instanceColor!.setXYZ(i, bank.opacity, bank.feather, 0);
+        }
+        gardenScene.add(lower);
+      }
+    },
     frame(center: { x: number; z: number }, ppm: number) {
       anchor.set(center.x, 0, center.z);
       referencePpm = ppm;
@@ -491,7 +547,7 @@ export function createSky() {
         temp.scale.setScalar(size);
         temp.updateMatrix();
         clouds.setMatrixAt(i, temp.matrix);
-        cloudStyle.setXY(i, opacity, 0);
+        clouds.instanceColor!.setXYZ(i, opacity, 0, 0);
 
         const fall = height / light.y;
         SUN.uCloudShadows.value[i].set(
@@ -502,13 +558,38 @@ export function createSky() {
         );
       }
       clouds.instanceMatrix.needsUpdate = true;
-      cloudStyle.needsUpdate = true;
+      clouds.instanceColor!.needsUpdate = true;
+      if (lower) {
+        // Bounded drift keeps the wisps in reach of the fall.
+        for (const [i, bank] of banks.entries()) {
+          const drift =
+            windDistance * (bank.feather > 0.8 ? 4.2 : 2.4) + i * 0.83;
+          temp.position
+            .copy(bank.center)
+            .addScaledVector(
+              VIEW_R,
+              Math.sin(drift) * bank.scale.x * BANK_DRIFT.x,
+            )
+            .addScaledVector(
+              VIEW_U,
+              Math.sin(drift * 1.43) * bank.scale.y * BANK_DRIFT.y,
+            );
+          temp.quaternion.copy(view.camera.quaternion);
+          temp.rotateZ(Math.sin(drift * 0.66) * BANK_DRIFT.roll);
+          temp.scale.copy(bank.scale);
+          temp.updateMatrix();
+          lower.setMatrixAt(i, temp.matrix);
+        }
+        lower.instanceMatrix.needsUpdate = true;
+      }
     },
     dispose() {
       geometries.forEach((geometry) => geometry.dispose());
       materials.forEach((material) => material.dispose());
       clouds.dispose();
       stars.dispose();
+      lower?.removeFromParent();
+      lower?.dispose();
       scene.clear();
       for (const shadow of SUN.uCloudShadows.value) shadow.set(0, 0, 0, 0);
     },

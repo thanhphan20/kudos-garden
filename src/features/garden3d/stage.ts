@@ -21,6 +21,7 @@ import type { Point } from "./engine/animals/placement";
 import { SIGN_LAYER, onSignPaint } from "./engine/signs";
 import { flowerCount } from "../garden2d/data";
 import type { buildModel } from "./model";
+import type { RiverPlan } from "./river";
 import type { Animal } from "./unlocks";
 import { useGarden3DStore, type ScreenPoint } from "./store";
 
@@ -58,7 +59,11 @@ type ViewHandle = {
 };
 type GardenHandle = {
   root: THREE.Group;
-  islands: Map<string, { scenery: Scenery & { motion: { dispose(): void } }; nav: Nav; centre?: { solidMesh?: THREE.Mesh } | null }>;
+  islands: Map<string, {
+    ox: number; oz: number;
+    scenery: Scenery & { motion: { dispose(): void }; river: RiverPlan };
+    nav: Nav; centre?: { solidMesh?: THREE.Mesh } | null;
+  }>;
   life: { headsByPlot: Map<string, Point[]> };
   plots: Map<string, { heads: Omit<Head, "pid">[] }>;
   open: string | null;
@@ -136,7 +141,7 @@ export function createStage(
   const garden = new (Garden as unknown as new (s: THREE.Scene) => GardenHandle)(scene);
   const animals = new GardenAnimals(garden.root);
   const night = createNight(scene);
-  const sky = createSky();
+  const sky = createSky(scene);
   let previewTotal: number | undefined;
   let mood: MoodName | null = null;
   let shown: Mood = MOODS.day;
@@ -209,6 +214,9 @@ export function createStage(
     const ringChanged = synced?.islands[0]!.ring !== model.islands[0]!.ring;
     synced = model;
     garden.sync(model, Date.now());
+    sky.place(Array.from(garden.islands.values(), ({ ox, oz, scenery }) => ({
+      ox, oz, half: scenery.river.half, exit: scenery.river.exit,
+    })));
     syncAnimals();
     const bounds = garden.bounds();
     view.setBounds({ minX: bounds.minX - 20, maxX: bounds.maxX + 20, minZ: bounds.minZ - 20, maxZ: bounds.maxZ + 20 }, 0);
