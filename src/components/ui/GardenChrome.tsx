@@ -1,7 +1,6 @@
 import type { ButtonHTMLAttributes, CSSProperties } from "react";
 import { Button } from "./Button";
 import { GardenIcon } from "./GardenIcon";
-import { flowerCount } from "@/features/garden2d/data";
 
 export function GardenTitle({ island }: { island?: string }) {
   return (
@@ -48,55 +47,6 @@ export function PersonAvatar({
 }
 
 type ScreenPosition = { x: number; y: number };
-
-type GardenTag = ScreenPosition & {
-  id: string;
-  name: string;
-  count: number;
-  accent?: string;
-  current?: boolean;
-  mine?: boolean;
-  centered?: boolean;
-};
-
-export function GardenTags({
-  tags,
-  onSelect,
-}: {
-  tags: GardenTag[];
-  onSelect: (id: string, trigger: HTMLButtonElement) => void;
-}) {
-  return (
-    <div id="tags">
-      {tags.map(
-        ({ id, name, count, x, y, accent, current, mine, centered }) => (
-          <button
-            key={id}
-            type="button"
-            className={`tag${current ? " on" : ""}${centered ? " max-[560px]:max-w-28! max-[560px]:scale-[.82]! max-[560px]:gap-1! max-[560px]:px-2! max-[560px]:[&>.av]:hidden!" : ""}`}
-            aria-haspopup="dialog"
-            aria-label={`${name}${mine ? " (you)" : ""}, ${flowerCount(count)}`}
-            onClick={(event) => onSelect(id, event.currentTarget)}
-            style={{
-              translate: centered
-                ? `calc(${x}px - 50%) ${y + 4}px`
-                : `${x}px ${y}px`,
-              transformOrigin: centered ? "top center" : undefined,
-            }}
-          >
-            <PersonAvatar name={name} accent={accent} />
-            <span className="nm min-w-0 truncate">{name}</span>
-            {mine && <span className="you max-[560px]:hidden">You</span>}
-            <span className="ct shrink-0">
-              <GardenIcon name="thank" />
-              {count}
-            </span>
-          </button>
-        ),
-      )}
-    </div>
-  );
-}
 
 /**
  * The hovered or selected plot's name and count. The garden fills it in and

@@ -15,8 +15,8 @@
  * Names are painted on wooden signs in the scene; the hovered or selected plot
  * also gets one HTML tag (name and count) under its sign.
  *
- * Overlays (the flower tooltip) read `useGarden3DStore` from "./store":
- *   hovered  { kudosId, memberId, x, y, distance, visible } | null
+ * The flower tooltip reads `useGarden3DStore` from "./store":
+ *   hovered  { kudosId, x, y, visible } | null
  * x/y are CSS pixels inside this component's box; updated at most every 50ms,
  * only when the view, the data or the hovered flower changed.
  * `useGarden3DStore.getState().pulseLanterns()` makes the lanterns glow.
@@ -45,8 +45,6 @@ export type Garden3DProps = {
   onSelectPlot: (memberId: string, trigger?: HTMLElement) => void;
   onHoverFlower?: (kudosId: string | null) => void;
   paused?: boolean;
-  /** Ignored: kept so callers from the HTML-tag days still type-check. */
-  projectedTags?: boolean;
 };
 
 export default function Garden3D({

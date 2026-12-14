@@ -280,12 +280,10 @@ export function createStage(
 
     const toScreen = (p: THREE.Vector3): ScreenPoint => {
       const { x, y } = view.screen(p, { x: 0, y: 0 });
-      // Depth along the (fixed) view direction, for stacking tags.
-      const distance = p.distanceTo(view.camera.position);
-      return { x, y, distance, visible: x >= 0 && x <= view.w && y >= 0 && y <= view.h };
+      return { x, y, visible: x >= 0 && x <= view.w && y >= 0 && y <= view.h };
     };
     useGarden3DStore.setState({
-      hovered: flower && { kudosId: flower.id, memberId: flower.pid, ...toScreen(new THREE.Vector3(...flower.p)) },
+      hovered: flower && { kudosId: flower.id, ...toScreen(new THREE.Vector3(...flower.p)) },
     });
   }
 

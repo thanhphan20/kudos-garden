@@ -87,7 +87,7 @@ textarea {
   }
 }
 
-.tag, #dock, #zoom, #title { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+#dock, #zoom, #title { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 #title { position: fixed; z-index: 5; top: var(--gt); left: var(--gl); padding: 12px 16px 12px; max-width: min(340px, calc(100vw - 32px)); }
 #title h1 { margin: 0; font: 650 21px/1.15 var(--display); font-variation-settings: "opsz" 36; letter-spacing: -0.01em; }
 #title p { margin: 3px 0 0; font-size: 13.5px; color: var(--ink-2); }
@@ -114,14 +114,6 @@ svg.icon { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-w
 #tip .gold { color: #ffe08a; }
 #tip .q { display: block; margin-top: 3px; font-style: italic; }
 
-/* each plot's name, standing on the lawn in front of its bed */
-#tags { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
-.tag { all: unset; position: fixed; left: 0; top: 0; display: flex; align-items: center; gap: 8px; padding: 4px 11px 4px 4px; background: var(--panel-glass); box-shadow: var(--shadow); cursor: pointer; white-space: nowrap; font-size: 14px; line-height: 1.2; pointer-events: auto; transition: opacity .25s ease, background .2s; will-change: transform; }
-.tag:hover, .tag.on { background: var(--panel); box-shadow: var(--shadow), inset 0 -2px 0 var(--clay); }
-.tag:focus-visible { outline: 2px solid var(--clay); outline-offset: 2px; }
-.tag .nm { font-weight: 600; }
-.tag .ct { display: inline-flex; align-items: center; gap: 3px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.tag .you { padding: 1px 6px 2px; font-size: 12px; font-weight: 600; color: var(--panel); background: var(--moss); }
 .av { width: 26px; height: 26px; display: grid; place-items: center; flex: none; font: 600 11.5px/1 var(--body); color: var(--panel); background: var(--ink); box-shadow: inset 0 -3px 0 var(--c, var(--clay)); letter-spacing: 0.02em; }
 
 /* a person's patch: who, what grows there, and every flower in a grid, across the bottom of the window */
@@ -284,7 +276,7 @@ svg.icon { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-w
 #thank-panel { z-index: 10; }
 #toast { z-index: 11; width: max-content; padding: 8px 16px; }
 #nogl { z-index: 4; width: min(360px, calc(100vw - 32px)); }
-.tag .ct .icon, .fact .icon { width: 20px; height: 20px; }
+.fact .icon { width: 20px; height: 20px; }
 .bloom .art { display: grid; place-items: center; background: var(--paper); }
 .bloom .portrait-glyph { width: 68%; height: 68%; }
 .bloom .when { display: block; font-size: 12.5px; line-height: 1.35; color: var(--ink-2); }
