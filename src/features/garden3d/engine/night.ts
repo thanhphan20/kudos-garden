@@ -5,7 +5,6 @@ import { STROKE_LAYER } from "./look";
 import type { NightLights } from "./light-layout";
 import { hashStr, RNG } from "./rng";
 import { GLSL_COMMON, GLSL_TOOTH, U } from "./shared";
-import { createSky } from "./sky";
 
 const GLOW_VERT = /* glsl */ `
 uniform vec3 uViewR, uViewU, uViewF;
@@ -184,7 +183,6 @@ function setInstances(mesh: THREE.Mesh<THREE.InstancedBufferGeometry>, count: nu
 export function createNight(scene: THREE.Scene) {
   const uDrift = { value: 0 };
   const uniforms = { ...U, uDrift, uLampSun: { value: new THREE.Vector3(0.3, 0.85, 0.43).normalize() } };
-  const sky = createSky(scene, { uSky: U.uSky, uDrift });
   const sheets = new THREE.PlaneGeometry(2, 2);
 
   function batch(source: THREE.BufferGeometry, vertexShader: string, fragmentShader: string, options: THREE.ShaderMaterialParameters) {
@@ -208,7 +206,6 @@ export function createNight(scene: THREE.Scene) {
   glows.renderOrder = 40;
 
   return {
-    resize: sky.resize,
     place(lights: NightLights) {
       const at: number[] = [], styles: number[] = [], kinds: number[] = [];
       const addGlow = (x: number, y: number, z: number, width: number, kind: number, strength: number, seed = 0) => {
@@ -246,13 +243,11 @@ export function createNight(scene: THREE.Scene) {
     show() {
       const lit = U.uGlow.value > 0.01;
       glows.visible = surfaces.visible = posts.visible = lit;
-      sky.show();
     },
     drift(time: number, calm: boolean) {
       uDrift.value = calm ? 0 : time;
     },
     dispose() {
-      sky.dispose();
       for (const object of [glows, surfaces, posts, fires]) {
         object.removeFromParent();
         object.geometry.dispose();
