@@ -1,6 +1,83 @@
-import type { ReactNode } from "react";
+import type { MouseEventHandler, ReactNode } from "react";
+import { GardenIcon } from "./GardenIcon";
 
-export type DockItem = { id: string; label: string; icon: ReactNode; onSelect: () => void; active?: boolean; disabled?: boolean };
-export function Dock({ items, ariaLabel = "Garden actions", className = "" }: { items: DockItem[]; ariaLabel?: string; className?: string }) {
-  return <nav aria-label={ariaLabel} className={`safe-bottom fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))] ${className}`}><div className="panel-surface flex items-center gap-1 border border-[var(--line)] p-2 shadow-xl">{items.map((item) => <button key={item.id} type="button" disabled={item.disabled} aria-label={item.label} aria-current={item.active ? "page" : undefined} onClick={item.onSelect} className={`flex min-h-12 min-w-12 flex-col items-center justify-center gap-1 px-3 text-xs transition-colors hover:bg-[#f2eee7] disabled:opacity-40 ${item.active ? "text-rust" : "text-ink-2"}`}>{item.icon}<span>{item.label}</span></button>)}</div></nav>;
+export function Dock({
+  onAll,
+  onPeople,
+  onHelp,
+  onMine,
+  onAdd,
+  peopleOpen,
+  thankButton,
+}: {
+  onAll: MouseEventHandler<HTMLButtonElement>;
+  onPeople: MouseEventHandler<HTMLButtonElement>;
+  onHelp: MouseEventHandler<HTMLButtonElement>;
+  onMine?: MouseEventHandler<HTMLButtonElement>;
+  onAdd: MouseEventHandler<HTMLButtonElement>;
+  peopleOpen: boolean;
+  thankButton?: ReactNode;
+}) {
+  return (
+    <nav id="dock" className="panel-surface" aria-label="Garden">
+      <button
+        type="button"
+        className="ib"
+        id="b-all"
+        aria-label="Show the whole garden"
+        onClick={onAll}
+      >
+        <GardenIcon name="all" />
+      </button>
+      <button
+        type="button"
+        className="ib"
+        id="b-people"
+        aria-label="People"
+        aria-haspopup="dialog"
+        aria-expanded={peopleOpen}
+        aria-controls={peopleOpen ? "people-panel" : undefined}
+        onClick={onPeople}
+      >
+        <GardenIcon name="people" />
+      </button>
+      <button
+        type="button"
+        className="ib"
+        id="b-help"
+        aria-label="How it works"
+        aria-haspopup="dialog"
+        onClick={onHelp}
+      >
+        <GardenIcon name="help" />
+      </button>
+      {onMine && (
+        <button
+          type="button"
+          className="ib"
+          id="b-mine"
+          aria-label="Go to your plot"
+          aria-haspopup="dialog"
+          onClick={onMine}
+        >
+          <GardenIcon name="mine" />
+        </button>
+      )}
+      <span className="sep" aria-hidden="true" />
+      <button
+        type="button"
+        className="ib word"
+        id="b-add"
+        aria-label="Add people"
+        aria-haspopup="dialog"
+        onClick={onAdd}
+      >
+        <GardenIcon name="add" />
+        <span>
+          Add<span className="long"> people</span>
+        </span>
+      </button>
+      {thankButton}
+    </nav>
+  );
 }

@@ -1,40 +1,153 @@
 "use client";
 
-import * as Popover from "@radix-ui/react-popover";
-import { Command, defaultFilter } from "cmdk";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { PersonAvatar } from "./GardenChrome";
+import { GardenIcon } from "./GardenIcon";
 
-export type ComboboxOption = { value: string; label: string; keywords?: string };
-type ComboboxProps = { options: ComboboxOption[]; value?: string; onValueChange: (value: string) => void; placeholder?: string; searchPlaceholder?: string; emptyMessage?: string; label: string; disabled?: boolean };
+export type ComboboxOption = { value: string; label: string };
+type ComboboxProps = {
+  options: ComboboxOption[];
+  value?: string;
+  onValueChange: (value: string) => void;
+  placeholder: string;
+  emptyMessage: string;
+  label: string;
+};
 
-export function Combobox({ options, value, onValueChange, placeholder = "Select…", searchPlaceholder = "Search…", emptyMessage = "No results found.", label, disabled }: ComboboxProps) {
+export function Combobox({
+  options,
+  value,
+  onValueChange,
+  placeholder,
+  emptyMessage,
+  label,
+}: ComboboxProps) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [index, setIndex] = useState(0);
+  const input = useRef<HTMLInputElement>(null);
+  const change = useRef<HTMLButtonElement>(null);
   const selected = options.find((option) => option.value === value);
-  return <Popover.Root open={open} onOpenChange={setOpen}>
-    <Popover.Trigger asChild><button type="button" disabled={disabled} aria-label={label} aria-expanded={open} className="inline-flex min-h-10 w-full items-center justify-between border border-[var(--line)] bg-white px-3 text-left text-sm hover:bg-[#f8f6f2] disabled:opacity-50"><span className={selected ? "text-ink" : "text-ink-2"}>{selected?.label ?? placeholder}</span><svg aria-hidden="true" viewBox="0 0 16 16" className="ml-3 size-4" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="m5 6 3-3 3 3M5 10l3 3 3-3" /></svg></button></Popover.Trigger>
-    <Popover.Portal><Popover.Content sideOffset={4} align="start" className="panel-surface z-50 w-[var(--radix-popover-trigger-width)] border border-[var(--line)] p-1 shadow-xl" onOpenAutoFocus={(event) => event.preventDefault()}>
-      <Command
-        label={label}
-        className="w-full"
-        filter={(_value, search, [name = "", ...keywords] = []) => defaultFilter(name, search, keywords)}
+  const matches = options.filter((option) =>
+    option.label.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  const activeIndex = Math.min(index, matches.length - 1);
+
+  function select(option: ComboboxOption) {
+    setOpen(false);
+    setQuery("");
+    setIndex(0);
+    onValueChange(option.value);
+    requestAnimationFrame(() => change.current?.focus());
+  }
+
+  if (selected) {
+    return (
+      <div id="t-who-chip" className="chip">
+        <PersonAvatar name={selected.label} />
+        {selected.label}
+        <button
+          ref={change}
+          className="x"
+          type="button"
+          aria-label="Change recipient"
+          onClick={() => {
+            onValueChange("");
+            requestAnimationFrame(() => input.current?.focus());
+          }}
+        >
+          <GardenIcon name="close" />
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div id="t-picker">
+      <input
+        id="t-q"
+        ref={input}
+        type="search"
+        className="field"
+        placeholder={placeholder}
+        autoComplete="off"
+        role="combobox"
+        aria-label={label}
+        aria-autocomplete="list"
+        aria-expanded={open}
+        aria-controls="t-picks"
+        aria-activedescendant={
+          open && activeIndex >= 0 ? `t-pick-${activeIndex}` : undefined
+        }
+        value={query}
+        onFocus={() => setOpen(true)}
+        onClick={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setIndex(0);
+          setOpen(true);
+        }}
+        onKeyDown={(event) => {
+          switch (event.key) {
+            case "ArrowDown":
+            case "ArrowUp": {
+              event.preventDefault();
+              const step = event.key === "ArrowDown" ? 1 : -1;
+              if (!matches.length) return;
+              const next = open
+                ? (activeIndex + step + matches.length) % matches.length
+                : 0;
+              setOpen(true);
+              setIndex(next);
+              requestAnimationFrame(() =>
+                document
+                  .getElementById(`t-pick-${next}`)
+                  ?.scrollIntoView({ block: "nearest" }),
+              );
+              break;
+            }
+            case "Enter":
+              if (open && matches[activeIndex]) {
+                event.preventDefault();
+                select(matches[activeIndex]);
+              }
+              break;
+            case "Escape":
+              if (open) {
+                event.preventDefault();
+                setOpen(false);
+              }
+              break;
+          }
+        }}
+      />
+      <ul
+        id="t-picks"
+        className="picks"
+        role="listbox"
+        aria-label={label}
+        hidden={!open || !matches.length}
       >
-        <Command.Input autoFocus placeholder={searchPlaceholder} className="h-10 w-full border-b border-[var(--line)] bg-transparent px-3 text-sm outline-none placeholder:text-ink-2" />
-        <Command.List className="max-h-60 overflow-y-auto p-1">
-          <Command.Empty className="px-3 py-6 text-center text-sm text-ink-2">{emptyMessage}</Command.Empty>
-          {options.map((option) => (
-            <Command.Item
-              key={option.value}
-              value={option.value}
-              keywords={option.keywords ? [option.label, option.keywords] : [option.label]}
-              onSelect={() => { onValueChange(option.value); setOpen(false); }}
-              className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm aria-selected:bg-[#f2eee7]"
-            >
-              <svg aria-hidden="true" viewBox="0 0 16 16" className={`size-4 ${value === option.value ? "opacity-100" : "opacity-0"}`} fill="none" stroke="currentColor" strokeWidth="1.5"><path d="m3 8 3 3 7-7" /></svg>
-              {option.label}
-            </Command.Item>
-          ))}
-        </Command.List>
-      </Command>
-    </Popover.Content></Popover.Portal>
-  </Popover.Root>;
+        {matches.map((option, optionIndex) => (
+          <li
+            key={option.value}
+            id={`t-pick-${optionIndex}`}
+            role="option"
+            aria-selected={optionIndex === activeIndex}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => select(option)}
+          >
+            <PersonAvatar name={option.label} />
+            {option.label}
+          </li>
+        ))}
+      </ul>
+      {open && !matches.length && (
+        <p className="empty" role="status">
+          {emptyMessage}
+        </p>
+      )}
+    </div>
+  );
 }

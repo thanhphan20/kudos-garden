@@ -1,42 +1,54 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { Dialog } from "@/components/ui";
+import { PersonAvatar } from "@/components/ui/GardenChrome";
+import { GardenIcon } from "@/components/ui/GardenIcon";
 import {
   filterByGiver,
+  flowerCount,
   type GardenKudos,
   type GardenMember,
 } from "@/features/garden2d/data";
 import { FlowerGlyph } from "@/features/garden2d/FlowerGlyph";
-import { PersonAvatar } from "./PeoplePanel";
+import { FlowerSchema } from "@/lib/ai/flower";
 
 const formatDate = new Intl.DateTimeFormat("en", {
   dateStyle: "medium",
   timeZone: "UTC",
 });
 
-function focusPlot(element: HTMLDivElement | null) {
-  element?.focus();
-}
-
 export function PlotPanel({
   member,
   flowers,
   namesById,
   weekStart,
+  onClose,
+  onCloseAutoFocus,
+  thankButton,
 }: {
   member: GardenMember;
   flowers: GardenKudos[];
   namesById: ReadonlyMap<string, string>;
   weekStart: number;
+  onClose: () => void;
+  onCloseAutoFocus: (event: Event) => void;
+  thankButton?: ReactNode;
 }) {
   const [giverId, setGiverId] = useState("");
+  const [selectedFlower, setSelectedFlower] = useState("");
   const giverName = (id: string) => namesById.get(id) ?? "Removed person";
-  const givers = [...new Set(flowers.map((row) => row.from_member))].sort(
-    (first, second) => giverName(first).localeCompare(giverName(second)),
+  const counts = new Map<string, number>();
+  for (const flower of flowers)
+    counts.set(flower.from_member, (counts.get(flower.from_member) ?? 0) + 1);
+  const givers = [...counts].sort(
+    ([first, firstCount], [second, secondCount]) =>
+      secondCount - firstCount ||
+      giverName(first).localeCompare(giverName(second)),
   );
   const visibleFlowers = filterByGiver(flowers, giverId);
   const thisWeek = flowers.filter(
-    (row) => Date.parse(row.created_at) >= weekStart,
+    (flower) => Date.parse(flower.created_at) >= weekStart,
   ).length;
   const palette = Array.isArray(member.palette)
     ? member.palette.filter(
@@ -47,109 +59,127 @@ export function PlotPanel({
     : [];
 
   return (
-    <section
+    <Dialog
       id="plot"
-      ref={focusPlot}
-      tabIndex={-1}
-      aria-label={`${member.display_name}'s plot`}
-      className="space-y-5 outline-none"
-    >
-      <div className="flex flex-wrap items-center gap-4">
-        <PersonAvatar name={member.display_name} />
-        <dl className="flex gap-5">
-          <div>
-            <dt className="text-xs text-ink-2">Total flowers</dt>
-            <dd className="font-heading text-xl font-semibold tabular-nums">
-              {flowers.length}
-            </dd>
+      layout="plot"
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      onCloseAutoFocus={onCloseAutoFocus}
+      title={member.display_name}
+      renderHeader={(title, close) => (
+        <div className="plot-head">
+          <PersonAvatar name={member.display_name} accent={palette[0]} />
+          <div className="who">
+            {title}
+            <p className="sub">
+              {flowers.length ? flowerCount(flowers.length) : "No flowers yet"}
+            </p>
           </div>
-          <div>
-            <dt className="text-xs text-ink-2">This week</dt>
-            <dd className="font-heading text-xl font-semibold tabular-nums">
-              {thisWeek}
-            </dd>
-          </div>
-        </dl>
-      </div>
-
-      {palette.length > 0 && (
-        <div className="flex flex-wrap items-center gap-3">
-          <p id="plot-palette-label" className="text-sm font-medium">
-            Palette
-          </p>
-          <ul
-            aria-labelledby="plot-palette-label"
-            className="flex flex-wrap gap-1"
-          >
-            {palette.map((color, index) => (
-              <li
-                key={index}
-                title={color}
-                className="size-5 border border-ink/20"
-                style={{ backgroundColor: color }}
-              >
-                <span className="sr-only">{color}</span>
+          <div className="about">
+            <ul className="facts" id="plot-facts">
+              <li className="fact">
+                <GardenIcon name="thank" />
+                <b>{flowers.length}</b>
+                <span className="fl">total</span>
               </li>
-            ))}
-          </ul>
+              <li className="fact">
+                <b>{thisWeek}</b>
+                <span className="fl">this week</span>
+              </li>
+            </ul>
+            {palette.length > 0 && (
+              <div className="pal" id="plot-pal">
+                <span id="plot-palette-label">Palette</span>
+                <ul className="sws" aria-labelledby="plot-palette-label">
+                  {palette.map((color, index) => (
+                    <li
+                      key={index}
+                      className="sw"
+                      title={color}
+                      style={{ backgroundColor: color }}
+                    >
+                      <span className="sr-only">{color}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+          {thankButton && <div className="actions">{thankButton}</div>}
+          {close}
         </div>
       )}
-
-      {flowers.length === 0 ? (
-        <p className="border-t border-[var(--line)] pt-4 text-sm text-ink-2">
-          No flowers yet.
-        </p>
-      ) : (
-        <>
-          <label className="block border-t border-[var(--line)] pt-4 text-sm font-medium">
-            Filter by giver
-            <select
-              id="plot-givers"
-              value={giverId}
-              onChange={(event) => setGiverId(event.target.value)}
-              className="mt-1 block min-h-10 w-full border border-[var(--line)] bg-white px-3"
-            >
-              <option value="">All givers</option>
-              {givers.map((id) => (
-                <option key={id} value={id}>
-                  {giverName(id)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <ul
-            aria-label="Received flowers"
-            className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2"
-          >
-            {visibleFlowers.map((row) => (
-              <li
-                key={row.id}
-                className="min-w-0 space-y-2 border border-[var(--line)] bg-white p-3"
-              >
-                <div className="grid h-20 place-items-center bg-moss/5">
-                  <FlowerGlyph
-                    flower={row.flower}
-                    className="size-16"
-                    decorative={false}
-                  />
-                </div>
-                <div className="wrap-anywhere">
-                  <p className="font-semibold">{giverName(row.from_member)}</p>
-                  <time
-                    dateTime={row.created_at}
-                    className="text-xs text-ink-2"
+    >
+      <section aria-label={`${member.display_name}’s plot`}>
+        {givers.length > 0 && (
+          <div className="givers" id="plot-givers-wrap">
+            <span className="gl" id="plot-givers-label">
+              Thanked by
+            </span>
+            <ul id="plot-givers" aria-labelledby="plot-givers-label">
+              {givers.map(([id, count]) => (
+                <li key={id}>
+                  <button
+                    type="button"
+                    className="giver"
+                    aria-pressed={giverId === id}
+                    aria-label={`${giverName(id)}, ${flowerCount(count)}`}
+                    onClick={() => setGiverId(giverId === id ? "" : id)}
                   >
-                    {formatDate.format(new Date(row.created_at))}
-                  </time>
-                </div>
-                {row.note && (
-                  <p className="wrap-anywhere text-sm text-ink-2">{row.note}</p>
-                )}
-              </li>
-            ))}
+                    <PersonAvatar name={giverName(id)} />
+                    <span>{giverName(id).split(/\s+/)[0]}</span>
+                    <b>{count}</b>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {visibleFlowers.length ? (
+          <ul className="flora" id="plot-flora" aria-label="Received flowers">
+            {visibleFlowers.map((row) => {
+              const flower = FlowerSchema.safeParse(row.flower);
+              const species = flower.success ? flower.data.species : "flower";
+              return (
+                <li key={row.id}>
+                  <button
+                    type="button"
+                    className="bloom"
+                    aria-pressed={selectedFlower === row.id}
+                    onClick={() =>
+                      setSelectedFlower(selectedFlower === row.id ? "" : row.id)
+                    }
+                  >
+                    <span className="art">
+                      <FlowerGlyph
+                        flower={row.flower}
+                        className="portrait-glyph"
+                        decorative={false}
+                      />
+                    </span>
+                    <span className="txt">
+                      <span className="nm capitalize">{species}</span>
+                      <span className="from">
+                        From {giverName(row.from_member)}
+                      </span>
+                      <time dateTime={row.created_at} className="when">
+                        {formatDate.format(new Date(row.created_at))}
+                      </time>
+                      {row.note && <span className="q">“{row.note}”</span>}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
-        </>
-      )}
-    </section>
+        ) : (
+          <p className="more" id="plot-empty">
+            Nothing has grown here yet.
+          </p>
+        )}
+      </section>
+    </Dialog>
   );
 }

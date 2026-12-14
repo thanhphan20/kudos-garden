@@ -2,20 +2,85 @@
 
 import * as RadixDialog from "@radix-ui/react-dialog";
 import type { ReactNode } from "react";
+import { GardenIcon } from "./GardenIcon";
 
-type DialogProps = { open?: boolean; onOpenChange?: (open: boolean) => void; trigger?: ReactNode; title: ReactNode; description?: ReactNode; children: ReactNode; footer?: ReactNode; className?: string };
+type DialogProps = {
+  id: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  trigger?: ReactNode;
+  title: string;
+  description?: ReactNode;
+  children: ReactNode;
+  layout?: "side" | "plot" | "center";
+  scrim?: boolean;
+  renderHeader?: (title: ReactNode, close: ReactNode) => ReactNode;
+  onCloseAutoFocus?: (event: Event) => void;
+};
 
-export function Dialog({ open, onOpenChange, trigger, title, description, children, footer, className = "" }: DialogProps) {
-  return <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
-    {trigger && <RadixDialog.Trigger asChild>{trigger}</RadixDialog.Trigger>}
-    <RadixDialog.Portal>
-      <RadixDialog.Overlay className="fixed inset-0 z-40 bg-ink/35 data-[state=open]:animate-in data-[state=closed]:animate-out" />
-      <RadixDialog.Content className={`panel-surface fixed left-1/2 top-1/2 z-50 w-[min(92vw,32rem)] -translate-x-1/2 -translate-y-1/2 border border-[var(--line)] p-6 shadow-2xl outline-none max-[560px]:left-0 max-[560px]:top-auto max-[560px]:bottom-0 max-[560px]:w-full max-[560px]:translate-x-0 max-[560px]:translate-y-0 max-[560px]:safe-bottom ${className}`}>
-        <RadixDialog.Title className="font-heading text-xl font-semibold">{title}</RadixDialog.Title>
-        {description && <RadixDialog.Description className="mt-1 text-sm text-ink-2">{description}</RadixDialog.Description>}
-        <div className="mt-5">{children}</div>
-        {footer && <div className="mt-6 flex justify-end gap-2">{footer}</div>}
-      </RadixDialog.Content>
-    </RadixDialog.Portal>
-  </RadixDialog.Root>;
+export function Dialog({
+  id,
+  open,
+  onOpenChange,
+  trigger,
+  title,
+  description,
+  children,
+  layout = "center",
+  scrim = layout === "center",
+  renderHeader,
+  onCloseAutoFocus,
+}: DialogProps) {
+  const titleElement = <RadixDialog.Title>{title}</RadixDialog.Title>;
+  const close = (
+    <RadixDialog.Close
+      id={layout === "plot" ? "plot-x" : undefined}
+      className="ib"
+      aria-label="Close"
+    >
+      <GardenIcon name="close" />
+    </RadixDialog.Close>
+  );
+
+  return (
+    <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
+      {trigger && <RadixDialog.Trigger asChild>{trigger}</RadixDialog.Trigger>}
+      <RadixDialog.Portal>
+        {scrim && (
+          <RadixDialog.Overlay id={`${id}-scrim`} className="garden-scrim" />
+        )}
+        <RadixDialog.Content
+          id={id}
+          className={`panel-surface garden-dialog ${layout === "center" ? "center-sheet" : layout}`}
+          {...(!description && { "aria-describedby": undefined })}
+          onEscapeKeyDown={(event) => {
+            if (
+              event.target instanceof HTMLElement &&
+              event.target.matches('[role="combobox"][aria-expanded="true"]')
+            ) {
+              event.preventDefault();
+            }
+          }}
+          onCloseAutoFocus={onCloseAutoFocus}
+        >
+          {renderHeader ? (
+            renderHeader(titleElement, close)
+          ) : (
+            <div className={layout === "side" ? "side-head" : "add-head"}>
+              {titleElement}
+              {close}
+            </div>
+          )}
+          <div className="body">
+            {description && (
+              <RadixDialog.Description className="lede">
+                {description}
+              </RadixDialog.Description>
+            )}
+            {children}
+          </div>
+        </RadixDialog.Content>
+      </RadixDialog.Portal>
+    </RadixDialog.Root>
+  );
 }

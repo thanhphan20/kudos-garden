@@ -4,5 +4,4 @@ export { Combobox } from "./Combobox";
 export type { ComboboxOption } from "./Combobox";
 export { Dialog } from "./Dialog";
 export { Dock } from "./Dock";
-export type { DockItem } from "./Dock";
 export { Panel } from "./Panel";
