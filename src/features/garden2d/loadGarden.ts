@@ -31,7 +31,7 @@ export async function loadGarden(slug: string) {
         .select("id, display_name, palette, hidden")
         .eq("workspace_id", workspace.id)
         .is("deleted_at", null)
-        .order("display_name")
+        .order("created_at")
         .order("id")
         .range(from, to),
     ),
@@ -47,5 +47,11 @@ export async function loadGarden(slug: string) {
     ),
   ]);
 
-  return { workspace, me, members, kudos, weekStart: startOfUtcWeek(new Date()) };
+  return {
+    workspace,
+    me,
+    members,
+    kudos,
+    weekStart: startOfUtcWeek(new Date()),
+  };
 }

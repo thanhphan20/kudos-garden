@@ -22,27 +22,27 @@
  * fixed, as in the prototype). Each plot has a button (shown on focus); with
  * the canvas focused, arrows pan and +/- zoom.
  */
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { flowerCount, groupKudosByMember, type GardenKudos, type GardenMember } from "../garden2d/data";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { NoWebGL } from "@/components/ui/GardenChrome";
+import {
+  flowerCount,
+  groupKudosByMember,
+  type GardenKudos,
+  type GardenMember,
+} from "../garden2d/data";
 import { buildModel } from "./model";
 import { createStage, type Stage } from "./stage";
+import { useGarden3DStore, useGardenReducedMotion } from "./store";
 
 export type Garden3DProps = {
   members: GardenMember[];
   kudos: GardenKudos[];
   selectedId?: string;
-  onSelectPlot: (memberId: string) => void;
-  onHoverFlower: (kudosId: string | null) => void;
+  onSelectPlot: (memberId: string, trigger?: HTMLElement) => void;
+  onHoverFlower?: (kudosId: string | null) => void;
   paused?: boolean;
+  projectedTags?: boolean;
 };
-
-const REDUCED = "(prefers-reduced-motion: reduce)";
-
-function subscribe(onChange: () => void) {
-  const query = window.matchMedia(REDUCED);
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
-}
 
 export default function Garden3D({
   members,
@@ -51,15 +51,12 @@ export default function Garden3D({
   onSelectPlot,
   onHoverFlower,
   paused = false,
+  projectedTags = false,
 }: Garden3DProps) {
   const host = useRef<HTMLDivElement>(null);
   const stage = useRef<Stage | null>(null);
   const [failed, setFailed] = useState(false);
-  const reducedMotion = useSyncExternalStore(
-    subscribe,
-    () => window.matchMedia(REDUCED).matches,
-    () => false,
-  );
+  const reducedMotion = useGardenReducedMotion();
   const counts = useMemo(() => groupKudosByMember(kudos), [kudos]);
   const events = useRef({ onSelectPlot, onHoverFlower });
   useEffect(() => {
@@ -67,24 +64,52 @@ export default function Garden3D({
   });
 
   useEffect(() => {
+    const element = host.current!;
+    const probe = document.createElement("canvas").getContext("webgl2", {
+      powerPreference: "high-performance",
+    });
+    if (!probe) {
+      queueMicrotask(() => setFailed(true));
+      return;
+    }
+    probe.getExtension("WEBGL_lose_context")?.loseContext();
+
     try {
-      stage.current = createStage(host.current!, {
-        onSelectPlot: (id) => events.current.onSelectPlot(id),
-        onHoverFlower: (id) => events.current.onHoverFlower(id),
+      stage.current = createStage(element, {
+        onSelectPlot: (id) =>
+          events.current.onSelectPlot(
+            id,
+            element.querySelector("canvas") ?? undefined,
+          ),
+        onHoverFlower: (id) => events.current.onHoverFlower?.(id),
+      });
+      // Reuse the engine's center-zoom controls for the overlay buttons.
+      useGarden3DStore.setState({
+        zoom: (key) =>
+          element
+            .querySelector("canvas")
+            ?.dispatchEvent(new KeyboardEvent("keydown", { key })),
       });
     } catch (error) {
       console.error(error);
       queueMicrotask(() => setFailed(true));
     }
     return () => {
+      useGarden3DStore.setState({ zoom: null });
       stage.current?.dispose();
       stage.current = null;
     };
   }, []);
 
   // Order matters: calm and data are set before the first frame is drawn.
-  useEffect(() => stage.current?.setCalm(paused || reducedMotion), [paused, reducedMotion]);
-  useEffect(() => stage.current?.setData(buildModel(members, kudos, Date.now())), [members, kudos]);
+  useEffect(
+    () => stage.current?.setCalm(paused || reducedMotion),
+    [paused, reducedMotion],
+  );
+  useEffect(
+    () => stage.current?.setData(buildModel(members, kudos, Date.now())),
+    [members, kudos],
+  );
   useEffect(() => stage.current?.select(selectedId ?? null), [selectedId]);
 
   const plots = members.filter((member) => !member.hidden);
@@ -92,28 +117,28 @@ export default function Garden3D({
   return (
     <div className="relative h-full w-full overflow-hidden bg-white text-ink">
       <div ref={host} className="absolute inset-0" />
-      {failed && (
-        <p id="nogl" className="relative mx-auto max-w-sm p-6 text-center">
-          The garden needs WebGL, which is turned off or unavailable in this browser. Turn on hardware
-          acceleration, or try another browser.
-        </p>
+      <NoWebGL visible={failed} />
+      {!projectedTags && (
+        <nav aria-label="Garden plots">
+          <ul>
+            {plots.map((member) => (
+              <li key={member.id}>
+                <button
+                  type="button"
+                  className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-10 focus:border focus:border-ink focus:bg-white focus:px-3 focus:py-2"
+                  aria-pressed={member.id === selectedId}
+                  onClick={(event) =>
+                    onSelectPlot(member.id, event.currentTarget)
+                  }
+                >
+                  {member.display_name},{" "}
+                  {flowerCount(counts.get(member.id)?.length ?? 0)}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
       )}
-      <nav aria-label="Garden plots">
-        <ul>
-          {plots.map((member) => (
-            <li key={member.id}>
-              <button
-                type="button"
-                className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-10 focus:border focus:border-ink focus:bg-white focus:px-3 focus:py-2"
-                aria-pressed={member.id === selectedId}
-                onClick={() => onSelectPlot(member.id)}
-              >
-                {member.display_name}, {flowerCount(counts.get(member.id)?.length ?? 0)}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </nav>
     </div>
   );
 }
