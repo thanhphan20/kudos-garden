@@ -11,8 +11,8 @@ import { cap } from "./print";
 import { drawFlower } from "./flowers";
 import { LOT, PATH_W, lotCentre } from "./plot";
 import { countrysideReserved } from "../placement";
-import { VIGNETTE_R, vignetteFor } from "../vignettes";
-import { buildVignette } from "./vignettes";
+import { ACCENTS, SIDE_SCALES, VIGNETTE_BASE_R, VIGNETTE_R, vignetteFor, wildVignetteFor } from "../vignettes";
+import { buildDressing, buildVignette } from "./vignettes";
 
 // ---- 35-scenery.js
 // =====================================================================================================
@@ -329,10 +329,10 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
       }
       return null;
     };
-    const trees = (n, kinds, ok = () => true) => {
+    const trees = (n, kinds) => {
       for (let k = 0, made = 0; k < 90 && made < n; k++) {
         const s2 = r.range(0.85, 1.15), q = 1.3 * s2, at = spot(q, 1);
-        if (!at || !ok(at)) continue;
+        if (!at) continue;
         const kind = r.pick(kinds);
         tree(Tr, kind, at[0], at[1], s2, r);
         take(at[0], at[1], q, kind === 'pine' ? 1.3 * s2 : 0.5 * s2);
@@ -358,15 +358,27 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
       }
     };
     const grass = n => { for (let k = 0; k < n; k++) { const at = spot(0.2, 6); if (at) grassClump(P, at[0], at[1], 0.4 + r.f() * 0.3, r); } };
+    // a smaller scene in a free corner beside a countryside lot's own prop, called once that prop has its place
+    const side = () => {
+      const kind = wildVignetteFor(lot);
+      if (!kind) return;
+      for (const k of SIDE_SCALES) for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+        // (a hair inside, or rounding puts the corner spot just outside what free() allows)
+        const q = VIGNETTE_BASE_R * k, u = x + sx * (room - q - 0.01), v = z + sz * (room - q - 0.01);
+        if (!free(u, v, q)) continue;
+        buildVignette(kind, { S, P, Tr, block }, u, v, k);
+        take(u, v, q, 0);
+        return;
+      }
+    };
     if (lot.kind === 'meadow') {
       if (lot.pond) { pond(S, P, x + 0.4, z - 0.3, 2.5, 1.8, r, out); take(x + 0.4, z - 0.3, 2.85, 0); }
-      // most bare cells hold a little scene (see ../vignettes); the scatter goes round it
-      const scene = vignetteFor(lot);
-      if (scene) { buildVignette(scene, { S, P, Tr, block }, x, z); take(x, z, VIGNETTE_R, 0); }
-      // beside a scene, at most one tree, behind it where it hides nothing
-      const behind = scene ? ([u, v]) => u - x + v - z < -3 : undefined;
-      const count = scene ? (scene === 'bench' || scene === 'orchard' ? 0 : 1) : lot.pond ? 1 : 1 + r.int(2);
-      trees(count, ['round', 'round', 'blossom', 'pine', 'fruit', 'birch', 'poplar'], behind);
+      // bare cells hold a scene, or on a calm one a small accent (see ../vignettes); the scatter goes round it
+      const scene = vignetteFor(lot), calm = ACCENTS.includes(scene);
+      if (scene) { buildVignette(scene, { S, P, Tr, block }, x, z); take(x, z, calm ? 3 : VIGNETTE_R, 0); }
+      if (!calm) buildDressing({ S, P, take }, x, z, new RNG('dressing:' + lot.a + ',' + lot.b));
+      // no room is left for trees round a whole scene
+      if (!scene || calm) trees(lot.pond ? 1 : 1 + r.int(2), ['round', 'round', 'blossom', 'pine', 'fruit', 'birch', 'poplar']);
       bushes(2);
       meadowFlowers(4, WILD_HEX);
       grass(6);
@@ -376,6 +388,7 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
     const f = lot.feature;
     if (f === 'pond') {
       pond(S, P, x, z + 0.2, 3.4, 2.6, r, out); take(x, z + 0.2, 3.9, 0);
+      meadowFlowers(6, WILD_HEX);
       trees(1, ['round', 'blossom']); bushes(2); grass(8);
     } else if (f === 'woods') {
       trees(4 + r.int(3), ['pine', 'pine', 'pine', 'round', 'birch', 'poplar']);
@@ -396,15 +409,18 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
       tree(Tr, 'round', x - 2.6, z - 2.4, 1.15, r); take(x - 2.6, z - 2.4, 1.5, 0.6);
       picnic(S, x + 0.4, z + 0.4, r); taken.push([x + 0.4, z + 0.4, 1.6]); block(x + 0.95, z + 0.1, 0.45);
       bench(S, x + 3.0, z - 2.2, Math.PI / 2); take(x + 3.0, z - 2.2, 1.1);
+      side();
       bushes(2); meadowFlowers(5, WILD_HEX); grass(5);
     } else if (f === 'flowers') {
-      meadowFlowers(30, WILD_HEX, 0.3, 0.75);
       bench(S, x - 1.5, z - 2.5, 0); take(x - 1.5, z - 2.5, 1.1);
+      side();
+      meadowFlowers(30, WILD_HEX, 0.3, 0.75);
       bushes(2); grass(10);
     } else if (f === 'hives') {
       const hx = x - 2.0, hz = z - 1.5;
       beehives(S, hx, hz, r);
       for (let k = 0; k < 3; k++) take(hx + k * 1.3, hz + (k % 2) * 0.5, 0.75);
+      side();
       meadowFlowers(16, ['#b590ec', '#7b55dc', '#b590ec', '#ffd640'], 0.35, 0.7);
       bushes(2); grass(6);
     } else if (f === 'shed') {
@@ -418,6 +434,7 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
     } else if (f === 'well') {
       well(S, x, z); take(x, z, 1.25);
       lamp(S, x + 1.8, z + 1.2); take(x + 1.8, z + 1.2, 0.4);
+      side();
       trees(1, ['round', 'blossom', 'birch']); bushes(2); grass(6); meadowFlowers(5, WILD_HEX);
     } else if (f === 'fairy') {
       // a ring of starflowers, and magical plants in the middle of it
@@ -429,8 +446,10 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
       glow.forEach(([kind, petal, accent], k) => drawFlower(P, { kind, petal, accent, center: 'sun', height: 1.6, leaves: 'round', variant: k, golden: false }, [x + (k - 1) * 0.7, 0, z + (k === 1 ? -0.5 : 0.3)], 4, 'fairy' + k));
       block(x, z, 1.2);
       out.fairies.push([x, z]);
+      side();
       trees(1, ['pine', 'birch']); bushes(2); grass(6);
     } else if (f === 'rocks') {
+      side();
       for (let k = 0; k < 5; k++) { const q = r.range(0.45, 0.9), at = spot(q + 0.2, 20); if (at) { boulder(S, at[0], at[1], q, r); take(at[0], at[1], q + 0.2, q + 0.15); } }
       trees(2, ['pine', 'poplar']); grass(10); meadowFlowers(4, ['#ffffff', '#ffd640']);
     }
