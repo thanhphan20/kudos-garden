@@ -25,7 +25,12 @@ const fail = (message: string): { ok: false; error: string } => ({
   error: MESSAGES[message] ?? "Something went wrong. Please try again.",
 });
 
-const invalid = (error: z.ZodError) => ({ ok: false as const, error: error.issues[0].message });
+const invalid = (error: z.ZodError) => {
+  const issue = error.issues[0];
+  if (issue.path[0] === "flower") return fail("BAD_FLOWER");
+  return { ok: false as const, error: MESSAGES[issue.message] ?? issue.message };
+};
+export { invalid as invalidAdminInput };
 
 const uuid = z.uuid("That isn't a valid id.");
 const ids = z.array(uuid).min(1, "Select at least one.").max(500, "TOO_MANY");
@@ -121,21 +126,42 @@ export async function adminPurgeKudos(
 /** Admins also see soft-deleted kudos here (RLS); everyone else never does. Newest first. */
 export async function listAdminKudos(
   supabase: SupabaseClient,
-  { workspaceId, status = "all", limit = 50, offset = 0 }: {
+  {
+    workspaceId, status = "all", limit = 50, offset = 0, search, giver, receiver, memberId,
+    kind, since, through,
+  }: {
     workspaceId: string;
     status?: "active" | "deleted" | "all";
     limit?: number;
     offset?: number;
+    search?: string;
+    giver?: string;
+    receiver?: string;
+    memberId?: string;
+    kind?: AdminKudos["kind"];
+    since?: string;
+    through?: string;
   },
-): Promise<AdminResult<AdminKudos[]>> {
-  let query = supabase.from("kudos").select("*").eq("workspace_id", workspaceId);
+): Promise<({ ok: true; data: AdminKudos[]; total: number }) | { ok: false; error: string }> {
+  let query = search
+    ? supabase.rpc("admin_search_kudos", { p_workspace: workspaceId, p_search: search }, { count: "exact" })
+    : supabase.from("kudos").select("*", { count: "exact" }).eq("workspace_id", workspaceId);
   if (status === "active") query = query.is("deleted_at", null);
   if (status === "deleted") query = query.not("deleted_at", "is", null);
-  const { data, error } = await query
-    .order("created_at", { ascending: false })
-    .order("id")
-    .range(offset, offset + limit - 1);
-  return error ? fail(error.message) : { ok: true, data: data ?? [] };
+  if (giver) query = query.eq("from_member", giver);
+  if (receiver) query = query.eq("to_member", receiver);
+  if (memberId) query = query.or(`from_member.eq.${memberId},to_member.eq.${memberId}`);
+  if (kind) query = query.eq("kind", kind);
+  if (since) query = query.gte("created_at", since);
+  if (through) query = query.lte("created_at", through);
+  const ordered = query.order("created_at", { ascending: false }).order("id");
+  const { data, error, count } = await ordered.range(offset, offset + limit - 1);
+  if (error?.code === "PGRST103" && offset > 0) {
+    // The last page can disappear when an admin removes or filters out its final row.
+    const first = await ordered.range(0, 0);
+    if (!first.error) return { ok: true, data: [], total: first.count ?? 0 };
+  }
+  return error ? fail(error.message) : { ok: true, data: data ?? [], total: count ?? 0 };
 }
 
 // ───────── members ─────────
