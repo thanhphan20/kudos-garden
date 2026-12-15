@@ -10,6 +10,7 @@ import { _pv, toPic } from "./sheet";
 import { stageOf } from "./flowers";
 import { BED_SPOTS, BED_W, BED_Y, LOT, MAX_PLOTS, PATH_W, Plot, lotCentre } from "./plot";
 import { countrysideReserved, FIELD_HALF, isField, lotLayout, toolSpots } from "../placement";
+import { bannerLawn } from "../banner-lawn";
 import { unlockedDecor } from "../unlocks";
 import { buildDecor } from "./decor";
 import { SQUARE_R, buildBridges, buildCentre, buildScenery } from "./scenery";
@@ -110,6 +111,8 @@ class Island {
     for (const [x, z, r] of sc.circles) nav.disc(x, z, r);
     for (const p of sc.ponds) nav.oval(p.x, p.z, p.a * 1.14, p.b * 1.14);
     for (const [x, z, r] of this.decor.blocks()) nav.disc(x, z, r);
+    const banner = bannerLawn(sc.half);
+    nav.box(banner.left, banner.back, banner.right, banner.front);
     for (const [x, z] of this.streetLamps) nav.disc(x, z, 0.25);
     for (const lot of I.lots) {
       const [x, z] = lotCentre(lot.a, lot.b);

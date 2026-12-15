@@ -182,7 +182,6 @@ export function createStage(
     shown = next;
     setLighting(next);
     renderer.setClearColor(new THREE.Color(...next.paper), 1);
-    banner?.light(next);
     night.show();
   }
   show(shown);
@@ -348,7 +347,7 @@ export function createStage(
     if (!banner?.href || !banner.mesh.visible) return null;
     pointer.set(x / view.w * 2 - 1, 1 - y / view.h * 2);
     raycaster.setFromCamera(pointer, view.camera);
-    return raycaster.intersectObject(banner.mesh, false).length ? banner.href : null;
+    return raycaster.intersectObject(banner.pick, false).length ? banner.href : null;
   }
 
   function point(checkBanner = false) {
@@ -410,7 +409,6 @@ export function createStage(
     let wind = uniforms.uWind.value as number;
     wind += (want - wind) * Math.min(1, dt * 2.5);
     uniforms.uWind.value = Math.abs(want - wind) < 0.004 ? want : wind;
-    banner?.sway(state.time, uniforms.uWind.value as number);
     if (fade && mood) {
       fade.k = state.calm ? 1 : Math.min(1, fade.k + dt / FADE_SECONDS);
       show(blendMoods(fade.from, MOODS[mood], fade.k));
@@ -474,10 +472,12 @@ export function createStage(
     },
     setBanner(data) {
       banner?.dispose();
-      banner = data ? createBanner(data, invalidate) : null;
+      banner = data ? createBanner(data, () => {
+        version++;
+        invalidate();
+      }) : null;
       if (banner) {
         garden.root.add(banner.mesh);
-        banner.light(shown);
         placeBanner();
       }
       version++;

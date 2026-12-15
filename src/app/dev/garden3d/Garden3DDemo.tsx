@@ -8,6 +8,12 @@ import {
   type GardenMember,
 } from "../../../features/garden2d/data";
 import { RNG } from "../../../features/garden3d/engine/rng";
+import {
+  BANNER_MATERIAL_LABELS,
+  BANNER_MATERIALS,
+  type BannerMaterial,
+} from "../../../features/garden2d/banner";
+import type { GardenBannerData } from "../../../features/garden2d/data";
 import type { AnimalPreview } from "../../../features/garden3d/stage";
 import { MOOD_NAMES } from "../../../features/garden3d/engine/moods";
 import { setMood, useGarden3DStore } from "../../../features/garden3d/store";
@@ -163,6 +169,21 @@ export default function Garden3DDemo() {
   );
   const [selectedId, setSelectedId] = useState<string>();
   const [paused, setPaused] = useState(false);
+  const [bannerMaterial, setBannerMaterial] = useState<BannerMaterial | "">("");
+  const banner = useMemo<GardenBannerData | null>(
+    () =>
+      bannerMaterial
+        ? {
+            id: "demo-banner",
+            message: "VƯỜN HOA ĐẸP QUÁ CẢ NHÀ!",
+            tone: "info",
+            material: bannerMaterial,
+            link_url: "https://example.com/",
+            updated_at: "",
+          }
+        : null,
+    [bannerMaterial],
+  );
   const [plotOpen, setPlotOpen] = useState(false);
   const plotMember = members.find((member) => member.id === selectedId);
   const garden = useRef<HTMLElement>(null);
@@ -182,6 +203,7 @@ export default function Garden3DDemo() {
       <Garden3D
         members={members}
         kudos={kudos}
+        banner={banner}
         selectedId={selectedId}
         onSelectPlot={setSelectedId}
         onHoverFlower={() => {}}
@@ -250,6 +272,22 @@ export default function Garden3DDemo() {
         >
           Pulse lanterns
         </button>
+        <label className={button}>
+          Banner{" "}
+          <select
+            value={bannerMaterial}
+            onChange={(event) =>
+              setBannerMaterial(event.target.value as BannerMaterial | "")
+            }
+          >
+            <option value="">None</option>
+            {BANNER_MATERIALS.map((material) => (
+              <option key={material} value={material}>
+                {BANNER_MATERIAL_LABELS[material]}
+              </option>
+            ))}
+          </select>
+        </label>
         <button
           type="button"
           className={button}

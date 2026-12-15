@@ -97,6 +97,9 @@ varying vec4 vSurf; varying float vFlatV;
 void main(){
   #ifdef USE_COLOR
     vCol = color;
+    #ifdef USE_INSTANCING_COLOR
+      vCol *= instanceColor;
+    #endif
   #endif
   #ifdef PER_VERTEX
     vSurf = aSurf; vFlatV = aFlat;

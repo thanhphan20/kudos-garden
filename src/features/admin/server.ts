@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { FlowerSchema } from "../../lib/ai/flower";
 import { kindEnum, roleEnum } from "../../lib/db/schema";
+import { BANNER_LIMIT, BANNER_MATERIALS, bannerGraphemes, bannerMaterial, type BannerMaterial } from "../garden2d/banner";
 
 export type AdminResult<T = null> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -237,7 +238,8 @@ export async function listAdminMembers(
 
 const bannerDate = z.iso.datetime({ offset: true, error: "Enter a valid date and time." }).nullish();
 const bannerErrors = {
-  banners_message_length: "Enter a message of 1 to 200 characters.",
+  banners_message_length: `Enter a message of 1 to ${BANNER_LIMIT} characters.`,
+  banners_material_check: "Choose Straw, Wood, Hedge or Flowers.",
   banners_tone: "Choose Info, Success or Warning.",
   banners_link_url: "Enter an http:// or https:// link of up to 500 characters, without spaces.",
   banners_window: "The end must be after the start.",
@@ -260,9 +262,12 @@ export const bannerSchema = z
     message: z
       .string()
       .trim()
+      .normalize()
       .min(1, "Enter a message.")
-      .refine((message) => [...message].length <= 200, bannerErrors.banners_message_length),
+      .refine((message) => !/[\r\n\u2028\u2029]/u.test(message), "Enter a single line.")
+      .refine((message) => bannerGraphemes(message).length <= BANNER_LIMIT && [...message].length <= 200, bannerErrors.banners_message_length),
     tone: z.enum(["info", "success", "warning"], bannerErrors.banners_tone).default("info"),
+    material: z.enum(BANNER_MATERIALS, bannerErrors.banners_material_check).default("straw"),
     linkUrl: z
       .string()
       .trim()
@@ -284,6 +289,7 @@ export type AdminBanner = {
   workspace_id: string;
   message: string;
   tone: "info" | "success" | "warning";
+  material: BannerMaterial;
   link_url: string | null;
   active: boolean;
   starts_at: string | null;
@@ -304,9 +310,10 @@ export async function listBanners(
     .order("created_at", { ascending: false })
     .order("id")
     .range(offset, offset + limit - 1)
-    .returns<AdminBanner[]>();
+    .returns<(Omit<AdminBanner, "material"> & { material?: BannerMaterial })[]>();
   if (error && error.code !== "PGRST103") return bannerFailure(error);
-  return { ok: true, data: { banners: data ?? [], asOf: Date.now() } };
+  const banners = (data ?? []).map((row) => ({ ...row, material: bannerMaterial(row.material) }));
+  return { ok: true, data: { banners, asOf: Date.now() } };
 }
 
 /** Inserts, or updates when `id` is given. */
@@ -316,7 +323,7 @@ export async function saveBanner(
 ): Promise<AdminResult<AdminBanner>> {
   const parsed = bannerSchema.safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
-  const { id, workspaceId, message, tone, linkUrl, active, startsAt, endsAt } = parsed.data;
+  const { id, workspaceId, message, tone, material, linkUrl, active, startsAt, endsAt } = parsed.data;
   const row = {
     workspace_id: workspaceId,
     message,
@@ -326,13 +333,19 @@ export async function saveBanner(
     starts_at: startsAt ?? null,
     ends_at: endsAt ?? null,
   };
-  const { data, error } = await (id
-    ? supabase.from("banners").update(row).eq("id", id).eq("workspace_id", workspaceId)
-    : supabase.from("banners").insert(row)
-  )
-    .select()
-    .single<AdminBanner>();
-  return error ? bannerFailure(error) : { ok: true, data };
+  const write = (values: typeof row & { material?: BannerMaterial }) =>
+    (id
+      ? supabase.from("banners").update(values).eq("id", id).eq("workspace_id", workspaceId)
+      : supabase.from("banners").insert(values)
+    ).select().single<AdminBanner>();
+  let { data, error } = await write({ ...row, material });
+  if (error && ["PGRST204", "42703"].includes(error.code) && error.message.includes("material")) {
+    if (material !== "straw") return { ok: false, error: "Straw is available until the banner material migration is applied." };
+    ({ data, error } = await write(row));
+  }
+  if (error) return bannerFailure(error);
+  if (!data) return { ok: false, error: "This banner is no longer available." };
+  return { ok: true, data: { ...data, material: bannerMaterial(data.material) } };
 }
 
 export async function deleteBanner(supabase: SupabaseClient, workspaceId: string, id: string): Promise<AdminResult> {

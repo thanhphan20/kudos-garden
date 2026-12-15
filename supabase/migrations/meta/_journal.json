@@ -57,6 +57,13 @@
       "when": 1797341465810,
       "tag": "0007_banned_member_writes",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797341465811,
+      "tag": "0008_banner_material",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,5 @@
 import { getViewerContext } from "@/features/workspace/context";
+import { bannerMaterial } from "./banner";
 import { startOfUtcWeek, type GardenBannerData, type GardenKudos, type GardenMember } from "./data";
 
 async function readRows<Row>(
@@ -25,6 +26,24 @@ async function readRows<Row>(
 export async function loadGarden(slug: string) {
   const { supabase, workspace, me } = await getViewerContext(slug);
   const now = new Date().toISOString();
+  async function readBanner() {
+    const columns = "id, message, tone, link_url, updated_at";
+    // Admins can read inactive banners, so apply the live window here too.
+    const query = (select: string) =>
+      supabase
+        .from("banners")
+        .select(select)
+        .eq("workspace_id", workspace.id)
+        .eq("active", true)
+        .or(`starts_at.is.null,starts_at.lte.${now}`)
+        .or(`ends_at.is.null,ends_at.gt.${now}`)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle<GardenBannerData>();
+    const result = await query(`${columns}, material`);
+    const { data } = result.error ? await query(columns) : result;
+    return data && { ...data, material: bannerMaterial(data.material) };
+  }
   const [members, kudos, banner] = await Promise.all([
     readRows<GardenMember>((from, to) =>
       supabase
@@ -46,19 +65,7 @@ export async function loadGarden(slug: string) {
         .order("id")
         .range(from, to),
     ),
-    // RLS already hides inactive banners from everyone but admins, who can read them all, so
-    // the window is filtered here too. A banner must never break the garden: an error is no banner.
-    supabase
-      .from("banners")
-      .select("id, message, tone, link_url, updated_at")
-      .eq("workspace_id", workspace.id)
-      .eq("active", true)
-      .or(`starts_at.is.null,starts_at.lte.${now}`)
-      .or(`ends_at.is.null,ends_at.gt.${now}`)
-      .order("updated_at", { ascending: false })
-      .limit(1)
-      .maybeSingle<GardenBannerData>()
-      .then(({ data }) => data),
+    readBanner(),
   ]);
 
   return {

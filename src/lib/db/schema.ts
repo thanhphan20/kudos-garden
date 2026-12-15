@@ -108,6 +108,7 @@ export const banners = pgTable("banners", {
     .notNull()
     .references(() => workspaces.id),
   message: text("message").notNull(),
+  material: text("material").$type<"straw" | "wood" | "hedge" | "flowers">().default("straw").notNull(),
   tone: text("tone").$type<"info" | "success" | "warning">().default("info").notNull(),
   linkUrl: text("link_url"),
   active: boolean("active").default(false).notNull(),
