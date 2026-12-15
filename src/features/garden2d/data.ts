@@ -14,6 +14,14 @@ export type GardenKudos = {
   created_at: string;
 };
 
+export type GardenBannerData = {
+  id: string;
+  message: string;
+  tone: "info" | "success" | "warning";
+  link_url: string | null;
+  updated_at: string;
+};
+
 export function groupKudosByMember(kudos: readonly GardenKudos[]) {
   const grouped = new Map<string, GardenKudos[]>();
   const newestFirst = [...kudos].sort(

@@ -62,6 +62,8 @@ export const members = pgTable("members", {
     .references(() => islands.id),
   palette: jsonb("palette").$type<string[]>().notNull(),
   hidden: boolean("hidden").default(false).notNull(),
+  // Set by an admin; a banned member cannot give kudos or rejoin as a new member.
+  bannedAt: timestamp("banned_at", { withTimezone: true }),
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
@@ -97,4 +99,24 @@ export const seenMarks = pgTable("seen_marks", {
     .primaryKey()
     .references(() => members.id),
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull(),
+});
+
+// The announcement banner shown in a garden. Bounds (length, tone, http(s) link) are CHECKs in 0005.
+export const banners = pgTable("banners", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  workspaceId: uuid("workspace_id")
+    .notNull()
+    .references(() => workspaces.id),
+  message: text("message").notNull(),
+  tone: text("tone").$type<"info" | "success" | "warning">().default("info").notNull(),
+  linkUrl: text("link_url"),
+  active: boolean("active").default(false).notNull(),
+  startsAt: timestamp("starts_at", { withTimezone: true }),
+  endsAt: timestamp("ends_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
 });

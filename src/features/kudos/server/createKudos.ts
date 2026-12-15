@@ -14,6 +14,7 @@ export type CreateKudosInput = z.infer<typeof inputSchema>;
 
 const MESSAGES: Record<string, string> = {
   NOT_MEMBER: "You are not a member of this garden.",
+  BANNED: "You can no longer send thanks in this garden.",
   BAD_TARGET: "That person is not in this garden.",
   SELF_KUDOS: "You can't thank yourself.",
   NOTE_TOO_LONG: "Keep the note to 80 characters.",
