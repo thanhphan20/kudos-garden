@@ -64,6 +64,13 @@
       "when": 1797341465811,
       "tag": "0008_banner_material",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797344668723,
+      "tag": "0009_moderation",
+      "breakpoints": true
     }
   ]
 }
