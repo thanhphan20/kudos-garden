@@ -36,7 +36,9 @@ function BannerDate({ value }: { value: string | null }) {
 
 export default async function AdminBannerPage({
   searchParams,
-}: PageProps<"/admin/banner">) {
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { supabase, workspace } = await requireAdmin();
   const { page: pageParam } = await searchParams;
   const requestedPage =
