@@ -81,23 +81,15 @@
 }
 
 .card :global(form [role="alert"]) {
-  position: absolute;
-  right: 0;
-  bottom: 48px;
-  left: 0;
-  overflow: hidden;
   margin: 0;
   color: var(--alarm);
   font-size: 13px;
   line-height: 20px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .card :global(form .btn) {
   width: 100%;
   min-height: 44px;
-  margin-top: 40px;
 }
 
 .backLink {

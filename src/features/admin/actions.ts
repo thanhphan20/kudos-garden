@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { captchaError, turnstileSiteKey } from "@/lib/turnstile";
 
 export type LoginState = { error: string | null };
 
@@ -18,10 +19,17 @@ export async function signInAction(_: LoginState, formData: FormData): Promise<L
     password: formData.get("password"),
   });
   if (!parsed.success) return { error: "Enter your email and password." };
+  const token = formData.get("captchaToken");
+  const captchaToken = turnstileSiteKey && typeof token === "string" ? token : undefined;
+  if (turnstileSiteKey && !captchaToken) return { error: captchaError };
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword(parsed.data);
+  const { error } = await supabase.auth.signInWithPassword({
+    ...parsed.data,
+    ...(captchaToken && { options: { captchaToken } }),
+  });
   if (error) {
+    if (error.code === "captcha_failed") return { error: captchaError };
     return {
       error:
         error.code === "invalid_credentials"

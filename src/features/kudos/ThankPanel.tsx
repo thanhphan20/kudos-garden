@@ -4,6 +4,7 @@ import { useActionState, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import { Button, Combobox, Dialog, type ComboboxOption } from "@/components/ui";
+import { FormHoneypot, useFormSpamCheck } from "@/components/ui/FormSpamCheck";
 import { GardenNotice, ThankTrigger } from "@/components/ui/GardenChrome";
 import { JoinPrompt } from "@/features/workspace/JoinPrompt";
 import { thankAction, type ThankResult } from "./actions";
@@ -28,6 +29,8 @@ const kinds = [
     description: "Grows a sunflower or a beanstalk. Two a week.",
   },
 ];
+
+type ThankSubmission = { formData: FormData; drop: boolean };
 
 export function ThankPanel({
   slug,
@@ -118,9 +121,9 @@ export function ThankDialog({
   const [notice, setNotice] = useState("");
   const [result, submit, pending] = useActionState<
     ThankResult | null,
-    FormData
-  >(async (_previous, formData) => {
-    const next = await plant(formData).catch(() => ({
+    ThankSubmission
+  >(async (_previous, { formData, drop }) => {
+    const next = drop ? { ok: true as const } : await plant(formData).catch(() => ({
       ok: false as const,
       error: "Couldn’t plant it. Check your connection and try again.",
     }));
@@ -192,7 +195,7 @@ function ThankForm({
 }: {
   options: ComboboxOption[];
   defaultToId?: string;
-  submit: (formData: FormData) => void;
+  submit: (submission: ThankSubmission) => void;
   pending: boolean;
   error?: string;
   demoClaude: boolean;
@@ -201,6 +204,7 @@ function ThankForm({
   const [note, setNote] = useState("");
   const [kind, setKind] = useState("thanks");
   const [recipientError, setRecipientError] = useState(false);
+  const shouldDrop = useFormSpamCheck();
   const recipient = options.find((option) => option.value === recipientId);
 
   return (
@@ -208,7 +212,7 @@ function ThankForm({
       <form
         id="thank-form"
         hidden={pending}
-        action={submit}
+        action={(formData) => submit({ formData, drop: shouldDrop(formData) })}
         onSubmit={(event) => {
           if (recipient) return;
           event.preventDefault();
@@ -216,6 +220,7 @@ function ThankForm({
           document.getElementById("t-q")?.focus();
         }}
       >
+        <FormHoneypot />
         <p className="lede">
           Their flower blooms as soon as it’s planted.
           {demoClaude && " Claude picks one to suit their plot."}
