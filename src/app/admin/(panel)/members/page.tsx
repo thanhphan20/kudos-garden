@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { Button, Panel } from "@/components/ui";
 import { requireAdmin } from "@/features/admin/auth";
+import { DeleteMemberDialog } from "@/features/admin/members/DeleteMemberDialog";
 import { MemberDialog } from "@/features/admin/members/MemberDialog";
 import {
   MergeDialog,
@@ -198,6 +199,20 @@ export default async function AdminMembersPage({
                               View kudos
                             </Link>
                             <MemberDialog member={member} isOwner={isOwner} />
+                            {/* Only an owner removes an admin or owner; the database checks it too. */}
+                            {(isOwner || member.role === "member") &&
+                              (member.deleted_at ? (
+                                <>
+                                  <DeleteMemberDialog member={member} mode="restore" />
+                                  {member.role !== "owner" &&
+                                    totals &&
+                                    (totals[member.id]?.total ?? 0) === 0 && (
+                                      <DeleteMemberDialog member={member} mode="purge" />
+                                    )}
+                                </>
+                              ) : (
+                                <DeleteMemberDialog member={member} mode="delete" />
+                              ))}
                           </div>
                         </td>
                       </tr>

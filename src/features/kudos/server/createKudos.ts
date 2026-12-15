@@ -21,6 +21,9 @@ const MESSAGES: Record<string, string> = {
   GIVE_LIMIT: "You've given all your thanks for today.",
   RECEIVE_LIMIT: "Their plot is full for today. Try again tomorrow.",
   SHOUT_LIMIT: "You've used all your shout-outs this week.",
+  BLOCKED_WORDS: "Your note has a word that isn't allowed here. Please reword it.",
+  SLOW_DOWN: "Slow down a little. Try again in a minute.",
+  DUPLICATE_KUDOS: "You already sent them this note today. Write something new.",
 };
 
 const fail = (code: string) => ({

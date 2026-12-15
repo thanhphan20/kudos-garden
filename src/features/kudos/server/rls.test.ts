@@ -64,8 +64,15 @@ async function workspace(rules: object = {}, size = 4) {
   return { ws, island, members };
 }
 
-const give = (user: string | null, ws: string, to: string, kind = "thanks", note: string | null = null) =>
-  as(user, "select * from create_kudos($1, $2, $3, $4, $5)", [ws, to, kind, note, { species: "daisy" }]);
+// The burst limit (3 per minute) is tested in moderation.test.ts: here, kudos from the last
+// minute are aged just past it first, so tests can create as many as the daily limits allow.
+const give = async (user: string | null, ws: string, to: string, kind = "thanks", note: string | null = null) => {
+  await db.query(
+    "update kudos set created_at = created_at - interval '61 seconds' where workspace_id = $1 and created_at > now() - interval '60 seconds'",
+    [ws],
+  );
+  return as(user, "select * from create_kudos($1, $2, $3, $4, $5)", [ws, to, kind, note, { species: "daisy" }]);
+};
 
 const backdate = (ws: string, unit: "day" | "week") =>
   db.query(

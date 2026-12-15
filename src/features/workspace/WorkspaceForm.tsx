@@ -10,6 +10,7 @@ import { createClient } from "@/lib/supabase/client";
 const messages: Record<string, string> = {
   INVALID_INVITE: "This invite link is not valid. Ask your team for a new one.",
   INVALID_NAME: "Please enter your name.",
+  BLOCKED_WORDS: "That name has a word that isn't allowed here. Please choose another.",
 };
 
 /** Joins the garden an invite code belongs to. */

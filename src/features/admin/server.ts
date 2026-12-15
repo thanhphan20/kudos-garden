@@ -19,6 +19,11 @@ const MESSAGES: Record<string, string> = {
   INVALID_NAME: "Enter a name of 1 to 40 characters.",
   NOT_DELETED: "Only deleted kudos can be removed for good. Delete them first.",
   TOO_MANY: "Select at most 500 at a time.",
+  SELF_DELETE: "You can't delete yourself.",
+  ALREADY_ACTIVE: "This person has already rejoined, so they can't be restored.",
+  MEMBER_NOT_DELETED: "Delete this member first.",
+  MEMBER_IS_OWNER: "An owner can't be deleted permanently.",
+  MEMBER_HAS_KUDOS: "This member has kudos, so they can only be deleted, not removed for good.",
 };
 
 const fail = (message: string): { ok: false; error: string } => ({
@@ -176,6 +181,8 @@ export const setMemberSchema = z.object({
   banned: z.boolean().nullish(),
 });
 export const mergeMembersSchema = z.object({ keepId: uuid, removeId: uuid });
+export const setMemberDeletedSchema = z.object({ id: uuid, deleted: z.boolean() });
+export const purgeMemberSchema = z.object({ id: uuid });
 
 export type AdminMember = {
   id: string;
@@ -206,6 +213,31 @@ export async function adminSetMember(
   return error ? fail(error.message) : { ok: true, data: null };
 }
 
+/** Soft delete (`deleted: true`) or restore. Their kudos stay as they are. */
+export async function adminSetMemberDeleted(
+  supabase: SupabaseClient,
+  input: z.input<typeof setMemberDeletedSchema>,
+): Promise<AdminResult> {
+  const parsed = setMemberDeletedSchema.safeParse(input);
+  if (!parsed.success) return invalid(parsed.error);
+  const { error } = await supabase.rpc("admin_set_member_deleted", {
+    p_id: parsed.data.id,
+    p_deleted: parsed.data.deleted,
+  });
+  return error ? fail(error.message) : { ok: true, data: null };
+}
+
+/** Permanent. Only a deleted member who is not an owner and has no kudos. */
+export async function adminPurgeMember(
+  supabase: SupabaseClient,
+  input: z.input<typeof purgeMemberSchema>,
+): Promise<AdminResult> {
+  const parsed = purgeMemberSchema.safeParse(input);
+  if (!parsed.success) return invalid(parsed.error);
+  const { error } = await supabase.rpc("admin_purge_member", { p_id: parsed.data.id });
+  return error ? fail(error.message) : { ok: true, data: null };
+}
+
 /** Moves `removeId`'s kudos to `keepId`, then soft-deletes `removeId`. */
 export async function adminMergeMembers(
   supabase: SupabaseClient,
@@ -231,6 +263,75 @@ export async function listAdminMembers(
     .rpc("admin_list_members", { p_workspace: workspaceId })
     .range(offset, offset + limit - 1);
   return error ? fail(error.message) : { ok: true, data: data ?? [] };
+}
+
+// ───────── blocked words ─────────
+// A plain table behind admin-only RLS (migration 0009); the database matches them, see contains_blocked_word.
+
+const wordError = "Enter words of 1 to 40 characters.";
+export const blockedWordSchema = z.string().trim().toLowerCase().min(1, wordError).max(40, wordError);
+export const addBlockedWordsSchema = z.object({
+  words: z.array(blockedWordSchema).min(1, "Enter at least one word.").max(100, "Add at most 100 words at a time."),
+});
+export const removeBlockedWordSchema = z.object({ word: blockedWordSchema });
+
+/** Words separated by commas or new lines, without repeats. */
+export function splitBlockedWords(text: string) {
+  return [...new Set(text.split(/[,\n\r]+/).map((word) => word.trim().toLowerCase()).filter(Boolean))];
+}
+
+export type BlockedWord = { word: string; created_at: string };
+
+const blockedWordFailure = (error: { code: string; message: string }) =>
+  error.code === "42501" ? fail("FORBIDDEN") : error.code === "23514" ? { ok: false as const, error: wordError } : fail(error.message);
+
+export async function listBlockedWords(
+  supabase: SupabaseClient,
+  workspaceId: string,
+  { search = "", limit = 50, offset = 0 }: { search?: string; limit?: number; offset?: number } = {},
+): Promise<({ ok: true; data: BlockedWord[]; total: number }) | { ok: false; error: string }> {
+  let query = supabase
+    .from("blocked_words")
+    .select("word, created_at", { count: "exact" })
+    .eq("workspace_id", workspaceId);
+  // % and _ are wildcards in ilike, and \ escapes them.
+  if (search) query = query.ilike("word", `%${search.replace(/[\\%_]/g, "\\$&")}%`);
+  const { data, error, count } = await query.order("word").range(offset, offset + limit - 1);
+  if (error?.code === "PGRST103" && offset > 0) return { ok: true, data: [], total: count ?? 0 };
+  return error ? blockedWordFailure(error) : { ok: true, data: data ?? [], total: count ?? 0 };
+}
+
+/** Words already on the list are skipped. `data` is how many were new. */
+export async function addBlockedWords(
+  supabase: SupabaseClient,
+  workspaceId: string,
+  input: z.input<typeof addBlockedWordsSchema>,
+): Promise<AdminResult<number>> {
+  const parsed = addBlockedWordsSchema.safeParse(input);
+  if (!parsed.success) return invalid(parsed.error);
+  const { data, error } = await supabase
+    .from("blocked_words")
+    .upsert(
+      [...new Set(parsed.data.words)].map((word) => ({ workspace_id: workspaceId, word })),
+      { onConflict: "workspace_id,word", ignoreDuplicates: true },
+    )
+    .select("word");
+  return error ? blockedWordFailure(error) : { ok: true, data: data.length };
+}
+
+export async function removeBlockedWord(
+  supabase: SupabaseClient,
+  workspaceId: string,
+  input: z.input<typeof removeBlockedWordSchema>,
+): Promise<AdminResult> {
+  const parsed = removeBlockedWordSchema.safeParse(input);
+  if (!parsed.success) return invalid(parsed.error);
+  const { error } = await supabase
+    .from("blocked_words")
+    .delete()
+    .eq("workspace_id", workspaceId)
+    .eq("word", parsed.data.word);
+  return error ? blockedWordFailure(error) : { ok: true, data: null };
 }
 
 // ───────── banner ─────────
