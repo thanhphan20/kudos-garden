@@ -43,7 +43,7 @@ function tf(g, o = {}) {
 }
 const box = (w, h, d, o) => tf(new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0), o);
 const boxC = (w, h, d, o) => tf(new THREE.BoxGeometry(w, h, d), o);
-const cyl = (r, h, o, sides = 12, top = null) => tf(new THREE.CylinderGeometry(top ?? r, r, h, sides).translate(0, h / 2, 0), o);
+const cyl = (r, h, o, sides = 12, top: number | null = null) => tf(new THREE.CylinderGeometry(top ?? r, r, h, sides).translate(0, h / 2, 0), o);
 const cone = (r, h, o, sides = 10) => tf(new THREE.ConeGeometry(r, h, sides).translate(0, h / 2, 0), o);
 const ball = (r, o, w = 12, h = 8) => tf(new THREE.SphereGeometry(r, w, h), o);
 function prismGeo(pts, depth, o) {

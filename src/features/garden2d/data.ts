@@ -22,6 +22,10 @@ export type GardenBannerData = {
   updated_at: string;
 };
 
+export function bannerHref(url: string | null) {
+  return url && /^https?:\/\//i.test(url) ? url : null;
+}
+
 export function groupKudosByMember(kudos: readonly GardenKudos[]) {
   const grouped = new Map<string, GardenKudos[]>();
   const newestFirst = [...kudos].sort(

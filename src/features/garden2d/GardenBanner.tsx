@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { GardenIcon } from "@/components/ui/GardenIcon";
-import type { GardenBannerData } from "./data";
+import { bannerHref, type GardenBannerData } from "./data";
 
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
@@ -37,10 +37,7 @@ export function GardenBanner({
   );
   if (!banner || dismissed) return null;
 
-  const safeLink =
-    banner.link_url && /^https?:\/\//i.test(banner.link_url)
-      ? banner.link_url
-      : null;
+  const safeLink = bannerHref(banner.link_url);
   return (
     <aside
       className="garden-banner panel-surface"

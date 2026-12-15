@@ -29,8 +29,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { NoWebGL, PlotTag } from "@/components/ui/GardenChrome";
 import {
+  bannerHref,
   flowerCount,
   groupKudosByMember,
+  type GardenBannerData,
   type GardenKudos,
   type GardenMember,
 } from "../garden2d/data";
@@ -42,6 +44,7 @@ import { loadMood, useGarden3DStore, useGardenReducedMotion } from "./store";
 export type Garden3DProps = {
   members: GardenMember[];
   kudos: GardenKudos[];
+  banner?: GardenBannerData | null;
   selectedId?: string;
   onSelectPlot: (memberId: string, trigger?: HTMLElement) => void;
   onHoverFlower?: (kudosId: string | null) => void;
@@ -51,6 +54,7 @@ export type Garden3DProps = {
 export default function Garden3D({
   members,
   kudos,
+  banner = null,
   selectedId,
   onSelectPlot,
   onHoverFlower,
@@ -116,6 +120,7 @@ export default function Garden3D({
     () => stage.current?.setData(buildModel(members, kudos, Date.now())),
     [members, kudos],
   );
+  useEffect(() => stage.current?.setBanner(banner), [banner]);
   useEffect(() => stage.current?.select(selectedId ?? null), [selectedId]);
   useEffect(() => {
     const apply = () =>
@@ -128,12 +133,26 @@ export default function Garden3D({
   }, [mood]);
 
   const plots = members.filter((member) => !member.hidden);
+  const href = bannerHref(banner?.link_url ?? null);
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-white text-ink">
       <div ref={host} className="absolute inset-0" />
       <NoWebGL visible={failed} />
       <PlotTag ref={tag} />
+      {banner &&
+        (href ? (
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener"
+            className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-1/2 focus:z-10 focus:w-max focus:max-w-[90%] focus:-translate-x-1/2 focus:border focus:border-ink focus:bg-white focus:px-3 focus:py-2"
+          >
+            {banner.message}
+          </a>
+        ) : (
+          <p className="sr-only">{banner.message}</p>
+        ))}
       <nav aria-label="Garden plots">
         <ul>
           {plots.map((member) => (
