@@ -102,7 +102,7 @@ export type Stage = {
   setMood(name: MoodName): void;
   dispose(): void;
 };
-export type AnimalPreview = { total?: number; focus?: Animal | "island" };
+export type AnimalPreview = { focus?: Animal | "island" };
 
 export function createStage(
   host: HTMLElement,
@@ -142,7 +142,6 @@ export function createStage(
   const animals = new GardenAnimals(garden.root);
   const night = createNight(scene);
   const sky = createSky(scene);
-  let previewTotal: number | undefined;
   let mood: MoodName | null = null;
   let shown: Mood = MOODS.day;
   let fade: { from: Mood; k: number } | null = null;
@@ -234,18 +233,13 @@ export function createStage(
 
   function syncAnimals() {
     if (!synced) return;
-    const total = previewTotal ?? synced.flowers.length;
-    animals.sync(synced, garden.islands, garden.life.headsByPlot, total);
+    animals.sync(synced, garden.islands, garden.life.headsByPlot);
   }
 
   // /dev/garden3d: "Find animal" and "Whole island"
   if (process.env.NODE_ENV === "development") {
     canvas.addEventListener("garden-animal-preview", (event) => {
-      const { total, focus } = (event as CustomEvent<AnimalPreview>).detail;
-      if (total !== undefined) {
-        previewTotal = total;
-        syncAnimals();
-      }
+      const { focus } = (event as CustomEvent<AnimalPreview>).detail;
       if (focus === "island") frameAll(state.calm ? 0 : 0.7);
       else if (focus) {
         const subject = animals.subject(focus);

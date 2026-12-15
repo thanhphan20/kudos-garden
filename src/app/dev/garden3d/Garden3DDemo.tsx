@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   groupKudosByMember,
   type GardenKudos,
@@ -11,7 +11,7 @@ import { RNG } from "../../../features/garden3d/engine/rng";
 import type { AnimalPreview } from "../../../features/garden3d/stage";
 import { MOOD_NAMES } from "../../../features/garden3d/engine/moods";
 import { setMood, useGarden3DStore } from "../../../features/garden3d/store";
-import { ANIMALS, unlockedAnimals } from "../../../features/garden3d/unlocks";
+import { ANIMALS } from "../../../features/garden3d/unlocks";
 import { PlotPanel } from "../../../features/plots/PlotPanel";
 import { randomFlower } from "../../../lib/ai/flower";
 import { GardenZoomControls } from "../../../components/ui/GardenOverlays";
@@ -54,10 +54,7 @@ const person = (i: number): GardenMember => ({
   hidden: false,
 });
 
-/** Flower totals that show each level of unlocks (and the 500 we measure). */
-const TOTALS = [0, 30, 60, 100, 500];
-/** Flowers in the first person's plot, to show each milestone. */
-const FIRST_PLOT = [10, 25, 50];
+const TOTALS = [0, 500];
 
 /** 30 visible people, plus a hidden one whose spot stays lawn. */
 const fakeMembers = () =>
@@ -93,46 +90,6 @@ function fakeKudos(
   });
 }
 
-/** Frames the garden actually drew (each draws once to the screen); 0 = asleep. */
-function Fps() {
-  const ref = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    let frames = 0;
-    let since = performance.now();
-    // Count animation frames in which something cleared the canvas: every
-    // render of the garden does.
-    const proto = WebGL2RenderingContext.prototype;
-    const clear = proto.clear;
-    let drew = false;
-    proto.clear = function (mask) {
-      drew = true;
-      clear.call(this, mask);
-    };
-    let raf = requestAnimationFrame(function count() {
-      if (drew) frames++;
-      drew = false;
-      raf = requestAnimationFrame(count);
-    });
-    const timer = window.setInterval(() => {
-      const now = performance.now();
-      const fps = Math.round((frames * 1000) / (now - since));
-      if (ref.current) ref.current.textContent = fps ? `${fps} fps` : "idle";
-      frames = 0;
-      since = now;
-    }, 1000);
-    return () => {
-      proto.clear = clear;
-      cancelAnimationFrame(raf);
-      window.clearInterval(timer);
-    };
-  }, []);
-  return (
-    <span ref={ref} id="fps" className="tabular-nums">
-      measuring…
-    </span>
-  );
-}
-
 /** Stand-in for the real flower tooltip, to check the position in the store. */
 function Tip({ kudos }: { kudos: GardenKudos[] }) {
   const hovered = useGarden3DStore((state) => state.hovered);
@@ -153,13 +110,10 @@ const button = "border border-ink bg-white/85 px-3 py-2";
 
 export default function Garden3DDemo() {
   const [members, setMembers] = useState(fakeMembers);
-  const [{ total, first }, setFlowers] = useState<{
-    total: number;
-    first: number | null;
-  }>({ total: 500, first: null });
+  const [total, setTotal] = useState(0);
   const kudos = useMemo(
-    () => fakeKudos(members, total, first),
-    [members, total, first],
+    () => fakeKudos(members, total, null),
+    [members, total],
   );
   const [selectedId, setSelectedId] = useState<string>();
   const [paused, setPaused] = useState(false);
@@ -167,7 +121,6 @@ export default function Garden3DDemo() {
   const plotMember = members.find((member) => member.id === selectedId);
   const garden = useRef<HTMLElement>(null);
   const mood = useGarden3DStore((state) => state.mood);
-  const species = unlockedAnimals(total);
 
   function preview(detail: AnimalPreview) {
     garden.current
@@ -197,36 +150,16 @@ export default function Garden3DDemo() {
           {members.filter((m) => !m.hidden).length} people, {kudos.length}{" "}
           flowers
         </span>
-        <div role="group" aria-label="Total flowers" className="flex gap-1">
+        <div role="group" aria-label="Garden size" className="flex gap-1">
           {TOTALS.map((n) => (
             <button
               key={n}
               type="button"
               className={`${button} aria-pressed:bg-ink aria-pressed:text-white`}
-              aria-pressed={first === null && total === n}
-              onClick={() => setFlowers({ total: n, first: null })}
+              aria-pressed={total === n}
+              onClick={() => setTotal(n)}
             >
               {n}
-            </button>
-          ))}
-        </div>
-        <div
-          role="group"
-          aria-label="Flowers in the first plot"
-          className="flex gap-1"
-        >
-          {FIRST_PLOT.map((n) => (
-            <button
-              key={n}
-              type="button"
-              className={`${button} aria-pressed:bg-ink aria-pressed:text-white`}
-              aria-pressed={first === n}
-              onClick={() => {
-                setFlowers({ total: Math.max(total, n), first: n });
-                setSelectedId(members[0]!.id);
-              }}
-            >
-              Plot {n}
             </button>
           ))}
         </div>
@@ -270,9 +203,9 @@ export default function Garden3DDemo() {
             }}
           >
             <option value="" disabled>
-              {species.length ? "Choose a species" : "None unlocked"}
+              Choose a species
             </option>
-            {species.map((animal) => (
+            {ANIMALS.map((animal) => (
               <option key={animal} value={animal}>
                 {animal}
               </option>
@@ -305,7 +238,6 @@ export default function Garden3DDemo() {
         >
           {paused ? "Play motion" : "Pause motion"}
         </button>
-        <Fps />
       </div>
       {plotOpen && plotMember && (
         <PlotPanel

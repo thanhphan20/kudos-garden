@@ -12,7 +12,7 @@ import { hashStr } from "./rng";
 import { BED_N, BED_SPOTS, BED_W, LOT, MAX_PLOTS, PATH_W, TILE, lotCells, lotCentre, ringFor } from "../layout";
 import { bedRects, lotLayout, ROOM, toolSpots } from "../placement";
 import { emptyLights, stringLights } from "./light-layout";
-import { plotMilestones } from "../unlocks";
+import { PLOT_MILESTONES } from "../unlocks";
 import { addSignText, buildSignPost } from "./signs";
 import { buildBirdbath, buildGnome, buildPorchLight, buildScarecrow, buildTool } from "./props";
 
@@ -254,7 +254,10 @@ function keepsakesFor(p) {
   const givers = [];
   for (const s of p.seeds.slice().sort((a, b) => a.at - b.at)) if (s.from && !givers.includes(s.from)) givers.push(s.from);
   const n = p.count ?? p.seeds.length, golden = Math.min(3, p.seeds.filter(s => s.golden).length);
-  const have = [...KEEPSAKES.filter(([at]) => n >= at).map(([, what]) => what), ...plotMilestones(n)];
+  const have = [
+    ...KEEPSAKES.filter(([at]) => n >= at).map(([, what]) => what),
+    ...PLOT_MILESTONES,
+  ];
   const beds = clamp(p.beds || 1, 1, MAX_PLOTS), name = p.name || '';
   return { beds, name, givers: givers.slice(0, 10), have, golden, key: beds + '|' + givers.slice(0, 10).join(',') + '|' + have.join(',') + '|' + golden + '|' + name };
 }

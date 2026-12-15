@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { windmillSpot } from "../../placement";
-import { ANIMALS, unlockedAnimals, unlockedDecor, type Animal } from "../../unlocks";
+import { ANIMALS, type Animal } from "../../unlocks";
 import { Batches } from "../batches";
 import { personMat } from "../kit";
 import { gouacheMaterial } from "../look";
@@ -461,9 +461,7 @@ export class GardenAnimals {
     model: { islands: IslandModel[] },
     sources: Map<string, { scenery: Scenery; nav: Nav; centre?: { solidMesh?: THREE.Mesh } | null }>,
     heads: Map<string, Point[]>,
-    total: number,
   ) {
-    const unlocked = unlockedAnimals(total);
     for (const [tid, site] of this.islands) {
       const source = sources.get(tid),
         island = model.islands.find((i) => i.tid === tid);
@@ -473,18 +471,16 @@ export class GardenAnimals {
         source.scenery === site.scenery &&
         source.nav === site.nav &&
         island.ox === site.ox &&
-        island.oz === site.oz &&
-        unlocked.length
+        island.oz === site.oz
       )
         continue;
       for (const pop of site.population.values()) pop.dispose();
       this.islands.delete(tid);
     }
-    if (!unlocked.length) return;
     for (const island of model.islands) {
       const { tid, ox, oz } = island;
       const seed = `island:${island.ring}:${island.wild}:${tid}`;
-      const counts = spawnCounts(total, seed);
+      const counts = spawnCounts(seed);
       const source = sources.get(tid);
       if (!source) continue;
       let site = this.islands.get(tid);
@@ -525,13 +521,11 @@ export class GardenAnimals {
       const perches = [...site.fences, ...habitat.trees];
       const open = perches.filter((p) => !homes.slice(0, counts.owls).includes(p));
       const lookout = site;
-      // the windmill, once it is built, and the tallest tree there is
+      // the windmill and the tallest tree there is
       const eaglePerches = () => {
         const out: Point[] = [];
-        if (unlockedDecor(lookout.island.flowers).includes("windmill")) {
-          const { x, z } = windmillSpot(tid, lookout.island.wild);
-          out.push([x, 5.35, z]);
-        }
+        const { x, z } = windmillSpot(tid, lookout.island.wild);
+        out.push([x, 5.35, z]);
         const top = topOf(lookout.tree(), ox, oz, -0.3, 0.2);
         if (top) out.push([-0.3, top - 0.08, 0.2]);
         return out;
