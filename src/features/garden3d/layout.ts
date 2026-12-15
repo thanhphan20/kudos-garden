@@ -9,6 +9,8 @@ export const BED_W = BED_N * TILE;
 export const LOT = 13.4;
 
 export const PATH_W = 1.5;
+export const SQUARE_R = 5.7;
+export const SQUARE_LAMPS = [[3.4, 3.4], [-3.4, 3.4], [3.4, -3.4], [-3.4, -3.4]];
 
 export const lotCentre = (a: number, b: number) => [a * LOT, b * LOT] as const;
 

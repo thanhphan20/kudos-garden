@@ -228,11 +228,12 @@ class Plot {
   setKeepsakes(p, animate) {
     this.tid = p.tid;
     const k = keepsakesFor(p);
-    const key = k.key;
+    const riverRow = this.b === -1 || this.b === 0 ? this.b : undefined;
+    const key = `${k.key}:${riverRow ?? ""}`;
     if (key === this.keepKey) return;
     this.keepKey = key;
     if (this.keep) this.keep.dispose();
-    this.keep = buildKeepsakes(k, this.pid);
+    this.keep = buildKeepsakes(k, this.pid, riverRow);
     this.group.add(this.keep.group);
     if (animate && this.keepKey0 !== undefined) { this.keep.setReveal(0, this.sweepCentre()); this.keepT = -0.2; }
     else { this.keep.setReveal(1); this.keepT = null; }
@@ -262,7 +263,7 @@ const paintStyle = hex => {
   if (!_keepStyles.has(hex)) _keepStyles.set(hex, { solid: { color: hex, shade: 0, fill: 0.96, lit: 0.92, deep: 0.12, flat: 0 }, fill: null, line: { color: 'graphite', width: 0.05, pressure: 0.9, over: 0, overSd: 0.01, again: 0 } });
   return _keepStyles.get(hex);
 };
-function buildKeepsakes(k, pid) {
+function buildKeepsakes(k, pid, row) {
   const S = new Sheet('keep:' + pid + ':' + k.key, { sweep: true, capacity: 4096 });
   const rng = S.rng, has = w => k.have.includes(w);
   const lights = S.lights = emptyLights();
@@ -276,7 +277,7 @@ function buildKeepsakes(k, pid) {
     S.addStatic(cyl(0.2, 0.05, { x, z, sx: 1.15, ry: rng.f() * 3 }, 9), 'stone');
     S.addStatic(cyl(0.065, 0.015, { x, y: 0.05, z }, 8), paintStyle(avColour(g)));
   });
-  const tools = toolSpots(pid, k.beds);
+  const tools = toolSpots(pid, k.beds, row);
   for (const tool of tools) buildTool(S, tool, lights.bulbs);
   const occupied = [...bedRects(k.beds), L.sign, L.scarecrow, ...L.arch, L.greenhouse, ...Object.values(L.keepsakes), ...tools];
   const rim = ROOM - 0.43, size = 0.29;

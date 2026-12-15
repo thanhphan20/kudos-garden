@@ -17,6 +17,7 @@ import { buildDressing, buildVignette } from "./vignettes";
 import { emptyLights } from "./light-layout";
 import { buildPorchLight, buildWindow } from "./props";
 import { planRiver, TRACK_W, WATER_Y } from "../river";
+import { SQUARE_LAMPS, SQUARE_R } from "../layout";
 import { cliffDepth, cutTurf, drawCliffs, drawRiver, floatingRocks, riverMotion } from "./river-island";
 
 // ---- 35-scenery.js
@@ -98,8 +99,6 @@ function teamSquare(S, x, z, block) {
   S.addStatic(merge(pots), 'pot');
   block(x, z, 2.1);
 }
-const SQUARE_R = 5.7;
-const SQUARE_LAMPS = [[3.4, 3.4], [-3.4, 3.4], [3.4, -3.4], [-3.4, -3.4]];
 function postbox(S, x, z) {
   S.addStatic(cyl(0.26, 1.05, { x, z }, 14), 'red');
   S.addStatic(ball(0.27, { x, y: 1.05, z, sy: 0.55 }, 14, 7), 'red');
@@ -193,18 +192,18 @@ function beehives(S, x, z, rng) {
 const GRASS = ['#7fa452', '#93b863', '#6d9443', '#a3c06a'];
 const WILD_HEX = ['#f6f1e4', '#ffd640', '#ee3a2b', '#4b80e6', '#b590ec', '#f79cb3', '#ff9e1c', '#ffffff'];
 const sideOf = (x, y, z, r) => [x + VIEW_R.x * r, y, z + VIEW_R.z * r];
-function grassClump(P, x, z, h, rng) {
+function grassClump(P, x, z, h, rng, y = 0) {
   const n = 4 + rng.int(3);
   for (let i = 0; i < n; i++) {
     const lean = (i / (n - 1) - 0.5) * 0.5 + (rng.f() - 0.5) * 0.12, hh = h * (0.6 + rng.f() * 0.5);
-    P.stroke('crayon', [...sideOf(x, 0, z, lean * 0.15), ...sideOf(x, hh * 0.55, z, lean * 0.55), ...sideOf(x, hh, z, lean)], { width: 0.045, color: rgb(rng.pick(GRASS)), pressure: 0.85, seed: rng.f() * 1000, taper: 1, order0: 0.4, order1: 0.8 });
+    P.stroke('crayon', [...sideOf(x, y, z, lean * 0.15), ...sideOf(x, y + hh * 0.55, z, lean * 0.55), ...sideOf(x, y + hh, z, lean)], { width: 0.045, color: rgb(rng.pick(GRASS)), pressure: 0.85, seed: rng.f() * 1000, taper: 1, order0: 0.4, order1: 0.8 });
   }
 }
-function reed(P, x, z, h, rng) {
+function reed(P, x, z, h, rng, y = 0) {
   const lean = (rng.f() - 0.5) * 0.25;
-  P.stroke('pencil', [x, 0, z, ...sideOf(x, h * 0.6, z, lean * 0.4), ...sideOf(x, h, z, lean)], { width: 0.03, color: rgb('moss'), pressure: 0.9, seed: rng.f() * 1000, taper: 0.8, order0: 0.4, order1: 0.8 });
-  P.stroke('crayon', [...sideOf(x, h * 0.78, z, lean * 0.78), ...sideOf(x, h * 0.93, z, lean * 0.93)], { width: 0.075, color: rgb('#7a4a2a'), pressure: 1, seed: rng.f() * 1000, taper: 0.4, order0: 0.6, order1: 0.9 });
-  P.stroke('crayon', [...sideOf(x, h * 0.3, z, lean * 0.3), ...sideOf(x, h * 0.62, z, lean * 0.3 + 0.16)], { width: 0.035, color: rgb(GRASS[2]), pressure: 0.85, seed: rng.f() * 1000, taper: 1, order0: 0.5, order1: 0.8 });
+  P.stroke('pencil', [x, y, z, ...sideOf(x, y + h * 0.6, z, lean * 0.4), ...sideOf(x, y + h, z, lean)], { width: 0.03, color: rgb('moss'), pressure: 0.9, seed: rng.f() * 1000, taper: 0.8, order0: 0.4, order1: 0.8 });
+  P.stroke('crayon', [...sideOf(x, y + h * 0.78, z, lean * 0.78), ...sideOf(x, y + h * 0.93, z, lean * 0.93)], { width: 0.075, color: rgb('#7a4a2a'), pressure: 1, seed: rng.f() * 1000, taper: 0.4, order0: 0.6, order1: 0.9 });
+  P.stroke('crayon', [...sideOf(x, y + h * 0.3, z, lean * 0.3), ...sideOf(x, y + h * 0.62, z, lean * 0.3 + 0.16)], { width: 0.035, color: rgb(GRASS[2]), pressure: 0.85, seed: rng.f() * 1000, taper: 1, order0: 0.5, order1: 0.8 });
 }
 function wildflower(P, x, z, h, hex, rng) {
   const lean = (rng.f() - 0.5) * 0.18;
@@ -482,17 +481,19 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
       trees(2, ['pine', 'poplar']); grass(10); meadowFlowers(4, ['#ffffff', '#ffd640']);
     }
   }
-  const { frogPads, foam } = drawRiver(S, river, (x, z, r) => {
-    grassClump(P, x, z, r.range(0.37, 0.67), r);
-    if (r.chance(0.78)) reed(P, x, z, r.range(0.85, 1.5), r);
+  const banks = drawRiver(S, river, (x, y, z, r) => {
+    grassClump(P, x, z, r.range(0.48, 0.78), r, y);
+    if (r.chance(0.8)) {
+      for (const dx of [-0.19, 0, 0.20]) reed(P, x + dx, z, r.range(0.75, 1.25), r, y);
+    }
   });
-  out.frogPads = frogPads;
+  out.frogPads = banks.frogPads;
   out.reflections = river.points.filter((p, i) => i > 3 && i < river.points.length - 4 &&
     i % 8 === 3 && !river.bridges.some(b => Math.abs(b.x - p.x) < 1.5)).map(({ x, z, width }) => {
       const angle = Math.atan2(river.at(x + 0.5).z - river.at(x - 0.5).z, 1);
       return [x, WATER_Y + 0.029, z, 2.75, width * 1.38, 0.66, angle];
     });
-  const fall = riverMotion(river, foam), rocks = floatingRocks(half, fall.phase);
+  const fall = riverMotion(river, banks), rocks = floatingRocks(half, fall.phase);
   fall.group.add(rocks.group);
   out.motion = {
     group: fall.group,
