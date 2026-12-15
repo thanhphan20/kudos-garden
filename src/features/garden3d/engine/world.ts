@@ -96,13 +96,14 @@ class Island {
   }
   buildNav(I) {
     const sc = this.scenery, nav = new NavGrid(sc.half);
+    const { river } = sc;
     const lines = [];
     for (let k = -I.ring; k <= I.ring + 1; k++) lines.push((k - 0.5) * LOT);
-    const onPath = (x, z) => lines.some(c => Math.abs(x - c) < PATH_W / 2 || Math.abs(z - c) < PATH_W / 2);
+    const onPath = (x, z) => lines.some(c => Math.abs(x - c) < PATH_W / 2 ||
+      (c !== river.corridor && Math.abs(z - c) < PATH_W / 2));
     nav.each((x, z) => (sc.inside(x, z, 0.9) ? (onPath(x, z) ? 2 : 1) : 0));
-    const { river } = sc;
-    const top = Math.min(...river.points.map(p => p.z - p.width)) - 1;
-    const bottom = Math.max(...river.points.map(p => p.z + p.width)) + 1;
+    const top = Math.min(...river.points.map(p => p.z - p.width - 0.5), ...river.bridges.map(b => b.start));
+    const bottom = Math.max(...river.points.map(p => p.z + p.width + 0.5), ...river.bridges.map(b => b.end));
     nav.deckHeight = (x, z) => z >= top && z <= bottom ? river.deckHeight(x, z) : 0;
     nav.area(-sc.half, top, sc.half, bottom, (x, z, kind) =>
       river.onBridge(x, z) && kind ? 2 : river.blocked(x, z) ? 0 : kind);
