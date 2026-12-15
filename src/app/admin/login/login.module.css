@@ -1,0 +1,124 @@
+.screen {
+  display: flex;
+  min-height: 100dvh;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background: var(--surface, var(--paper));
+}
+
+.card {
+  display: flex;
+  width: 100%;
+  max-width: 400px;
+  flex-direction: column;
+  gap: 24px;
+  border-color: var(--line);
+  background: var(--panel);
+  padding: 32px;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.brand {
+  margin: 0;
+  color: var(--moss);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.title {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+}
+
+.description {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+
+.card :global(form) {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.card :global(form label) {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.card :global(form input) {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  padding: 0 12px;
+  color: var(--ink);
+  font-size: 15px;
+}
+
+.card :global(form input:focus-visible) {
+  border-color: var(--ink);
+  outline: 2px solid var(--clay);
+  outline-offset: 2px;
+}
+
+.card :global(form [role="alert"]) {
+  position: absolute;
+  right: 0;
+  bottom: 48px;
+  left: 0;
+  overflow: hidden;
+  margin: 0;
+  color: var(--alarm);
+  font-size: 13px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card :global(form .btn) {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 40px;
+}
+
+.backLink {
+  align-self: center;
+  color: var(--ink-2);
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.backLink:hover {
+  color: var(--ink);
+}
+
+.backLink:focus-visible {
+  outline: 2px solid var(--clay);
+  outline-offset: 4px;
+}
+
+@media (max-width: 420px) {
+  .card {
+    padding: 24px;
+  }
+}
