@@ -1,220 +1,247 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { bannerMaterial, type BannerMaterial } from "../../garden2d/banner";
 import { bannerHref, type GardenBannerData } from "../../garden2d/data";
-import { fitBannerText } from "./banner-text";
-import { cyl } from "./kit";
-import type { Mood } from "./moods";
-import { PAL } from "./palette";
+import { bannerLawn } from "../banner-lawn";
+import { bannerLetters, BANNER_FONT_SIZE, sampleBanner } from "./banner-text";
+import { ball, box, cyl } from "./kit";
+import {
+  GOUACHE_FRAG,
+  GOUACHE_VERT,
+  gouacheUniforms,
+  STROKE_LAYER,
+} from "./look";
+import { PAL, rgb } from "./palette";
 import { hashStr, RNG } from "./rng";
 import { signFontFamily } from "./signs";
+import { hullMaterial } from "./solid";
 
-const WIDTH = 22;
-const HEIGHT = 7.2;
-const RAIL_Y = 8.7;
-const CLOTH_PIXELS = 320;
-const WOOD_TOP = 352;
-const COLORS = {
-  info: [PAL.card, PAL.rust],
-  success: ["#ecebd2", PAL.moss],
-  warning: ["#ffe6ad", PAL.rust],
-} satisfies Record<GardenBannerData["tone"], [string, string]>;
-
-function paint(
-  canvas: HTMLCanvasElement,
-  banner: GardenBannerData,
-  family: string,
-) {
-  const g = canvas.getContext("2d")!;
-  const w = canvas.width;
-  const [cloth, ink] = COLORS[banner.tone];
-  const rng = new RNG(hashStr("garden banner"));
-
-  g.fillStyle = cloth;
-  g.fillRect(0, 0, w, WOOD_TOP);
-  g.fillStyle = ink;
-  g.fillRect(0, 0, w, 19);
-  g.fillRect(0, CLOTH_PIXELS - 15, w, 15);
-  g.globalAlpha = 0.17;
-  for (let i = 0; i < 3600; i++) {
-    g.fillStyle = rng.chance(0.5) ? ink : PAL.chalk;
-    g.fillRect(
-      rng.f() * w,
-      rng.f() * CLOTH_PIXELS,
-      rng.range(1, 19),
-      rng.range(1, 4),
+function letterPiece(material: BannerMaterial) {
+  const parts: THREE.BufferGeometry[] = [];
+  function add(geometry: THREE.BufferGeometry, color: string) {
+    const [r, g, b] = rgb(color);
+    const colors = new Float32Array(
+      geometry.getAttribute("position").count * 3,
     );
-  }
-  g.globalAlpha = 1;
-  g.strokeStyle = ink;
-  g.lineWidth = 3;
-  g.setLineDash([7, 6]);
-  g.strokeRect(19, 30, w - 38, CLOTH_PIXELS - 58);
-  g.setLineDash([]);
-
-  const lineHeight = 1.07;
-  const { size, lines } = fitBannerText(banner.message, {
-    width: w - 140,
-    height: CLOTH_PIXELS - 84,
-    lineHeight,
-    minSize: 29,
-    maxSize: 95,
-    measure(text, size) {
-      g.font = `700 ${size}px ${family}`;
-      return g.measureText(text).width;
-    },
-  });
-  g.font = `700 ${size}px ${family}`;
-  g.fillStyle = PAL.graphite;
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  lines.forEach((line, row) => {
-    g.fillText(
-      line,
-      w / 2,
-      CLOTH_PIXELS / 2 + (row - (lines.length - 1) / 2) * size * lineHeight,
-    );
-  });
-
-  if (bannerHref(banner.link_url)) {
-    g.strokeStyle = ink;
-    g.lineWidth = 5;
-    g.lineCap = "round";
-    g.beginPath();
-    g.moveTo(w - 71, 281);
-    g.lineTo(w - 47, 257);
-    g.moveTo(w - 65, 257);
-    g.lineTo(w - 47, 257);
-    g.lineTo(w - 47, 275);
-    g.stroke();
+    for (let i = 0; i < colors.length; i += 3) {
+      colors[i] = r;
+      colors[i + 1] = g;
+      colors[i + 2] = b;
+    }
+    geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    parts.push(geometry);
   }
 
-  const wood = g.createLinearGradient(0, 0, w, 0);
-  wood.addColorStop(0, PAL.skinD);
-  wood.addColorStop(0.42, PAL.wood);
-  wood.addColorStop(1, PAL.skinD);
-  g.fillStyle = wood;
-  g.fillRect(0, WOOD_TOP, w, canvas.height - WOOD_TOP);
-  g.globalAlpha = 0.2;
-  for (let i = 0; i < 360; i++) {
-    g.fillStyle = rng.chance(0.5) ? PAL.graphite : PAL.oat;
-    g.fillRect(
-      rng.f() * w,
-      rng.range(WOOD_TOP, canvas.height),
-      rng.range(1, 6),
-      rng.range(6, 50),
-    );
+  switch (material) {
+    case "straw": {
+      add(box(0.94, 0.28, 0.94, {}), PAL.mustard);
+      add(box(0.87, 0.09, 0.86, { x: 0.02, y: 0.25 }), PAL.butter);
+      for (const x of [-0.26, 0.25]) {
+        add(box(0.042, 0.35, 0.96, { x }), PAL.skinC);
+      }
+      const fibers = new RNG(hashStr("straw fibers"));
+      for (let i = 0; i < 8; i++) {
+        add(
+          box(0.027, 0.018, fibers.range(0.19, 0.55), {
+            x: fibers.range(-0.39, 0.39),
+            y: 0.34,
+            z: fibers.range(-0.15, 0.15),
+            ry: fibers.range(-0.2, 0.2),
+          }),
+          i % 2 ? PAL.oat : PAL.wood,
+        );
+      }
+      break;
+    }
+    case "wood":
+      for (const [x, d, color] of [
+        [-0.32, 0.9, PAL.skinC],
+        [0, 1, PAL.wood],
+        [0.32, 0.84, PAL.kraft],
+      ] as const) {
+        add(box(0.31, 0.24, d, { x }), color);
+        add(
+          box(0.025, 0.015, d * 0.68, { x: x + 0.05, y: 0.24, z: 0.04 }),
+          PAL.skinD,
+        );
+        add(
+          box(0.02, 0.014, d * 0.39, { x: x - 0.08, y: 0.24, z: -0.09 }),
+          PAL.oat,
+        );
+      }
+      break;
+    case "hedge":
+      add(ball(0.53, { y: 0.22, sy: 0.52 }, 8, 5), PAL.moss);
+      for (const [x, z, y, color] of [
+        [-0.23, -0.22, 0.33, "#486336"],
+        [0.22, -0.24, 0.31, PAL.olive],
+        [0.22, 0.22, 0.32, "#3e5b33"],
+        [-0.22, 0.22, 0.34, PAL.moss],
+        [0, 0, 0.43, "#698747"],
+      ] as const) {
+        add(ball(0.28, { x, y, z, sy: 0.58 }, 7, 4), color);
+      }
+      break;
+    case "flowers":
+      add(ball(0.52, { y: 0.15, sy: 0.39 }, 8, 5), PAL.moss);
+      for (const [x, z, y, color] of [
+        [-0.25, -0.16, 0.32, PAL.blush],
+        [0.22, -0.23, 0.36, PAL.fig],
+        [0.24, 0.24, 0.29, PAL.heather],
+        [-0.21, 0.23, 0.31, PAL.butter],
+        [0, 0.02, 0.41, PAL.card],
+      ] as const) {
+        add(cyl(0.035, y, { x, z }, 5), PAL.olive);
+        for (let i = 0; i < 5; i++) {
+          const angle = i * Math.PI * 0.4;
+          add(
+            ball(
+              0.096,
+              {
+                x: x + Math.cos(angle) * 0.105,
+                y,
+                z: z + Math.sin(angle) * 0.105,
+                sy: 0.52,
+              },
+              6,
+              4,
+            ),
+            color,
+          );
+        }
+        add(ball(0.065, { x, y: y + 0.03, z, sy: 0.64 }, 6, 4), PAL.mustard);
+      }
+      break;
   }
-  g.globalAlpha = 1;
+  const geometry = mergeGeometries(parts);
+  for (const part of parts) part.dispose();
+  return geometry;
 }
 
 export function createBanner(banner: GardenBannerData, invalidate: () => void) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 1024;
-  canvas.height = 512;
-  const texture = new THREE.CanvasTexture(canvas);
-  // Like the plot signs, the garden renderer uses display values for paint.
-  texture.colorSpace = THREE.NoColorSpace;
-  texture.anisotropy = 4;
-  const family = signFontFamily();
-  function repaint() {
-    paint(canvas, banner, family);
-    texture.needsUpdate = true;
-  }
-  repaint();
-  let disposed = false;
-  document.fonts.load(`700 80px ${family}`, banner.message).then(
-    () => {
-      if (disposed) return;
-      repaint();
-      invalidate();
-    },
-    () => {},
-  );
-
-  const cloth = new THREE.PlaneGeometry(WIDTH, HEIGHT, 16, 3);
-  const clothUv = cloth.getAttribute("uv");
-  const clothPosition = cloth.getAttribute("position");
-  for (let i = 0; i < clothPosition.count; i++) {
-    const u = clothUv.getX(i);
-    const v = clothUv.getY(i);
-    // Keep the top stitched to the rail and leave a slightly uneven hem.
-    clothPosition.setY(
-      i,
-      RAIL_Y - (1 - v) * (HEIGHT + 0.16 * Math.sin(u * 18)),
-    );
-    clothUv.setY(i, 1 - ((1 - v) * CLOTH_PIXELS) / canvas.height);
-  }
-  const postX = WIDTH / 2 + 0.32;
-  const wood: THREE.BufferGeometry[] = [
-    cyl(0.37, RAIL_Y + 0.65, { x: -postX, z: -0.21 }, 7, 0.27),
-    cyl(0.34, RAIL_Y + 0.57, { x: postX, z: -0.21 }, 7, 0.25),
-    cyl(
-      0.18,
-      postX * 2,
-      { x: -postX, y: RAIL_Y, z: -0.08, rz: -Math.PI / 2 },
-      7,
-    ),
-  ];
-  for (const piece of wood) {
-    const uv = piece.getAttribute("uv");
-    for (let i = 0; i < uv.count; i++)
-      uv.setY(i, uv.getY(i) * (1 - WOOD_TOP / canvas.height));
-  }
-  const geometry = mergeGeometries([cloth, ...wood]);
-  const clothVertices = clothPosition.count;
-  for (const part of [cloth, ...wood]) part.dispose();
-  const positions = geometry.getAttribute("position") as THREE.BufferAttribute;
-  positions.setUsage(THREE.DynamicDrawUsage);
-  geometry.computeBoundingBox();
-  const swayClearance = 0.5;
-  geometry.boundingBox!.min.z -= swayClearance;
-  geometry.boundingBox!.max.z += swayClearance;
-  geometry.computeBoundingSphere();
-  geometry.boundingSphere!.radius += swayClearance;
-  const material = new THREE.MeshBasicMaterial({
-    map: texture,
-    side: THREE.DoubleSide,
-  });
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.rotation.y = Math.PI / 4;
+  const mesh = new THREE.Group();
+  mesh.matrixAutoUpdate = false;
   mesh.visible = false;
+  const kind = bannerMaterial(banner.material);
+  const geometry = letterPiece(kind);
+  const material = new THREE.ShaderMaterial({
+    vertexShader: GOUACHE_VERT,
+    fragmentShader: GOUACHE_FRAG,
+    vertexColors: true,
+    uniforms: gouacheUniforms({
+      uFlat: { value: kind === "straw" || kind === "wood" ? 1 : 0.35 },
+      uDeep: { value: 0.16 },
+      uLit: { value: 0.9 },
+    }),
+  });
+  const outline = hullMaterial({ color: "skinD", width: 0.016 });
+  const pick = new THREE.Mesh(
+    new THREE.BoxGeometry(),
+    new THREE.MeshBasicMaterial(),
+  );
+  pick.visible = false;
+  mesh.add(pick);
+  const letters = bannerLetters(banner.message);
+  const family = signFontFamily();
+  let grid = sampleBanner(letters, family);
+  let batches: THREE.InstancedMesh[] = [];
+  let position: [number, number, number] | undefined;
+  let disposed = false;
 
-  let lastWind = 0;
+  function rebuild() {
+    for (const batch of batches) {
+      batch.removeFromParent();
+      batch.dispose();
+    }
+    const fill = new THREE.InstancedMesh(geometry, material, grid.cells.length);
+    const edges = new THREE.InstancedMesh(geometry, outline, grid.cells.length);
+    edges.instanceMatrix = fill.instanceMatrix;
+    edges.layers.set(STROKE_LAYER);
+    const rng = new RNG(hashStr(`banner:${banner.id}`));
+    const piece = new THREE.Object3D();
+    const tint = new THREE.Color();
+    grid.cells.forEach(([column, row], i) => {
+      piece.position.set(
+        column + rng.range(-0.035, 0.035),
+        0,
+        row + rng.range(-0.035, 0.035),
+      );
+      piece.rotation.y = rng.range(-0.19, 0.19);
+      piece.scale.set(
+        rng.range(0.94, 1.08),
+        rng.range(0.88, 1.14),
+        rng.range(0.94, 1.08),
+      );
+      piece.updateMatrix();
+      fill.setMatrixAt(i, piece.matrix);
+      const shade = rng.range(0.85, 1.1);
+      fill.setColorAt(i, tint.setRGB(shade, shade, shade));
+    });
+    batches = [fill, edges];
+    mesh.add(...batches);
+    pick.position.set((grid.width - 1) / 2, 0.27, (grid.height - 1) / 2);
+    pick.scale.set(grid.width, 0.65, grid.height);
+    if (position) place(...position);
+  }
+
+  function place(x: number, z: number, half: number) {
+    position = [x, z, half];
+    const { left, right, back, front } = bannerLawn(half);
+    // Shear the ground grid so its columns stay vertical in the isometric view.
+    const depth = front - back;
+    const row = Math.min(0.9, (depth - 0.45) / grid.height);
+    const column = Math.min(row * 1.09, (right - left - depth) / grid.width);
+    const width = (grid.width - 1) * column;
+    const height = (grid.height - 1) * row;
+    mesh.matrix.set(
+      column,
+      0,
+      row,
+      x + (left + right - width - height) / 2,
+      0,
+      Math.min(column, row) * 0.82,
+      0,
+      0.015,
+      0,
+      0,
+      row,
+      z + (back + front - height) / 2,
+      0,
+      0,
+      0,
+      1,
+    );
+    mesh.visible = grid.cells.length > 0;
+    mesh.updateMatrixWorld(true);
+  }
+
+  rebuild();
+  document.fonts
+    .load(`700 ${BANNER_FONT_SIZE}px ${family}`, letters.join(""))
+    .then(
+      () => {
+        if (disposed) return;
+        grid = sampleBanner(letters, family);
+        rebuild();
+        invalidate();
+      },
+      () => {},
+    );
+
   return {
     mesh,
+    pick,
     href: bannerHref(banner.link_url),
-    place(x: number, z: number, half: number) {
-      const scale = Math.min(1.5, 1 + (half - 35) * 0.008);
-      const inset = 10.7 * scale;
-      mesh.scale.setScalar(scale);
-      mesh.position.set(x + half - inset, 0, z + half - inset);
-      mesh.visible = true;
-      mesh.updateMatrixWorld(true);
-    },
-    light(mood: Mood) {
-      material.color
-        .setRGB(...mood.tint)
-        .multiplyScalar(Math.max(0.92, mood.ambient));
-    },
-    sway(time: number, wind: number) {
-      if (!wind && !lastWind) return;
-      lastWind = wind;
-      for (let i = 0; i < clothVertices; i++) {
-        const x = positions.getX(i);
-        const drop = (RAIL_Y - positions.getY(i)) / HEIGHT;
-        positions.setZ(
-          i,
-          0.34 * drop * drop * wind * Math.sin(time * 1.55 - x * 0.31),
-        );
-      }
-      positions.needsUpdate = true;
-    },
+    place,
     dispose() {
       disposed = true;
       mesh.removeFromParent();
+      for (const batch of batches) batch.dispose();
       geometry.dispose();
       material.dispose();
-      texture.dispose();
+      outline.dispose();
+      pick.geometry.dispose();
+      pick.material.dispose();
     },
   };
 }

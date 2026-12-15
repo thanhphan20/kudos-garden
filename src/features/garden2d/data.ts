@@ -1,3 +1,5 @@
+import type { BannerMaterial } from "./banner";
+
 export type GardenMember = {
   id: string;
   display_name: string;
@@ -20,6 +22,7 @@ export type GardenBannerData = {
   tone: "info" | "success" | "warning";
   link_url: string | null;
   updated_at: string;
+  material?: BannerMaterial;
 };
 
 export function bannerHref(url: string | null) {

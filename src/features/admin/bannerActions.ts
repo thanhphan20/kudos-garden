@@ -16,6 +16,7 @@ export async function saveBannerAction(id: string | undefined, form: FormData) {
     workspaceId: workspace.id,
     message: form.get("message") ?? "",
     tone: form.get("tone"),
+    material: form.get("material") ?? undefined,
     linkUrl: form.get("linkUrl"),
     active: form.get("active") === "on",
     startsAt: form.get("startsAt") || null,

@@ -11,6 +11,7 @@ import { cap } from "./print";
 import { drawFlower } from "./flowers";
 import { LOT, PATH_W, lotCentre } from "./plot";
 import { countrysideReserved, FIELDS, isField } from "../placement";
+import { bannerLawn } from "../banner-lawn";
 import { buildField } from "./farm";
 import { ACCENTS, SIDE_SCALES, VIGNETTE_BASE_R, VIGNETTE_R, vignetteFor, wildVignetteFor } from "../vignettes";
 import { buildDressing, buildVignette } from "./vignettes";
@@ -269,6 +270,9 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
   const rng = S.rng;
   const half = (wild + 0.5) * LOT + 2.0, rr = Math.min(9.5, LOT * 0.85);
   const river = planRiver(ring, wild);
+  const banner = bannerLawn(half);
+  const onBannerLawn = (x, z, r) => x + r >= banner.left && x - r <= banner.right
+    && z + r >= banner.back && z - r <= banner.front;
   // what stands on the ground, for the animals: circles [x, z, r], and the ponds
   const lights = emptyLights();
   const out = { circles: [], ponds: [], fairies: [], lights, half, rr, river };
@@ -319,7 +323,7 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
     for (let k = 0; k < n; k++) {
       const t = (k + rng.f()) / n, px = ax + (bx - ax) * t, pz = az + (bz - az) * t, l = Math.hypot(px, pz) || 1;
       const x = px - px / l * 0.9, z = pz - pz / l * 0.9;
-      if (!river.blocked(x, z, 0.55) && rng.chance(0.75)) grassClump(P, x, z, 0.5 + rng.f() * 0.3, rng);
+      if (!river.blocked(x, z, 0.55) && rng.chance(0.75) && !onBannerLawn(x, z, 0.45)) grassClump(P, x, z, 0.5 + rng.f() * 0.3, rng);
     }
   }
   // Ground kept for the river and the mills the garden may earn.
@@ -339,7 +343,7 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
     // everything here has a footprint, and nothing is put where it would touch something else, or the sea
     const room = LOT / 2 - PATH_W / 2 - 0.25;
     const taken = reserved.filter(([u, v, q]) => Math.abs(u - x) < room + q && Math.abs(v - z) < room + q);
-    const free = (u, v, q) => Math.abs(u - x) <= room - q && Math.abs(v - z) <= room - q && inside(u, v, q + 0.8) && taken.every(([a, b, t]) => Math.hypot(a - u, b - v) >= t + q);
+    const free = (u, v, q) => Math.abs(u - x) <= room - q && Math.abs(v - z) <= room - q && inside(u, v, q + 0.8) && !onBannerLawn(u, v, q) && taken.every(([a, b, t]) => Math.hypot(a - u, b - v) >= t + q);
     const take = (u, v, q, walk = q) => { taken.push([u, v, q]); if (walk > 0) block(u, v, walk); };
     const spot = (q, tries = 60, near = null) => {
       for (let k = 0; k < tries; k++) {

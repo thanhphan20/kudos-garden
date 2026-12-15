@@ -1,27 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { fitBannerText } from "./banner-text";
+import { bannerLetters } from "./banner-text";
 
-const options = {
-  width: 24,
-  height: 6,
-  lineHeight: 1,
-  minSize: 2,
-  maxSize: 4,
-  measure: (text: string, size: number) => Array.from(text).length * size,
-};
-
-describe("fitBannerText", () => {
-  it("shrinks to fit whole words across the available lines", () => {
-    expect(fitBannerText("  A warm\n  welcome  ", options)).toEqual({
-      size: 3,
-      lines: ["A warm", "welcome"],
-    });
+describe("bannerLetters", () => {
+  it("truncates legacy text after 24 graphemes, keeping Vietnamese marks together", () => {
+    const letters = bannerLetters(
+      "A".repeat(22) + "O\u031B\u0301U\u031B\u0323!",
+    );
+    expect(letters).toHaveLength(24);
+    expect(letters.slice(-2)).toEqual(["Ớ", "Ự"]);
   });
 
-  it("splits long words by code point and ellipsizes the last line", () => {
-    expect(fitBannerText("🌷".repeat(200), { ...options, height: 5 })).toEqual({
-      size: 2,
-      lines: ["🌷".repeat(12), `${"🌷".repeat(11)}…`],
-    });
+  it("lays out legacy line breaks and runs of whitespace on one line", () => {
+    expect(bannerLetters("  Đẹp\n\t quá  ").join("")).toBe("Đẹp quá");
+  });
+
+  it("keeps joined emoji together at the truncation boundary", () => {
+    expect(bannerLetters("A".repeat(23) + "👩🏽‍🌾!").at(-1)).toBe("👩🏽‍🌾");
   });
 });

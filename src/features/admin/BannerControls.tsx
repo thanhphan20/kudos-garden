@@ -2,6 +2,13 @@
 
 import { useActionState, useId, useState, type ReactNode } from "react";
 import { Button, Dialog } from "@/components/ui";
+import {
+  BANNER_LIMIT,
+  BANNER_MATERIAL_LABELS,
+  BANNER_MATERIALS,
+  bannerGraphemes,
+  type BannerMaterial,
+} from "@/features/garden2d/banner";
 import { GardenBanner } from "@/features/garden2d/GardenBanner";
 import {
   deleteBannerAction,
@@ -61,6 +68,7 @@ function BannerFields({
   const id = useId();
   const [message, setMessage] = useState(banner?.message ?? "");
   const [tone, setTone] = useState<AdminBanner["tone"]>(banner?.tone ?? "info");
+  const [material, setMaterial] = useState(banner?.material ?? "straw");
   const [linkUrl, setLinkUrl] = useState(banner?.link_url ?? "");
   const [active, setActive] = useState(banner?.active ?? false);
   const [startsAt, setStartsAt] = useState(() =>
@@ -69,7 +77,7 @@ function BannerFields({
   const [endsAt, setEndsAt] = useState(() =>
     banner?.ends_at ? localDateTime(new Date(banner.ends_at)) : "",
   );
-  const messageLength = [...message.trim()].length;
+  const messageLength = bannerGraphemes(message.trim()).length;
   const [error, submit, pending] = useActionState(
     async (_previous: string | null, form: FormData) => {
       const start = toBannerDate(startsAt, banner?.starts_at ?? null);
@@ -91,23 +99,40 @@ function BannerFields({
     <form action={submit}>
       <fieldset disabled={pending} className="min-w-0">
         <label htmlFor={`${id}-message`}>Message</label>
-        <textarea
+        <input
           id={`${id}-message`}
-          className="field block min-h-20 resize-y"
+          className="field"
           name="message"
-          rows={2}
+          maxLength={BANNER_LIMIT}
           required
           value={message}
-          onChange={(event) => setMessage(event.target.value)}
+          onChange={(event) => setMessage(event.target.value.normalize("NFC"))}
           aria-describedby={`${id}-count`}
-          aria-invalid={messageLength > 200 || undefined}
+          aria-invalid={messageLength > BANNER_LIMIT || undefined}
         />
         <p
           id={`${id}-count`}
-          className={`mt-1 text-right text-sm tabular-nums ${messageLength > 200 ? "text-alarm" : "text-ink-2"}`}
+          className={`mt-1 text-right text-sm tabular-nums ${messageLength > BANNER_LIMIT ? "text-alarm" : "text-ink-2"}`}
         >
-          {messageLength} / 200 characters
+          {messageLength} / {BANNER_LIMIT} characters
         </p>
+
+        <label htmlFor={`${id}-material`}>Material</label>
+        <select
+          id={`${id}-material`}
+          name="material"
+          className="field"
+          value={material}
+          onChange={(event) =>
+            setMaterial(event.target.value as BannerMaterial)
+          }
+        >
+          {BANNER_MATERIALS.map((option) => (
+            <option key={option} value={option}>
+              {BANNER_MATERIAL_LABELS[option]}
+            </option>
+          ))}
+        </select>
 
         <label htmlFor={`${id}-tone`}>Tone</label>
         <select
@@ -178,7 +203,9 @@ function BannerFields({
       </fieldset>
 
       <div className="mt-5 border-t border-[var(--line)] pt-4">
-        <h3 className="mb-2 text-sm font-semibold">Garden preview</h3>
+        <h3 className="mb-2 text-sm font-semibold">
+          Garden preview · {BANNER_MATERIAL_LABELS[material]}
+        </h3>
         <GardenBanner
           preview
           banner={{
@@ -199,7 +226,9 @@ function BannerFields({
       <div className="mt-5 flex flex-wrap gap-2">
         <Button
           type="submit"
-          disabled={pending || messageLength < 1 || messageLength > 200}
+          disabled={
+            pending || messageLength < 1 || messageLength > BANNER_LIMIT
+          }
         >
           {pending ? "Saving…" : banner ? "Save changes" : "Create banner"}
         </Button>
