@@ -20,6 +20,7 @@ export function AdminNav() {
           <Link
             key={href}
             href={href}
+            prefetch="shell"
             aria-current={current ? "page" : undefined}
             className={`flex min-h-10 items-center px-3 text-sm font-semibold ${
               current ? "bg-ink text-paper" : "text-ink hover:bg-[var(--wash)]"

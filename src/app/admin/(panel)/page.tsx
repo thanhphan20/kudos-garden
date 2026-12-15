@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { requireAdmin } from "@/features/admin/auth";
-import { ANIMALS, ANIMAL_STEP, GARDEN_DECOR } from "@/features/garden3d/unlocks";
+import { OverviewSkeleton } from "./OverviewSkeleton";
 
 const LOOKBACK_WEEKS = 12;
 const RECENT_ACTIVITY_LIMIT = 10;
@@ -25,11 +26,18 @@ function number(value: number) {
   return new Intl.NumberFormat().format(value);
 }
 
-function title(value: string) {
-  return value.replace(/([A-Z])/g, " $1").replace(/^./, (letter) => letter.toUpperCase());
+export default function OverviewPage() {
+  return (
+    <>
+      <h1 className="mb-2 font-heading text-3xl font-semibold tracking-tight">Overview</h1>
+      <Suspense fallback={<OverviewSkeleton />}>
+        <OverviewContent />
+      </Suspense>
+    </>
+  );
 }
 
-export default async function OverviewPage() {
+async function OverviewContent() {
   const { supabase, workspace } = await requireAdmin();
   const now = new Date();
   const currentWeek = mondayOf(now);
@@ -91,8 +99,6 @@ export default async function OverviewPage() {
       }).length,
     };
   });
-  const chartMax = Math.max(...weeks.map((week) => week.count), 1);
-
   const recent = activity
     .filter((row) => new Date(row.created_at) >= firstWeek)
     .slice(0, RECENT_ACTIVITY_LIMIT);
@@ -114,20 +120,11 @@ export default async function OverviewPage() {
       .sort((a, b) => b[1] - a[1] || (names.get(a[0]) ?? "").localeCompare(names.get(b[0]) ?? ""))
       .slice(0, 5);
 
-  const totalFlowers = activeKudosResult.count ?? 0;
-  const unlockedAnimalCount = Math.min(ANIMALS.length, Math.floor(totalFlowers / ANIMAL_STEP));
-  const nextAnimal = ANIMALS[unlockedAnimalCount];
-  const nextAnimalAt = nextAnimal ? (unlockedAnimalCount + 1) * ANIMAL_STEP : null;
-  const unlockedDecor = GARDEN_DECOR.filter((decor) => totalFlowers >= decor.at);
-  const nextDecor = GARDEN_DECOR.find((decor) => totalFlowers < decor.at);
   const hitActivityCap = (activityResult.count ?? 0) > ACTIVITY_SCAN_LIMIT;
 
   return (
     <div className="space-y-8">
-      <header>
-        <h1 className="font-heading text-3xl font-semibold tracking-tight">Overview</h1>
-        <p className="mt-2 text-ink-2">A snapshot of {workspace.name}.</p>
-      </header>
+      <p className="text-ink-2">A snapshot of {workspace.name}.</p>
 
       <section aria-label="Garden statistics" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <Stat label="Active kudos" value={number(activeKudosResult.count ?? 0)} />
@@ -140,20 +137,7 @@ export default async function OverviewPage() {
       <section className="rounded-2xl border border-[var(--line)] bg-white/70 p-5">
         <h2 className="font-heading text-xl font-semibold">Kudos per week</h2>
         <p className="mt-1 text-sm text-ink-2">Active kudos created in each week, including this week to date.</p>
-        <div className="mt-5 grid h-44 grid-cols-12 items-end gap-2" role="img" aria-label={weeks.map((week) => `${week.label}: ${week.count} kudos`).join("; ")}>
-          {weeks.map((week) => (
-            <div key={week.start.toISOString()} className="flex h-full min-w-0 flex-col items-center justify-end gap-2">
-              <span className="text-xs text-ink-2">{week.count}</span>
-              <div className="w-full rounded-t-md bg-[var(--accent)]" style={{ height: `${Math.max(week.count ? 8 : 2, (week.count / chartMax) * 100)}%` }} />
-              <span className="truncate text-[10px] text-ink-2">{week.label}</span>
-            </div>
-          ))}
-        </div>
-        <table className="sr-only">
-          <caption>Kudos created per week over the last 12 weeks</caption>
-          <thead><tr><th scope="col">Week starting</th><th scope="col">Kudos</th></tr></thead>
-          <tbody>{weeks.map((week) => <tr key={week.start.toISOString()}><td>{week.label}</td><td>{week.count}</td></tr>)}</tbody>
-        </table>
+        <WeeklyChart weeks={weeks} />
         {hitActivityCap && <p className="mt-3 text-xs text-ink-2">Chart, weekly change and top lists use the newest 10,000 active kudos in this period.</p>}
       </section>
 
@@ -171,18 +155,6 @@ export default async function OverviewPage() {
       </div>
 
       <section className="rounded-2xl border border-[var(--line)] bg-white/70 p-5">
-        <h2 className="font-heading text-xl font-semibold">Unlock progress</h2>
-        <p className="mt-1 text-sm text-ink-2">Based on {number(totalFlowers)} active kudos.</p>
-        <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {unlockedDecor.map((decor) => <li key={decor.id} className="rounded-xl bg-[var(--surface)] p-3"><span aria-hidden="true">✓ </span>{title(decor.id)} unlocked <span className="text-ink-2">({decor.at})</span></li>)}
-          {nextDecor && <li className="rounded-xl bg-[var(--surface)] p-3">Next: {title(nextDecor.id)} at {nextDecor.at} <span className="text-ink-2">({number(nextDecor.at - totalFlowers)} to go)</span></li>}
-          {ANIMALS.slice(0, unlockedAnimalCount).map((animal, index) => <li key={animal} className="rounded-xl bg-[var(--surface)] p-3"><span aria-hidden="true">✓ </span>{title(animal)} unlocked <span className="text-ink-2">({(index + 1) * ANIMAL_STEP})</span></li>)}
-          {nextAnimal && nextAnimalAt && <li className="rounded-xl bg-[var(--surface)] p-3">Next: {title(nextAnimal)} at {nextAnimalAt} <span className="text-ink-2">({number(nextAnimalAt - totalFlowers)} to go)</span></li>}
-          {!nextDecor && !nextAnimal && <li className="rounded-xl bg-[var(--surface)] p-3">All garden unlocks reached.</li>}
-        </ul>
-      </section>
-
-      <section className="rounded-2xl border border-[var(--line)] bg-white/70 p-5">
         <div className="flex items-baseline justify-between gap-4">
           <h2 className="font-heading text-xl font-semibold">Recent activity</h2>
           <Link className="text-sm underline" href="/admin/kudos">Manage kudos</Link>
@@ -195,6 +167,72 @@ export default async function OverviewPage() {
         </ul> : <p className="mt-4 text-sm text-ink-2">No recent kudos.</p>}
       </section>
     </div>
+  );
+}
+
+function WeeklyChart({ weeks }: { weeks: { start: Date; label: string; count: number }[] }) {
+  const width = 760;
+  const left = 70;
+  const right = width - 12;
+  const top = 14;
+  const baseline = 190;
+  const plotHeight = baseline - top;
+  const slotWidth = (right - left) / weeks.length;
+  const barWidth = slotWidth * 0.62;
+  const tickCount = 4;
+  const tickStep = Math.max(1, Math.ceil(Math.max(...weeks.map((week) => week.count)) / tickCount));
+  const chartMax = tickCount * tickStep;
+  const weekDate = new Intl.DateTimeFormat(undefined, { dateStyle: "long", timeZone: "UTC" });
+
+  return (
+    <>
+      <div className="mt-5 overflow-x-auto" role="region" aria-label="Weekly kudos chart" tabIndex={0}>
+        <svg aria-hidden="true" viewBox={`0 0 ${width} 245`} className="block w-full min-w-[40rem]">
+          <text x="16" y="102" transform="rotate(-90 16 102)" textAnchor="middle" className="fill-ink-2 text-sm font-semibold">
+            Kudos
+          </text>
+          {Array.from({ length: tickCount + 1 }, (_, index) => {
+            const y = baseline - (index / tickCount) * plotHeight;
+            return (
+              <g key={index}>
+                <line x1={left} x2={right} y1={y} y2={y} stroke="var(--line)" />
+                <text x={left - 8} y={y} textAnchor="end" dominantBaseline="central" className="fill-ink-2 text-xs tabular-nums">
+                  {number(index * tickStep)}
+                </text>
+              </g>
+            );
+          })}
+          <path d={`M ${left} ${top} V ${baseline} H ${right}`} fill="none" stroke="var(--field)" />
+          {weeks.map((week, index) => {
+            const x = left + index * slotWidth;
+            const center = x + slotWidth / 2;
+            const height = (week.count / chartMax) * plotHeight;
+            return (
+              <g key={week.start.toISOString()} className="group">
+                <title>{`Week of ${weekDate.format(week.start)} · ${number(week.count)} kudos`}</title>
+                <rect x={x} y={top} width={slotWidth} height={plotHeight} fill="transparent" />
+                <rect x={center - barWidth / 2} y={baseline - height} width={barWidth} height={height} className="fill-moss group-hover:fill-rust" />
+                <text x={center} y={baseline + 19} textAnchor="middle" className="fill-ink-2 text-xs">
+                  {week.label}
+                </text>
+              </g>
+            );
+          })}
+          <text x={(left + right) / 2} y="235" textAnchor="middle" className="fill-ink-2 text-sm font-semibold">
+            Week starting (UTC)
+          </text>
+        </svg>
+      </div>
+      <table className="sr-only">
+        <caption>Kudos created per week over the last 12 weeks</caption>
+        <thead><tr><th scope="col">Week starting (UTC)</th><th scope="col">Kudos</th></tr></thead>
+        <tbody>
+          {weeks.map((week) => (
+            <tr key={week.start.toISOString()}><th scope="row">{weekDate.format(week.start)}</th><td>{number(week.count)}</td></tr>
+          ))}
+        </tbody>
+      </table>
+    </>
   );
 }
 

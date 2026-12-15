@@ -8,9 +8,30 @@ import { getAdminContext } from "@/features/admin/auth";
 
 export default function PanelLayout({ children }: { children: ReactNode }) {
   return (
-    <Suspense fallback={<p role="status" className="p-6 text-ink-2">Loading…</p>}>
-      <AdminGate>{children}</AdminGate>
-    </Suspense>
+    <div className="flex min-h-screen flex-col md:flex-row">
+      <aside className="flex flex-col gap-4 border-b border-[var(--line)] p-4 md:w-56 md:flex-none md:border-r md:border-b-0">
+        <p className="font-heading text-xl font-semibold tracking-tight">
+          Kudos Garden
+        </p>
+        <Suspense fallback={<SidebarSkeleton />}>
+          <AdminSidebar />
+        </Suspense>
+      </aside>
+      <main className="min-w-0 flex-1 p-6">{children}</main>
+    </div>
+  );
+}
+
+function SidebarSkeleton() {
+  return (
+    <div
+      aria-hidden="true"
+      className="flex gap-1 motion-safe:animate-pulse md:flex-col"
+    >
+      {["overview", "kudos", "members", "banner"].map((link) => (
+        <span key={link} className="h-10 w-16 bg-[var(--wash)] md:w-full" />
+      ))}
+    </div>
   );
 }
 
@@ -24,42 +45,35 @@ function SignOut() {
   );
 }
 
-async function AdminGate({ children }: { children: ReactNode }) {
-  const context = await getAdminContext();
+async function AdminSidebar() {
+  // Match requireAdmin()'s cache key so the sidebar and page share the request.
+  const context = await getAdminContext(undefined);
   if (context.status === "signed-out") redirect("/admin/login");
   if (context.status === "forbidden") {
     return (
-      <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-4 px-6">
-        <h1 className="font-heading text-3xl font-semibold tracking-tight">Not an admin</h1>
-        <p className="text-ink-2">
-          {context.email ?? "This account"} isn&apos;t an admin of this garden. Sign in with an admin account.
+      <div className="space-y-3">
+        <p className="font-semibold">Not an admin</p>
+        <p className="text-sm text-ink-2">
+          Sign out and sign in with an admin account.
         </p>
-        <div>
-          <SignOut />
-        </div>
-      </main>
+        <SignOut />
+      </div>
     );
   }
 
   return (
-    <div className="flex min-h-screen flex-col md:flex-row">
-      <aside className="flex flex-col gap-4 border-b border-[var(--line)] p-4 md:w-56 md:flex-none md:border-r md:border-b-0">
-        <p className="font-heading text-xl font-semibold tracking-tight">
-          Kudos Garden
-          <span className="block text-sm font-normal text-ink-2">{context.workspace.name} admin</span>
+    <>
+      <p className="-mt-4 text-sm text-ink-2">{context.workspace.name} admin</p>
+      <AdminNav />
+      <div className="flex flex-col gap-2 md:mt-auto">
+        <p className="truncate text-xs text-ink-2">
+          {context.email} · {context.isOwner ? "owner" : "admin"}
         </p>
-        <AdminNav />
-        <div className="flex flex-col gap-2 md:mt-auto">
-          <p className="truncate text-xs text-ink-2">
-            {context.email} · {context.isOwner ? "owner" : "admin"}
-          </p>
-          <Link href="/" className="text-sm underline">
-            View the garden
-          </Link>
-          <SignOut />
-        </div>
-      </aside>
-      <main className="min-w-0 flex-1 p-6">{children}</main>
-    </div>
+        <Link href="/" className="text-sm underline">
+          View the garden
+        </Link>
+        <SignOut />
+      </div>
+    </>
   );
 }
