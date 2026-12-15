@@ -50,6 +50,13 @@
       "when": 1797340854568,
       "tag": "0006_admin_kudos_queries",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797341465810,
+      "tag": "0007_banned_member_writes",
+      "breakpoints": true
     }
   ]
 }
