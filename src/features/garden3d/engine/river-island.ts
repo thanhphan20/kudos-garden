@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { BANK_MARGIN, BRIDGE_HALF_WIDTH, BRIDGE_PLANK, BRIDGE_RISE, WATER_Y, bridgeDeck, type RiverPlan } from "../river";
+import { BANK_MARGIN, BRIDGE_HALF_WIDTH, BRIDGE_PLANK, BRIDGE_RISE, WATER_Y, bridgeDeck, type RiverPlan, type RiverPoint } from "../river";
 import { ball, boxC, cyl, merge, slabShape } from "./kit";
 import { GOUACHE_FRAG, GOUACHE_VERT, gouacheUniforms, STROKE_LAYER } from "./look";
 import { rgb } from "./palette";
@@ -12,6 +12,10 @@ import type { Point } from "./animals/placement";
 type Coast = [number, number][];
 type Sample = (t: number, side: number) => Point;
 const turfDepth = 0.74;
+const bankY = (t: number) => THREE.MathUtils.lerp(WATER_Y - 0.045, 0, t);
+const bankStyle = colored("#d4b58a", "#a28265", {
+  fill: { angle: 18, spacing: 0.19, dash: 0.32, gap: 0.22, skip: 0.3, pressure: 0.42 },
+});
 const cliffColors = ["#ba906b", "#986c5c", "#c49b7d", "#9e7883", "#785e70", "#645769"];
 const cliffStyles = cliffColors.map((color) => colored(color, "#68525b", {
   fill: { angle: 12, spacing: 1.55, dash: 2.4, gap: 1.1, skip: 0.5, pressure: 0.36 },
@@ -145,51 +149,62 @@ export function drawCliffs(sheet: Sheet, coast: Coast, river: RiverPlan) {
 export function drawRiver(
   sheet: Sheet,
   river: RiverPlan,
-  plant: (x: number, z: number, rng: RNG) => void,
+  plant: (x: number, y: number, z: number, rng: RNG) => void,
 ) {
   const rng = new RNG(hashStr("river-banks:" + river.half));
-  const rocks: THREE.BufferGeometry[] = [], pads: THREE.BufferGeometry[] = [],
-    blossoms: THREE.BufferGeometry[] = [], planks: THREE.BufferGeometry[] = [], wood: THREE.BufferGeometry[] = [];
+  const rocks: { x: number; y: number; z: number; radius: number }[] = [];
+  const pads: THREE.BufferGeometry[] = [], petals: THREE.BufferGeometry[] = [], hearts: THREE.BufferGeometry[] = [];
+  const planks: THREE.BufferGeometry[] = [], wood: THREE.BufferGeometry[] = [];
   const frogPads: Point[] = [], foam: { x: number; z: number; radius: number }[] = [];
   function lily(x: number, z: number, flower: boolean, scale = 1) {
     const y = WATER_Y + 0.036, ry = rng.range(0, 6);
-    const pad = new THREE.CircleGeometry(rng.range(0.21, 0.32) * scale, 10, 0.32, Math.PI * 1.83);
+    const pad = new THREE.CircleGeometry(rng.range(0.24, 0.36) * scale, 12, 0.32, Math.PI * 1.83);
     pads.push(pad.rotateX(-Math.PI / 2).rotateY(ry).translate(x, y, z));
-    if (flower) blossoms.push(ball(0.12 * scale, { x: x - 0.06, y: y + 0.04, z: z + 0.08, sy: 0.58 }, 7, 5));
+    if (flower) {
+      for (let i = 0; i < 5; i++) {
+        const a = ry + i * 2 * Math.PI / 5;
+        petals.push(ball(0.095 * scale, { x: x + Math.cos(a) * 0.09 * scale,
+          y: y + 0.07 * scale, z: z + Math.sin(a) * 0.09 * scale, sy: 0.58 }, 7, 5));
+      }
+      hearts.push(ball(0.055 * scale, { x, y: y + 0.1 * scale, z }, 7, 5));
+    }
     return [x, y + 0.03, z] satisfies Point;
   }
   const { points } = river;
-  // Top-facing strips: lower ends sit just below the surface.
+  const bridgeClear = (x: number) => river.bridges.every((b) => Math.abs(b.x - x) > BRIDGE_HALF_WIDTH + 0.55);
+  const millClear = (x: number) => Math.abs(x - river.mill.x) > 2.3;
   for (const side of [-1, 1]) {
+    // Where the river bends toward a bank, the lower slope spreads into a shoal.
+    const beach = (x: number) => {
+      const curvature = 2 * river.at(x).z - river.at(x - 1.6).z - river.at(x + 1.6).z;
+      return bridgeClear(x) && millClear(x) ? THREE.MathUtils.smoothstep(side * curvature, 0.035, 0.18) : 0;
+    };
+    const bankPoint = (p: RiverPoint, t: number, shoal: number): Point => [p.x, bankY(t),
+      p.z + side * (p.width + THREE.MathUtils.lerp(-0.09 - shoal * 0.33, BANK_MARGIN, t))];
     const bank = ribbon(points.length - 1, (t, u) => {
-      const { x, z, width } = points[Math.round(t * (points.length - 1))]!;
+      const p = points[Math.round(t * (points.length - 1))]!;
       const k = side > 0 ? u : 1 - u;
-      return [x, THREE.MathUtils.lerp(WATER_Y - 0.04, 0.001, k), z + side * (width - 0.12 + (BANK_MARGIN + 0.12) * k)];
+      return bankPoint(p, k, beach(p.x));
     });
-    sheet.addStatic(bank, "sand", { order: [0.08, 0.4] });
-  }
-  const water = ribbon(points.length - 1, (t, side) => {
-    const p = points[Math.round(t * (points.length - 1))]!;
-    return [p.x, WATER_Y, p.z + (2 * side - 1) * p.width];
-  });
-  // Keep the pond pigments. The current itself is drawn in channel coordinates.
-  sheet.addStatic(water, { solid: { color: "aqua", shade: 0, fill: 0.9, lit: 1, deep: 0 } }, { order: [0.12, 0.4] });
-  for (let i = 4; i < points.length - 4; i += 3) {
-    const { x, z, width } = points[i]!;
-    if (river.bridges.some((b) => Math.abs(b.x - x) < 1.3) || Math.abs(x - river.mill.x) < 2.3) continue;
-    const side = rng.chance(0.5) ? 1 : -1;
-    if (width > 0.85) {
-      const bx = x + rng.range(-0.3, 0.3), bz = z + side * (width + rng.range(-0.16, 0.34));
-      const r = rng.range(0.21, 0.56);
-      rocks.push(ball(r, { x: bx, y: WATER_Y, z: bz, sy: 0.64, sx: 1.25 }, 7, 4));
-      if (rng.chance(0.58)) plant(x, z + side * (width + 0.6), rng);
-    }
-    if (i % 9 === 4) {
-      const scale = Math.min(1, width * 1.05);
-      const px = x + rng.range(-0.38, 0.38), pz = z - side * width * 0.42;
-      lily(px, pz, i % 2 !== 0, scale);
-      rocks.push(ball(0.35 * scale, { x: x - 0.58, y: WATER_Y - 0.01, z: z + 0.28 * scale, sx: 1.26, sy: 0.68 }, 8, 5));
-      foam.push({ x: x - 0.56, z: z + 0.28 * scale, radius: 0.39 * scale });
+    sheet.addStatic(bank, bankStyle, { order: [0.08, 0.4] });
+    for (let i = side < 0 ? 4 : 6; i < points.length - 4; i += 3) {
+      const p = points[i]!;
+      if (!bridgeClear(p.x) || !millClear(p.x)) continue;
+      const shoal = beach(p.x);
+      const pebbleCount = shoal > 0.45 ? 8 : rng.int(3);
+      for (let k = 0; k < pebbleCount; k++) {
+        const x = p.x + rng.range(-0.45, 0.45);
+        const t = rng.range(0.33, 0.72);
+        const [, y, z] = bankPoint(river.at(x), t, beach(x));
+        rocks.push({ x, y, z, radius: shoal > 0.45 ? rng.range(0.045, 0.135) : rng.range(0.13, 0.29) });
+      }
+      if (shoal < 0.65 && rng.chance(0.63)) {
+        const [x, y, z] = bankPoint(p, 0.57, shoal);
+        plant(x, y, z, rng);
+      }
+      if (rng.chance(0.32)) {
+        lily(p.x, p.z + side * p.width * rng.range(0.37, 0.57), rng.chance(0.28), Math.min(1, p.width));
+      }
     }
   }
   for (const [dx, offset] of [[-1.1, -0.5], [0.2, -0.88], [1.15, -0.36]] as const) {
@@ -208,19 +223,21 @@ export function drawRiver(
       const rail: number[] = [];
       for (let i = 0; i <= 10; i++) rail.push(x + side, bridgeDeck(i / 10) + 0.64, start + len * i / 10);
       for (const t of [0.025, 0.25, 0.5, 0.75, 0.975]) {
-        const z = start + len * t;
-        wood.push(cyl(t === 0.5 ? 0.12 : 0.075, 0.88, { x: x + side, z, y: bridgeDeck(t) - 0.19 }, 7));
-        if (t === 0.5) foam.push({ x: x + side, z, radius: 0.17 });
+        const px = x + side, z = start + len * t, p = river.at(px);
+        const wet = Math.abs(z - p.z) < p.width - 0.15;
+        const base = wet ? WATER_Y - 0.25 : -0.08;
+        wood.push(cyl(wet ? 0.12 : 0.075, bridgeDeck(t) + 0.69 - base, { x: px, z, y: base }, 7));
+        if (wet) foam.push({ x: px, z, radius: 0.28 });
       }
       sheet.stroke("crayon", rail, { width: 0.116, color: rgb("#8a5a2e"), pressure: 1, seed: x + side, taper: 0.15, order0: 0.5, order1: 0.9 });
     }
   }
-  sheet.addStatic(merge(rocks), "stone");
   sheet.addStatic(merge(pads), "olive");
-  sheet.addStatic(merge(blossoms), "card");
+  if (petals.length) sheet.addStatic(merge(petals), colored("#f5becb", "#c06686", { plain: true }));
+  if (hearts.length) sheet.addStatic(merge(hearts), "butter");
   sheet.addStatic(merge(planks), "plank");
   sheet.addStatic(merge(wood), "wood");
-  return { frogPads, foam };
+  return { frogPads, foam, rocks };
 }
 
 const vertexShader = /* glsl */ `
@@ -248,7 +265,7 @@ const pigment = /* glsl */ `
   }
 `;
 
-export function riverMotion(river: RiverPlan, foam: ReturnType<typeof drawRiver>["foam"]) {
+export function riverMotion(river: RiverPlan, { foam, rocks }: Pick<ReturnType<typeof drawRiver>, "foam" | "rocks">) {
   const group = new THREE.Group();
   const { exit, half } = river;
   const depth = cliffDepth(half) + 13;
@@ -269,21 +286,36 @@ export function riverMotion(river: RiverPlan, foam: ReturnType<typeof drawRiver>
   }
   const flow = brush(ribbon(river.points.length - 1, (t, u) => {
     const p = river.points[Math.round(t * (river.points.length - 1))]!;
-    return [p.x, WATER_Y + 0.015, p.z + (u - 0.5) * 2 * p.width];
+    return [p.x, WATER_Y, p.z + (u - 0.5) * 2 * p.width];
   }), /* glsl */`
   uniform float lengthInMetres;
   void main() {
-    float lanes = brushUv.y * 7.0;
+    float edge = abs(brushUv.y * 2.0 - 1.0);
+    float distance = brushUv.x * lengthInMetres;
+    float tooth = grain();
+    vec3 deep = mix(vec3(0.13, 0.48, 0.65), vec3(0.10, 0.29, 0.49), uSky.z);
+    vec3 shallows = mix(vec3(0.46, 0.79, 0.82), vec3(0.33, 0.59, 0.70), uSky.z);
+    vec3 water = mix(deep, shallows, smoothstep(0.16, 1.0, edge));
+    water += (tooth - 0.5) * 0.055;
+
+    float lanes = brushUv.y * 4.0;
     float lane = floor(lanes);
-    float x = brushUv.x * lengthInMetres - phase * (1.35 + hash(lane + 1.0) * 0.45);
-    float repeats = fract(x / (2.2 + 2.7 * hash(lane + 2.0)) + hash(lane + 3.0));
-    float curve = 0.5 + 0.15 * sin(repeats * 10.0 + lane);
-    float dash = (1.0 - smoothstep(0.075, 0.22, abs(fract(lanes) - curve))) *
-      smoothstep(0.06, 0.14, repeats) * (1.0 - smoothstep(0.30, 0.43, repeats));
-    vec3 ink = mix(vec3(0.24, 0.54, 0.68), vec3(0.94, 0.98, 0.94), hash(lane + 4.0));
-    gl_FragColor = vec4(ink * uGrade, dash * (0.33 + 0.65 * grain()));
+    float travel = (distance - phase * (1.15 + hash(lane + 1.0) * 0.52)) /
+      (3.6 + 2.2 * hash(lane + 2.0)) + hash(lane + 3.0);
+    float stroke = floor(travel) * 7.0 + lane;
+    float t = fract(travel);
+    float curve = 0.5 + 0.20 * (hash(stroke + 1.0) - 0.5) + 0.08 * sin(t * 12.0 + lane);
+    float tail = 0.36 + 0.22 * hash(stroke + 3.0);
+    float dash = (1.0 - smoothstep(0.05, 0.33, abs(fract(lanes) - curve))) *
+      smoothstep(0.05, 0.15, t) * (1.0 - smoothstep(tail - 0.10, tail, t));
+    float churn = sin(lanes * 3.4 + phase * 3.1);
+    float lip = smoothstep(lengthInMetres - 0.8, lengthInMetres - 0.08, distance) *
+      smoothstep(0.03, 0.22, 1.0 - edge) * (0.38 + 0.48 * churn * churn);
+    vec3 ink = vec3(0.93, 0.98, 0.97);
+    gl_FragColor = vec4(mix(water, ink, max(dash, lip) * (0.40 + 0.56 * tooth)) * uGrade, 1.0);
   }`);
-  flow.renderOrder = 0.45;
+  flow.material.transparent = false;
+  flow.material.depthWrite = true;
 
   const waterfallPoint: Sample = (t, side) => {
     const spread = 1 + 0.34 * t;
@@ -303,7 +335,8 @@ export function riverMotion(river: RiverPlan, foam: ReturnType<typeof drawRiver>
     float streak = smoothstep(0.49, 0.88, fract(t * 6.4 - shift + hash(floor(lane) + 2.0)));
     float edges = smoothstep(0.0, 0.13, u) * smoothstep(0.0, 0.13, 1.0 - u);
     float fade = 1.0 - smoothstep(0.54, 1.0, t + (0.5 - grain()) * 0.12);
-    vec3 ink = mix(vec3(0.42, 0.75, 0.85), vec3(0.91, 0.97, 0.96), 0.08 + ribbons * 0.45 + streak * 0.25);
+    float crest = (1.0 - smoothstep(0.005, 0.042, t)) * (0.45 + 0.55 * grain());
+    vec3 ink = mix(vec3(0.42, 0.75, 0.85), vec3(0.91, 0.97, 0.96), max(crest, 0.08 + ribbons * 0.45 + streak * 0.25));
     gl_FragColor = vec4(ink * uGrade, (0.86 + ribbons * 0.14) * edges * fade);
   }`);
   // Paint the fall over cliff hatching and under the night highlights.
@@ -314,18 +347,35 @@ export function riverMotion(river: RiverPlan, foam: ReturnType<typeof drawRiver>
     vec2 p = 2.0 * brushUv - 1.0;
     float a = atan(p.y, p.x);
     float r = length(p);
-    float arc = smoothstep(-0.28, 0.51, cos(a));
-    float circle = 1.0 - smoothstep(0.055, 0.14, abs(r - 0.72 - 0.09 * sin(phase * 4.0 + a * 3.0)));
-    gl_FragColor = vec4(vec3(0.94, 0.99, 0.97) * uGrade, arc * circle * (0.37 + 0.55 * grain()));
+    float arc = smoothstep(-0.47, 0.4, cos(a));
+    float ripple = 0.59 + 0.11 * sin(phase * 4.0 + a * 3.0);
+    float circle = 1.0 - smoothstep(0.055, 0.19, abs(r - ripple));
+    gl_FragColor = vec4(vec3(0.94, 0.99, 0.97) * uGrade, arc * circle * (0.48 + 0.51 * grain()));
   }`, foam.length) as THREE.InstancedMesh;
   const pose = new THREE.Object3D();
   foam.forEach(({ x, z, radius }, i) => {
-    pose.position.set(x, WATER_Y + 0.028, z);
-    pose.scale.set(radius * 3.1, 1, radius * 2.4);
+    pose.position.set(x + radius * 0.30, WATER_Y + 0.028, z);
+    pose.scale.set(radius * 4.6, 1, radius * 2.5);
     pose.updateMatrix();
     foamMesh.setMatrixAt(i, pose.matrix);
   });
   foamMesh.renderOrder = 0.49;
+
+  const stoneMaterial = new THREE.ShaderMaterial({
+    uniforms: gouacheUniforms({ uColor: { value: new THREE.Vector3(...rgb("#a39a8d")) },
+      uDeep: { value: 0.24 }, uFlat: { value: 0 }, uShade: { value: 0.5 } }),
+    vertexShader: GOUACHE_VERT, fragmentShader: GOUACHE_FRAG,
+  });
+  const stones = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1), stoneMaterial, rocks.length);
+  stones.layers.set(STROKE_LAYER);
+  rocks.forEach(({ x, y, z, radius }, i) => {
+    pose.position.set(x, y, z);
+    pose.rotation.y = i * 2.4;
+    pose.scale.set(radius * 1.24, radius * 0.66, radius * 0.72);
+    pose.updateMatrix();
+    stones.setMatrixAt(i, pose.matrix);
+  });
+  group.add(stones);
 
   const spray = new THREE.PlaneGeometry();
   const mistGeometry = new THREE.InstancedBufferGeometry();

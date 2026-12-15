@@ -119,7 +119,7 @@ class Island {
       const m = BED_W / 2 + 0.4;
       for (const [bx, bz] of BED_SPOTS[clamp(lot.beds || 1, 1, MAX_PLOTS)]) nav.box(x + bx - m, z + bz - m, x + bx + m, z + bz + m);
       const L = lotLayout(lot.beds || 1);
-      const props = [L.sign, L.scarecrow, ...L.arch, L.greenhouse, ...Object.values(L.keepsakes), ...toolSpots(lot.pid, lot.beds || 1)];
+      const props = [L.sign, L.scarecrow, ...L.arch, L.greenhouse, ...Object.values(L.keepsakes), ...toolSpots(lot.pid, lot.beds || 1, lot.b)];
       for (const q of props) nav.box(x + q.x - q.hw, z + q.z - q.hd, x + q.x + q.hw, z + q.z + q.hd);
     }
     return nav;

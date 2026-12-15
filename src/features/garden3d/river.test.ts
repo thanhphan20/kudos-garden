@@ -1,8 +1,8 @@
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { LOT, PATH_W } from "./layout";
+import { LOT, PATH_W, SQUARE_LAMPS, SQUARE_R } from "./layout";
 import { buildModel } from "./model";
-import { countrysideReserved, FIELD_HALF, isField, lotLayout, ROOM } from "./placement";
-import { BANK_MARGIN, planRiver } from "./river";
+import { bedRects, countrysideReserved, FIELD_HALF, isField, lotLayout, toolSpots } from "./placement";
+import { BANK_MARGIN, BRIDGE_HALF_WIDTH, planRiver } from "./river";
 import { NavGrid } from "./engine/critters";
 
 // The critter module reads motion preferences when imported. The grid itself
@@ -36,27 +36,35 @@ describe.each([1, 12, 30, 60])("river with %i members", (count) => {
     }
   });
 
-  it("passes beside the plaza, clearing the plot interiors, every sign, the fields and the windmill", () => {
+  it("widens between plots and clears the plaza, beds, keepsakes, tools, fields and windmill", () => {
     expect(route.corridor).toBe(-LOT / 2);
     expect(Math.abs(route.at(0).z - route.corridor)).toBeLessThan(PATH_W / 2);
     expect(route.exit.width).toBeGreaterThan(route.at(0).width);
+    const inland = route.points.filter((p) => Math.abs(p.x) < (island.ring + 0.5) * LOT);
+    expect(inland.reduce((sum, p) => sum + p.width, 0) / inland.length).toBeGreaterThan(0.88);
+    for (const p of inland) {
+      const south = p.z + p.width + BANK_MARGIN;
+      expect(Math.hypot(p.x, south)).toBeGreaterThan(SQUARE_R);
+      for (const [x, z] of SQUARE_LAMPS) expect(Math.hypot(p.x - x!, south - z!)).toBeGreaterThan(0.3);
+    }
     const obstacles = island.lots.flatMap((lot) => {
       const x = lot.a * LOT, z = lot.b * LOT;
       if (isField(lot.feature)) return [{ x, z, hw: FIELD_HALF, hd: FIELD_HALF }];
-      if (lot.kind === "plaza") return [{ x, z, hw: ROOM, hd: ROOM }];
       if (lot.kind !== "plot") return [];
-      const signs = [1, 2, 3, 4].map((beds) => {
-        const sign = lotLayout(beds).sign;
-        return { ...sign, x: x + sign.x, z: z + sign.z };
+      return [1, 2, 3, 4].flatMap((beds) => {
+        const { sign, arch, greenhouse, scarecrow, keepsakes } = lotLayout(beds);
+        return [...bedRects(beds), sign, ...arch, greenhouse, scarecrow, ...Object.values(keepsakes),
+          ...toolSpots(lot.pid!, beds, lot.b)].map((p) => ({ ...p, x: x + p.x, z: z + p.z }));
       });
-      return [{ x, z, hw: ROOM, hd: ROOM }, ...signs];
     });
     const mill = countrysideReserved(island.tid, island.wild).at(-1)!;
     obstacles.push({ x: mill.x, z: mill.z, hw: mill.r, hd: mill.r });
     for (const q of obstacles) {
       const sections = [route.at(q.x - q.hw), route.at(q.x + q.hw),
         ...route.points.filter(({ x }) => Math.abs(x - q.x) <= q.hw)];
-      for (const p of sections) expect(Math.abs(p.z - q.z)).toBeGreaterThan(q.hd + p.width + BANK_MARGIN);
+      for (const p of sections) {
+        expect(Math.abs(p.z - q.z), `footprint ${JSON.stringify(q)} at x=${p.x}`).toBeGreaterThan(q.hd + p.width + BANK_MARGIN);
+      }
     }
   });
 
@@ -75,7 +83,7 @@ describe.each([1, 12, 30, 60])("river with %i members", (count) => {
     for (let k = -island.ring; k <= island.ring + 1; k++) {
       const x = (k - 0.5) * LOT;
       const bridge = route.bridges.find((b) => b.x === x)!;
-      for (const offset of [-0.5, 0, 0.5]) {
+      for (const offset of [-PATH_W / 2, 0, PATH_W / 2]) {
         const p = route.at(x + offset);
         expect(bridge.start).toBeLessThan(p.z - p.width - BANK_MARGIN);
         expect(bridge.end).toBeGreaterThan(p.z + p.width + BANK_MARGIN);
@@ -86,10 +94,12 @@ describe.each([1, 12, 30, 60])("river with %i members", (count) => {
     }
     for (const p of route.points) {
       expect(route.blocked(p.x, p.z)).toBe(!route.onBridge(p.x, p.z));
-      if (Math.abs(p.x) <= span) {
-        expect(Math.abs(p.z - route.corridor) + p.width + BANK_MARGIN).toBeLessThan(PATH_W / 2);
+      if (!route.onBridge(p.x, p.z)) {
+        expect(route.blocked(p.x, p.z + p.width + BANK_MARGIN + 0.15)).toBe(true);
+        expect(route.blocked(p.x, p.z - p.width - BANK_MARGIN - 0.3)).toBe(false);
       }
     }
+    expect(BRIDGE_HALF_WIDTH).toBeGreaterThan(PATH_W / 2 + 0.25);
     expect(nav.route(0, route.corridor - LOT, 0, route.corridor + LOT, [0, 3, 1], 2)).not.toBeNull();
     expect(nav.sight(0, route.corridor - 2, 0, route.corridor + 2)).toBe(false);
   });

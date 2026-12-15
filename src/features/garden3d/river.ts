@@ -1,9 +1,9 @@
-import { islandHalf, LOT, PATH_W, WILD } from "./layout";
+import { islandHalf, LOT, PATH_W, SQUARE_R, WILD } from "./layout";
 
 export const TRACK_W = 1.1;
 export const WATER_Y = -0.13;
-export const BANK_MARGIN = 0.16;
-export const BRIDGE_HALF_WIDTH = PATH_W / 2 + 0.13;
+export const BANK_MARGIN = 0.13;
+export const BRIDGE_HALF_WIDTH = PATH_W / 2 + 0.36;
 export const BRIDGE_RISE = 0.13;
 export const BRIDGE_PLANK = 0.085;
 export const bridgeDeck = (t: number) => 0.031 + Math.sin(t * Math.PI) * BRIDGE_RISE;
@@ -16,8 +16,10 @@ const smooth = (t: number) => {
   return k * k * (3 - 2 * k);
 };
 
-/** Replace the east-west path immediately north of the plaza. The banks stay
- * inside the path easement until the last bridge, then widen in the countryside. */
+/** Setbacks for loose plot tools on the two edges facing the river. */
+export const RIVER_TOOL_EDGE = { north: 5.70, south: 5.50 };
+
+/** Replace the east-west path immediately north of the plaza. */
 export function planRiver(ring: number, wild = ring + WILD) {
   const half = islandHalf(wild - WILD);
   const corridor = -LOT / 2;
@@ -27,10 +29,22 @@ export function planRiver(ring: number, wild = ring + WILD) {
     const outside = Math.max(0, Math.abs(x) - span - 1.2);
     const widening = smooth(outside / (half - span - 1.2));
     const bend = Math.sin(x * 0.42 + 0.6);
+    const lotX = x - Math.round(x / LOT) * LOT;
+    // Keep the inner bank clear of the north row's fence, arch and sign posts.
+    // Either side of a crossing has room to flare beyond those footprints.
+    const crossing = smooth((Math.abs(lotX) - 6.12) / 0.58);
+    const betweenProps = smooth((lotX + 1.9) / 0.9) * smooth((5.1 - lotX) / 1.35);
+    const north = mix(0.82 + 0.13 * betweenProps, 1.25, crossing) + 0.015 * bend;
+    const south = mix(1.14, 1.26, crossing) - 0.012 * bend;
+    // Follow the circle near its northernmost point, leaving room for the bank edge.
+    const plazaEdge = Math.sqrt(Math.max(0, (SQUARE_R + 0.15) ** 2 - x * x));
+    const plazaSouth = Math.min(south, -corridor - plazaEdge);
+    const inlandZ = corridor + (plazaSouth - north) / 2;
+    const inlandWidth = (north + plazaSouth) / 2 - BANK_MARGIN;
     return {
       x,
-      z: corridor + mix(0.055 * bend, x > 0 ? 1.4 * Math.sin(x * 0.31) : 0.65 * Math.sin(x * 0.42), widening),
-      width: mix(0.52, x > 0 ? 1.95 : 1.38, widening),
+      z: mix(inlandZ, corridor + (x > 0 ? 1.4 * Math.sin(x * 0.31) : 0.65 * Math.sin(x * 0.42)), widening),
+      width: mix(inlandWidth, x > 0 ? 2.7 : 2.25, widening),
     };
   }
   const count = Math.ceil(half * 2 / 0.65);

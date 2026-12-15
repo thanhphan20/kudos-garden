@@ -3,7 +3,7 @@
  * deterministic (no three.js): the same garden seed gives the same places.
  * Lot space is x, z from the lot's middle; the camera looks from +x, +z.
  */
-import { BANK_MARGIN, planRiver } from "./river";
+import { BANK_MARGIN, planRiver, RIVER_TOOL_EDGE } from "./river";
 import { RNG, hashStr } from "./engine/rng";
 import { BED_SPOTS, BED_W, LOT, MAX_PLOTS, PATH_W, WILD } from "./layout";
 
@@ -87,7 +87,7 @@ function reserved(beds: number): Rect[] {
  * paths and every place something else may be built later, so they never move
  * when a milestone arrives.
  */
-export function toolSpots(seed: string, beds: number): Tool[] {
+export function toolSpots(seed: string, beds: number, row?: number): Tool[] {
   const rng = new RNG(hashStr("tools:" + seed));
   const n = bedCount(beds);
   const taken: Rect[] = [...bedRects(n).map((b) => rect(b.x, b.z, b.hw + 0.15)), ...reserved(n)];
@@ -102,6 +102,8 @@ export function toolSpots(seed: string, beds: number): Tool[] {
     const [hw, hd] = turn ? [b, a] : [a, b];
     for (let tries = 0; tries < 60; tries++) {
       const spot = rect(rng.range(-ROOM + hw, ROOM - hw), rng.range(-ROOM + hd, ROOM - hd), hw, hd);
+      if (row === -1 && spot.z + hd > RIVER_TOOL_EDGE.north) continue;
+      if (row === 0 && spot.z - hd < -RIVER_TOOL_EDGE.south) continue;
       // nothing just in front of the sign, where it would hide the name
       const front = spot.x + spot.z - sign.x - sign.z;
       if (front > -0.5 && front < 2.5 && Math.abs(spot.x - spot.z) < 3) continue;
