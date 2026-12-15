@@ -5,7 +5,8 @@ test.use({ reducedMotion: "reduce" });
 
 /** Gives the name a viewer is asked for, failing loudly if guest sign-in is off. */
 async function giveName(page: Page, name: string) {
-  await page.getByLabel("Your name").fill(name);
+  // Public forms require at least 1.5 seconds between opening and submitting.
+  await page.getByLabel("Your name").pressSequentially(name, { delay: 140 });
   const [signup] = await Promise.all([
     page.waitForResponse(
       (response) =>
@@ -93,7 +94,7 @@ test("a visitor sees the garden at once, gives a name and thanks someone", async
     await recipient.fill(teammate);
     await form.getByRole("option", { name: teammate, exact: true }).click();
     await form.getByRole("radio", { name: "Kudos", exact: true }).check();
-    await form.getByLabel("What for? (optional)").fill(note);
+    await form.getByLabel("What for? (optional)").pressSequentially(note, { delay: 50 });
     await form.getByRole("button", { name: "Plant a thank-you" }).click();
     await expect(form).toBeHidden();
     await expect(page.getByText(/^Planted a flower for Casey\./)).toBeVisible();
@@ -139,7 +140,7 @@ test("a visitor sees the garden at once, gives a name and thanks someone", async
     await test.step("A second guest joins through the invite link", async () => {
       const guest = await inviteeContext.newPage();
       await guest.goto(inviteLink);
-      await guest.getByLabel("Your name").fill(invitee);
+      await guest.getByLabel("Your name").pressSequentially(invitee, { delay: 140 });
       await guest.getByRole("button", { name: "Join the garden" }).click();
       await expect(guest).toHaveURL(page.url());
       const people = await openPeople(guest);

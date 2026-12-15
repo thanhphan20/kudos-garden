@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+// Zod's JIT support check uses dynamic code evaluation, which the production CSP blocks.
+if (typeof window !== "undefined") z.config({ jitless: true });
+
 const species = [
   "daisy",
   "tulip",

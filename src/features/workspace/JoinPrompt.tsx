@@ -1,9 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition, type FormEvent } from "react";
+import { useRef, useState, useTransition, type FormEvent } from "react";
 import { Button } from "@/components/ui";
+import { FormHoneypot, useFormSpamCheck } from "@/components/ui/FormSpamCheck";
+import { Turnstile, type TurnstileHandle } from "@/components/ui/Turnstile";
 import { createClient } from "@/lib/supabase/client";
+import { captchaError, turnstileSiteKey } from "@/lib/turnstile";
 
 /** Asks a viewer's name, signs them in as a guest and gives them a plot in the default garden. */
 export function JoinPrompt({
@@ -14,8 +17,12 @@ export function JoinPrompt({
   onCancel?: () => void;
 }) {
   const router = useRouter();
+  const shouldDrop = useFormSpamCheck();
+  const turnstile = useRef<TurnstileHandle>(null);
+  const [captchaToken, setCaptchaToken] = useState<string>();
   const [error, setError] = useState<string>();
   const [joining, setJoining] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
   const [refreshing, startTransition] = useTransition();
   const pending = joining || refreshing;
 
@@ -24,11 +31,18 @@ export function JoinPrompt({
     // Never replace an existing session: the guest would lose their gardens.
     const { data } = await supabase.auth.getSession();
     if (!data.session) {
-      const { error } = await supabase.auth.signInAnonymously();
-      if (error) {
-        return error.code === "anonymous_provider_disabled"
-          ? "Guest sign-in is turned off for this site, so you can't join yet. Ask the site owner to enable it."
-          : `Could not sign you in: ${error.message}`;
+      if (turnstileSiteKey && !captchaToken) return captchaError;
+      try {
+        const { error } = await supabase.auth.signInAnonymously(
+          captchaToken ? { options: { captchaToken } } : undefined,
+        );
+        if (error?.code === "captcha_failed") return captchaError;
+        if (error?.code === "anonymous_provider_disabled") {
+          return "Guest sign-in is turned off for this site, so you can't join yet. Ask the site owner to enable it.";
+        }
+        if (error) return `Could not sign you in: ${error.message}`;
+      } finally {
+        turnstile.current?.reset();
       }
     }
     const { error } = await supabase.rpc("join_public_garden", {
@@ -42,9 +56,10 @@ export function JoinPrompt({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const name = String(
-      new FormData(event.currentTarget).get("displayName"),
-    ).trim();
+    if (pending) return;
+    const form = new FormData(event.currentTarget);
+    if (shouldDrop(form)) return setSubmitted(true);
+    const name = String(form.get("displayName")).trim();
     setError(undefined);
     setJoining(true);
     const failure = await join(name).catch(
@@ -55,6 +70,8 @@ export function JoinPrompt({
     onJoined?.();
     startTransition(() => router.refresh());
   }
+
+  if (submitted) return <p role="status">You’ve joined the garden.</p>;
 
   return (
     <form
@@ -73,6 +90,8 @@ export function JoinPrompt({
         autoComplete="name"
         className="field"
       />
+      <FormHoneypot />
+      <Turnstile ref={turnstile} onToken={setCaptchaToken} />
       <div className="row">
         <Button type="submit" disabled={pending}>
           {pending ? "Joining…" : "Continue"}

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui";
+import { FormHoneypot, useFormSpamCheck } from "@/components/ui/FormSpamCheck";
 import { isSlug } from "@/lib/slug";
 import { createClient } from "@/lib/supabase/client";
 
@@ -14,14 +15,18 @@ const messages: Record<string, string> = {
 /** Joins the garden an invite code belongs to. */
 export function WorkspaceForm({ code }: { code: string }) {
   const router = useRouter();
+  const shouldDrop = useFormSpamCheck();
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pending) return;
+    const form = new FormData(event.currentTarget);
+    if (shouldDrop(form)) return setSubmitted(true);
     setPending(true);
     setError(undefined);
-    const form = new FormData(event.currentTarget);
     const p_display_name = String(form.get("displayName"));
     const { data, error } = await createClient().rpc("join_workspace", { p_code: code, p_display_name });
     if (error) {
@@ -38,12 +43,15 @@ export function WorkspaceForm({ code }: { code: string }) {
     router.push(`/${slug}`);
   }
 
+  if (submitted) return <p role="status">You’ve joined the garden.</p>;
+
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
       <label className="flex flex-col gap-1 text-sm font-medium">
         Your name
         <input name="displayName" required maxLength={40} className="min-h-10 border border-[var(--line)] bg-white px-3 font-normal" />
       </label>
+      <FormHoneypot />
       {error && <p role="alert" className="text-sm text-alarm">{error}</p>}
       <Button type="submit" disabled={pending}>
         Join the garden
