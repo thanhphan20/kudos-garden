@@ -14,6 +14,8 @@ type DialogProps = {
   children: ReactNode;
   layout?: "side" | "plot" | "center";
   scrim?: boolean;
+  className?: string;
+  scrimClassName?: string;
   renderHeader?: (title: ReactNode, close: ReactNode) => ReactNode;
   onCloseAutoFocus?: (event: Event) => void;
 };
@@ -28,6 +30,8 @@ export function Dialog({
   children,
   layout = "center",
   scrim = layout === "center",
+  className = "",
+  scrimClassName = "",
   renderHeader,
   onCloseAutoFocus,
 }: DialogProps) {
@@ -47,11 +51,11 @@ export function Dialog({
       {trigger && <RadixDialog.Trigger asChild>{trigger}</RadixDialog.Trigger>}
       <RadixDialog.Portal>
         {scrim && (
-          <RadixDialog.Overlay id={`${id}-scrim`} className="garden-scrim" />
+          <RadixDialog.Overlay id={`${id}-scrim`} className={`garden-scrim ${scrimClassName}`} />
         )}
         <RadixDialog.Content
           id={id}
-          className={`panel-surface garden-dialog ${layout === "center" ? "center-sheet" : layout}`}
+          className={`panel-surface garden-dialog ${layout === "center" ? "center-sheet" : layout} ${className}`}
           {...(!description && { "aria-describedby": undefined })}
           onEscapeKeyDown={(event) => {
             if (

@@ -12,6 +12,8 @@ type ComboboxProps = {
   placeholder: string;
   emptyMessage: string;
   label: string;
+  idPrefix?: string;
+  changeLabel?: string;
 };
 
 export function Combobox({
@@ -21,6 +23,8 @@ export function Combobox({
   placeholder,
   emptyMessage,
   label,
+  idPrefix = "t",
+  changeLabel = "Change recipient",
 }: ComboboxProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -43,14 +47,14 @@ export function Combobox({
 
   if (selected) {
     return (
-      <div id="t-who-chip" className="chip">
+      <div id={`${idPrefix}-who-chip`} className="chip">
         <PersonAvatar name={selected.label} />
         {selected.label}
         <button
           ref={change}
           className="x"
           type="button"
-          aria-label="Change recipient"
+          aria-label={changeLabel}
           onClick={() => {
             onValueChange("");
             requestAnimationFrame(() => input.current?.focus());
@@ -63,9 +67,9 @@ export function Combobox({
   }
 
   return (
-    <div id="t-picker">
+    <div id={`${idPrefix}-picker`}>
       <input
-        id="t-q"
+        id={`${idPrefix}-q`}
         ref={input}
         type="search"
         className="field"
@@ -75,9 +79,9 @@ export function Combobox({
         aria-label={label}
         aria-autocomplete="list"
         aria-expanded={open}
-        aria-controls="t-picks"
+        aria-controls={`${idPrefix}-picks`}
         aria-activedescendant={
-          open && activeIndex >= 0 ? `t-pick-${activeIndex}` : undefined
+          open && activeIndex >= 0 ? `${idPrefix}-pick-${activeIndex}` : undefined
         }
         value={query}
         onFocus={() => setOpen(true)}
@@ -102,7 +106,7 @@ export function Combobox({
               setIndex(next);
               requestAnimationFrame(() =>
                 document
-                  .getElementById(`t-pick-${next}`)
+                  .getElementById(`${idPrefix}-pick-${next}`)
                   ?.scrollIntoView({ block: "nearest" }),
               );
               break;
@@ -123,7 +127,7 @@ export function Combobox({
         }}
       />
       <ul
-        id="t-picks"
+        id={`${idPrefix}-picks`}
         className="picks"
         role="listbox"
         aria-label={label}
@@ -132,7 +136,7 @@ export function Combobox({
         {matches.map((option, optionIndex) => (
           <li
             key={option.value}
-            id={`t-pick-${optionIndex}`}
+            id={`${idPrefix}-pick-${optionIndex}`}
             role="option"
             aria-selected={optionIndex === activeIndex}
             onMouseDown={(event) => event.preventDefault()}
