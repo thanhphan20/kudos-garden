@@ -24,7 +24,7 @@ export function GardenScreen({ slug }: { slug: Promise<string> }) {
 }
 
 async function LoadedGarden({ slug }: { slug: Promise<string> }) {
-  const { workspace, me, members, kudos, weekStart } = await loadGarden(
+  const { workspace, me, members, kudos, banner, weekStart } = await loadGarden(
     await slug,
   );
 
@@ -35,6 +35,7 @@ async function LoadedGarden({ slug }: { slug: Promise<string> }) {
       slug={workspace.slug}
       members={members}
       kudos={kudos}
+      banner={banner}
       weekStart={weekStart}
       meId={me?.id ?? null}
       joinPrompt={me ? undefined : <JoinPrompt />}

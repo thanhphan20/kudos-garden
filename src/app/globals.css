@@ -312,6 +312,15 @@ svg.icon { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-w
 /* Adjustments for the app's dialog, SVG portrait and 2D garden. */
 [hidden] { display: none !important; }
 .garden-dialog { outline: none; }
+.garden-banner { position: fixed; z-index: 5; top: var(--gt); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; width: min(460px, calc(100vw - 2 * (340px + var(--gl)))); min-width: 280px; padding: 4px 4px 4px 14px; border-left: 4px solid var(--ink); color: var(--ink); }
+.garden-banner[data-tone="success"] { border-left-color: var(--moss); }
+.garden-banner[data-tone="warning"] { border-left-color: var(--clay); }
+.garden-banner p { flex: 1; min-width: 0; margin: 0; padding: 6px 0; font-size: 14.5px; overflow-wrap: anywhere; }
+.garden-banner a { color: var(--rust); font-weight: 600; text-decoration: underline; }
+.garden-banner .ib { flex: none; }
+@media (max-width: 1100px) {
+  .garden-banner { left: var(--gl); top: calc(var(--gt) + 116px); transform: none; width: min(340px, calc(100vw - var(--gl) - var(--gr))); min-width: 0; }
+}
 .garden-invite { position: fixed; z-index: 5; top: var(--gt); right: var(--gr); }
 .garden-invite .btn.quiet { background: var(--panel); box-shadow: var(--shadow), inset 0 0 0 1px var(--rule); }
 .garden-invite .btn.quiet:hover { background: color-mix(in srgb, var(--ink) 6%, var(--panel)); }

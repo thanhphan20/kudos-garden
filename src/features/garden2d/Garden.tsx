@@ -15,8 +15,10 @@ import { ThankButton } from "@/features/kudos/ThankPanel";
 import { AddPersonForm } from "@/features/plots/AddPersonForm";
 import { PeoplePanel } from "@/features/plots/PeoplePanel";
 import { PlotPanel } from "@/features/plots/PlotPanel";
+import { GardenBanner } from "@/features/garden2d/GardenBanner";
 import {
   groupKudosByMember,
+  type GardenBannerData,
   type GardenKudos,
   type GardenMember,
 } from "@/features/garden2d/data";
@@ -45,6 +47,7 @@ export function Garden({
   slug,
   members,
   kudos,
+  banner,
   weekStart,
   meId,
   inviteButton,
@@ -54,6 +57,7 @@ export function Garden({
   slug: string;
   members: GardenMember[];
   kudos: GardenKudos[];
+  banner: GardenBannerData | null;
   weekStart: number;
   meId: string | null;
   inviteButton?: ReactNode;
@@ -98,6 +102,7 @@ export function Garden({
   return (
     <>
       <GardenTitle island={workspaceName} />
+      <GardenBanner banner={banner} />
       {inviteButton && (
         <div className="garden-invite max-[560px]:bottom-[calc(var(--gb)+108px)]!">
           {inviteButton}
