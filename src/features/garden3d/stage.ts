@@ -4,6 +4,7 @@
  * framing parts of 62-ui.js. The drawing itself lives in ./engine.
  */
 import * as THREE from "three";
+import { createBanner } from "./engine/banner";
 import { LIGHT, U, VIEW_F, loadTextureAsync, setLighting } from "./engine/shared";
 import { MOODS, blendMoods, clock, type Mood, type MoodName } from "./engine/moods";
 import { createNight } from "./engine/night";
@@ -19,7 +20,7 @@ import { GardenAnimals } from "./engine/animals";
 import type { Nav, Scenery } from "./engine/animals/habitats";
 import type { Point } from "./engine/animals/placement";
 import { SIGN_LAYER, onSignPaint } from "./engine/signs";
-import { flowerCount } from "../garden2d/data";
+import { flowerCount, type GardenBannerData } from "../garden2d/data";
 import type { buildModel } from "./model";
 import type { RiverPlan } from "./river";
 import type { Animal } from "./unlocks";
@@ -94,6 +95,7 @@ const FADE_SECONDS = 2;
 
 export type Stage = {
   setData(model: ReturnType<typeof buildModel>): void;
+  setBanner(data: GardenBannerData | null): void;
   select(memberId: string | null): void;
   /** Highlights a plot, as the pointer would (keyboard focus on its button). */
   highlight(memberId: string | null): void;
@@ -143,6 +145,9 @@ export function createStage(
   const night = createNight(scene);
   const sky = createSky(scene);
   let previewTotal: number | undefined;
+  let banner: ReturnType<typeof createBanner> | null = null;
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
   let mood: MoodName | null = null;
   let shown: Mood = MOODS.day;
   let fade: { from: Mood; k: number } | null = null;
@@ -177,6 +182,7 @@ export function createStage(
     shown = next;
     setLighting(next);
     renderer.setClearColor(new THREE.Color(...next.paper), 1);
+    banner?.light(next);
     night.show();
   }
   show(shown);
@@ -214,6 +220,7 @@ export function createStage(
     const ringChanged = synced?.islands[0]!.ring !== model.islands[0]!.ring;
     synced = model;
     garden.sync(model, Date.now());
+    placeBanner();
     sky.place(Array.from(garden.islands.values(), ({ ox, oz, scenery }) => ({
       ox, oz, half: scenery.river.half, exit: scenery.river.exit,
     })));
@@ -230,6 +237,11 @@ export function createStage(
     version++;
     setHovered(null);
     invalidate();
+  }
+
+  function placeBanner() {
+    const island = garden.islands.get("main");
+    if (banner && island) banner.place(island.ox, island.oz, island.scenery.river.half);
   }
 
   function syncAnimals() {
@@ -332,7 +344,21 @@ export function createStage(
     events.onHoverFlower(flower?.id ?? null);
   }
 
-  function point() {
+  function bannerLinkAt(x: number, y: number) {
+    if (!banner?.href || !banner.mesh.visible) return null;
+    pointer.set(x / view.w * 2 - 1, 1 - y / view.h * 2);
+    raycaster.setFromCamera(pointer, view.camera);
+    return raycaster.intersectObject(banner.mesh, false).length ? banner.href : null;
+  }
+
+  function point(checkBanner = false) {
+    if (checkBanner && bannerLinkAt(hover.x, hover.y)) {
+      garden.hover = null;
+      setHovered(null);
+      canvas.style.cursor = "pointer";
+      invalidate();
+      return;
+    }
     const flower = garden.pickFlower(view, hover.x, hover.y);
     const plot = flower?.pid ?? garden.pickPlot(view, hover.x, hover.y);
     // The plant under the pointer gives a little shiver as it arrives.
@@ -345,7 +371,7 @@ export function createStage(
 
   view.onHover = (x, y) => {
     Object.assign(hover, { x, y, inside: true });
-    if (synced && !view.dragging) point();
+    if (synced && !view.dragging) point(true);
   };
   view.onLeave = () => {
     hover.inside = false;
@@ -355,6 +381,11 @@ export function createStage(
   };
   view.onTap = (x, y, type) => {
     if (!synced) return;
+    const href = bannerLinkAt(x, y);
+    if (href) {
+      window.open(href, "_blank", "noopener");
+      return;
+    }
     const flower = garden.pickFlower(view, x, y);
     const plot = flower?.pid ?? garden.pickPlot(view, x, y);
     if (flower) pokePlant(flower.p, 1.4);
@@ -379,6 +410,7 @@ export function createStage(
     let wind = uniforms.uWind.value as number;
     wind += (want - wind) * Math.min(1, dt * 2.5);
     uniforms.uWind.value = Math.abs(want - wind) < 0.004 ? want : wind;
+    banner?.sway(state.time, uniforms.uWind.value as number);
     if (fade && mood) {
       fade.k = state.calm ? 1 : Math.min(1, fade.k + dt / FADE_SECONDS);
       show(blendMoods(fade.from, MOODS[mood], fade.k));
@@ -440,6 +472,17 @@ export function createStage(
       model = next;
       sync();
     },
+    setBanner(data) {
+      banner?.dispose();
+      banner = data ? createBanner(data, invalidate) : null;
+      if (banner) {
+        garden.root.add(banner.mesh);
+        banner.light(shown);
+        placeBanner();
+      }
+      version++;
+      invalidate();
+    },
     select(memberId) {
       if (memberId === selected) return;
       const before = selected;
@@ -477,6 +520,7 @@ export function createStage(
       cancelAnimationFrame(frame);
       window.clearTimeout(published.timer);
       observer.disconnect();
+      banner?.dispose();
       animals.dispose();
       night.dispose();
       sky.dispose();

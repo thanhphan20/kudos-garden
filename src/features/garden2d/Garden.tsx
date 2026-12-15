@@ -15,7 +15,6 @@ import { ThankButton } from "@/features/kudos/ThankPanel";
 import { AddPersonForm } from "@/features/plots/AddPersonForm";
 import { PeoplePanel } from "@/features/plots/PeoplePanel";
 import { PlotPanel } from "@/features/plots/PlotPanel";
-import { GardenBanner } from "@/features/garden2d/GardenBanner";
 import {
   groupKudosByMember,
   type GardenBannerData,
@@ -102,7 +101,6 @@ export function Garden({
   return (
     <>
       <GardenTitle island={workspaceName} />
-      <GardenBanner banner={banner} />
       {inviteButton && (
         <div className="garden-invite max-[560px]:bottom-[calc(var(--gb)+108px)]!">
           {inviteButton}
@@ -116,6 +114,7 @@ export function Garden({
           <Garden3D
             members={members}
             kudos={kudos}
+            banner={banner}
             selectedId={selectedId}
             onSelectPlot={selectPlot}
             paused={paused}

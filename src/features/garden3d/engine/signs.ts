@@ -59,10 +59,14 @@ function paintName(canvas, name, family) {
 }
 
 /** Puts the name on the board of a finished sheet; it appears as the sheet draws itself in. */
+function signFontFamily() {
+  return getComputedStyle(document.documentElement).getPropertyValue('--font-bricolage-grotesque').trim() || 'sans-serif';
+}
+
 function addSignText(sheet, name, x, z) {
   const canvas = document.createElement('canvas');
   canvas.width = 512; canvas.height = Math.round(512 * SIGN.h / SIGN.w);
-  const family = getComputedStyle(document.documentElement).getPropertyValue('--font-bricolage-grotesque').trim() || 'sans-serif';
+  const family = signFontFamily();
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.NoColorSpace;
   tex.anisotropy = 4;
@@ -86,4 +90,4 @@ function addSignText(sheet, name, x, z) {
   sheet.setReveal = (r, centre) => { reveal(r, centre); mesh.visible = r > 0.6; };
 }
 
-export { SIGN, SIGN_LAYER, addSignText, buildSignPost, onSignPaint };
+export { SIGN, SIGN_LAYER, addSignText, buildSignPost, onSignPaint, signFontFamily };
