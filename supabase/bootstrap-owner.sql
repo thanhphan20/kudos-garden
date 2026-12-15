@@ -52,10 +52,11 @@ BEGIN
     RAISE EXCEPTION 'Workspace "garden" has no island.';
   END IF;
 
-  -- Display name: the part before @, at most 40 characters. Rename it later in /admin/members.
-  INSERT INTO public.members (workspace_id, user_id, display_name, role, island_id, palette)
+  -- Display name: the part before @, at most 40 characters. The plot starts hidden so the admin
+  -- account doesn't show up in the garden; rename or unhide it in /admin/members.
+  INSERT INTO public.members (workspace_id, user_id, display_name, role, island_id, palette, hidden)
     VALUES (v_ws, v_user, left(split_part(v_email, '@', 1), 40), 'owner', v_island,
-      '["#f2c14e","#d9623b","#4f6a33"]');
+      '["#f2c14e","#d9623b","#4f6a33"]', true);
   RAISE NOTICE 'Created an owner member for %.', v_email;
 END
 $$;
