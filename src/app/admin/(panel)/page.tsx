@@ -40,12 +40,11 @@ export default async function OverviewPage() {
   const thirtyDaysAgo = new Date(now);
   thirtyDaysAgo.setUTCDate(thirtyDaysAgo.getUTCDate() - 30);
 
-  const [activeKudosResult, activeMembersResult, hiddenMembersResult, bannedMembersResult, deletedKudosResult, activityResult] =
+  const [activeKudosResult, membersResult, deletedKudosResult, activityResult] =
     await Promise.all([
       supabase.from("kudos").select("id", { count: "exact", head: true }).eq("workspace_id", workspace.id).is("deleted_at", null),
-      supabase.from("members").select("id", { count: "exact", head: true }).eq("workspace_id", workspace.id).is("deleted_at", null),
-      supabase.from("members").select("id", { count: "exact", head: true }).eq("workspace_id", workspace.id).is("deleted_at", null).eq("hidden", true),
-      supabase.from("members").select("id", { count: "exact", head: true }).eq("workspace_id", workspace.id).is("deleted_at", null).not("banned_at", "is", null),
+      // banned_at is not in the client column grant, so member counts come from the admin RPC.
+      supabase.rpc("admin_list_members", { p_workspace: workspace.id }),
       supabase.from("kudos").select("id", { count: "exact", head: true }).eq("workspace_id", workspace.id).not("deleted_at", "is", null),
       supabase
         .from("kudos")
@@ -57,9 +56,17 @@ export default async function OverviewPage() {
         .limit(ACTIVITY_SCAN_LIMIT),
     ]);
 
-  for (const result of [activeKudosResult, activeMembersResult, hiddenMembersResult, bannedMembersResult, deletedKudosResult, activityResult]) {
-    if (result.error) throw new Error(`Could not load admin overview: ${result.error.message}`);
+  for (const result of [activeKudosResult, membersResult, deletedKudosResult, activityResult]) {
+    if (result.error) {
+      const { message, code, details } = result.error;
+      throw new Error(`Could not load admin overview: ${message || details || code || "unknown error"}`);
+    }
   }
+  const liveMembers = ((membersResult.data ?? []) as { hidden: boolean; banned_at: string | null; deleted_at: string | null }[])
+    .filter((m) => !m.deleted_at);
+  const activeMembers = liveMembers.length;
+  const hiddenMembers = liveMembers.filter((m) => m.hidden).length;
+  const bannedMembers = liveMembers.filter((m) => m.banned_at).length;
 
   const activity = (activityResult.data ?? []) as KudosActivity[];
   const currentWeekCount = activity.filter((row) => new Date(row.created_at) >= currentWeek).length;
@@ -125,8 +132,8 @@ export default async function OverviewPage() {
       <section aria-label="Garden statistics" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <Stat label="Active kudos" value={number(activeKudosResult.count ?? 0)} />
         <Stat label="Kudos this week" value={number(currentWeekCount)} detail={`${change >= 0 ? "+" : ""}${number(change)} vs last week${changePercent === null ? "" : ` (${changePercent >= 0 ? "+" : ""}${changePercent}%)`}`} />
-        <Stat label="Active members" value={number(activeMembersResult.count ?? 0)} />
-        <Stat label="Banned / hidden" value={`${number(bannedMembersResult.count ?? 0)} / ${number(hiddenMembersResult.count ?? 0)}`} detail="Banned / hidden members" />
+        <Stat label="Active members" value={number(activeMembers)} />
+        <Stat label="Banned / hidden" value={`${number(bannedMembers)} / ${number(hiddenMembers)}`} detail="Banned / hidden members" />
         <Stat label="Deleted, awaiting purge" value={number(deletedKudosResult.count ?? 0)} />
       </section>
 
