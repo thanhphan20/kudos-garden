@@ -125,7 +125,7 @@ export function windmillSpot(seed: string, wild: number): Circle {
   return { x: -far, z: new RNG(hashStr("windmill:" + seed)).chance(0.5) ? -LOT : LOT, r: 1.6 };
 }
 
-/** Keep space for the banks and both mills before any decorations unlock. */
+/** Keep space for the banks and both mills. */
 export function countrysideReserved(seed: string, wild: number): Circle[] {
   const river = planRiver(wild - WILD, wild);
   return [

@@ -1,23 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
-import { ANIMALS, ANIMAL_STEP } from "../../unlocks";
 import { chooseFlower, extendTrail, followTrail, koiCurve, lilyPads, spawnCounts, type Trail } from "./placement";
 
 describe("animal populations", () => {
-  it("adds one species at each existing milestone and keeps previous counts stable", () => {
+  it("keeps every species present with stable counts", () => {
     const seed = "island:3:4:main";
-    const full = spawnCounts(ANIMAL_STEP * ANIMALS.length, seed);
+    const full = spawnCounts(seed);
     expect(full.hens).toBeGreaterThanOrEqual(4);
     expect(full.hens).toBeLessThanOrEqual(5);
-    ANIMALS.forEach((animal, index) => {
-      const threshold = (index + 1) * ANIMAL_STEP;
-      expect(spawnCounts(threshold - 1, seed)[animal]).toBe(0);
-      const counts = spawnCounts(threshold, seed);
-      expect(Object.keys(counts).filter((key) => counts[key as typeof animal] > 0)).toEqual(
-        ANIMALS.slice(0, index + 1),
-      );
-      expect(counts[animal]).toBe(full[animal]);
-    });
-    expect(spawnCounts(500, seed)).toEqual(full);
+    expect(Object.values(full).every((count) => count > 0)).toBe(true);
+    expect(spawnCounts(seed)).toEqual(full);
   });
 
   it("weights a plot of four blooms eight times as much as a plot of one", () => {

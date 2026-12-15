@@ -10,7 +10,7 @@ import { _pv, toPic } from "./sheet";
 import { stageOf } from "./flowers";
 import { BED_SPOTS, BED_W, BED_Y, LOT, MAX_PLOTS, PATH_W, Plot, lotCentre } from "./plot";
 import { countrysideReserved, FIELD_HALF, isField, lotLayout, toolSpots } from "../placement";
-import { unlockedDecor } from "../unlocks";
+import { GARDEN_DECOR } from "../unlocks";
 import { buildDecor } from "./decor";
 import { SQUARE_R, buildBridges, buildCentre, buildScenery } from "./scenery";
 import { Life } from "./life";
@@ -59,12 +59,11 @@ class Island {
       this.garden.root.add(this.centre.group);
       this.centreKey = ck; grew = true;
     }
-    // lanterns, windmill and watermill, as the whole garden earns them
-    const unlocked = unlockedDecor(I.flowers);
-    const decorKey = I.ring + '|' + I.wild + '|' + unlocked.join(',');
+    const decor = [...GARDEN_DECOR];
+    const decorKey = I.ring + '|' + I.wild + '|' + decor.join(',');
     if (decorKey !== this.decorKey) {
       if (this.decor) this.decor.dispose();
-      this.decor = buildDecor(I.tid, I.wild, unlocked, this.scenery.river);
+      this.decor = buildDecor(I.tid, I.wild, decor, this.scenery.river);
       for (const S of this.decor.sheets) S.setReveal(1);
       this.garden.root.add(this.decor.group);
       this.decorKey = decorKey;

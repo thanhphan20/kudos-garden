@@ -1,6 +1,6 @@
 /* eslint-disable */
 // @ts-nocheck
-// What the whole garden's gratitude builds (see ../unlocks): lanterns and a wind chime round the team square, a
+// What stands across the garden: lanterns and a wind chime round the team square, a
 // windmill out by the coast and a watermill beside the river.
 import * as THREE from "three";
 import { rgb } from "./palette";
@@ -113,7 +113,7 @@ function buildWindmill(seed, wild) {
   return { sheets: [S, sails], rotor, axis: new THREE.Vector3(OUT, 0, OUT) };
 }
 
-// The 100-flower unlock: a little paper mill powered by the river.
+// A little paper mill powered by the river.
 function buildWatermill(seed, { x, z }) {
   const S = new Sheet('watermill:' + seed, { capacity: 4096 });
   S.addStatic(box(1.7, 0.25, 1.86, { x, z }), 'stone');
