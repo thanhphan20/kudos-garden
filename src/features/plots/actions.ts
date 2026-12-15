@@ -25,7 +25,13 @@ export async function addPerson(slug: string, formData: FormData) {
     palette: defaultPalette,
   });
 
-  if (error) return { error: "The person could not be added. Try again." };
+  if (error) {
+    if (error.message === "BLOCKED_WORDS")
+      return { error: "That name has a word that isn't allowed here. Please choose another." };
+    if (error.message === "MEMBER_LIMIT")
+      return { error: "You've added enough people for today. Try again tomorrow." };
+    return { error: "The person could not be added. Try again." };
+  }
 
   revalidatePath(`/${workspace.slug}`);
   return { error: null };

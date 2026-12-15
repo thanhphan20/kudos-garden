@@ -37,7 +37,9 @@ export function JoinPrompt({
     if (error)
       return error.message === "INVALID_NAME"
         ? "Enter a name of 1 to 40 characters."
-        : error.message;
+        : error.message === "BLOCKED_WORDS"
+          ? "That name has a word that isn't allowed here. Please choose another."
+          : error.message;
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {

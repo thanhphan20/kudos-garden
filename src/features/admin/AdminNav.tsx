@@ -8,6 +8,7 @@ const links = [
   { href: "/admin/kudos", label: "Kudos" },
   { href: "/admin/members", label: "Members" },
   { href: "/admin/banner", label: "Banner" },
+  { href: "/admin/moderation", label: "Blocked words" },
 ];
 
 export function AdminNav() {

@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   jsonb,
+  primaryKey,
   pgEnum,
   pgTable,
   text,
@@ -65,6 +66,8 @@ export const members = pgTable("members", {
   // Set by an admin; a banned member cannot give kudos or rejoin as a new member.
   bannedAt: timestamp("banned_at", { withTimezone: true }),
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  // Who added a placeholder member (migration 0009 limits this to 5 a day). Never readable by clients.
+  createdBy: uuid("created_by").default(sql`auth.uid()`),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),
@@ -120,3 +123,14 @@ export const banners = pgTable("banners", {
     .defaultNow()
     .notNull(),
 });
+
+// Words that kudos notes and display names may not contain (migration 0009). Admin-only.
+export const blockedWords = pgTable("blocked_words", {
+  workspaceId: uuid("workspace_id")
+    .notNull()
+    .references(() => workspaces.id),
+  word: text("word").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+}, (t) => [primaryKey({ columns: [t.workspaceId, t.word] })]);
