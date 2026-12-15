@@ -296,19 +296,18 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
   const paths = [], tracks = [], span = (ring + 0.5) * LOT, P2 = PATH_W / 2;
   for (let k = -ring; k <= ring + 1; k++) {
     const c = (k - 0.5) * LOT;
-    paths.push(box(2 * span + PATH_W, 0.03, PATH_W, { z: c }), box(PATH_W, 0.03, 2 * span + PATH_W, { x: c }));
+    if (c !== river.corridor) paths.push(box(2 * span + PATH_W, 0.03, PATH_W, { z: c }));
+    const bridge = river.bridges[k + ring];
+    for (const [from, to] of [[-span - P2, bridge.start + 0.08], [bridge.end - 0.08, span + P2]]) {
+      paths.push(box(PATH_W, 0.03, to - from, { x: c, z: (from + to) / 2 }));
+    }
     if (wild > ring) {
       const end = river.trackEnd;
       const len = end - span - P2;
       if (len > 1) {
         const mid = span + P2 + len / 2;
-        tracks.push(box(len, 0.025, TRACK_W, { x: mid, z: c }), box(len, 0.025, TRACK_W, { x: -mid, z: c }),
-          box(TRACK_W, 0.025, len, { x: c, z: mid }));
-        const bridge = river.bridges[k + ring];
-        for (const [a, b] of [[-end, bridge.start + 0.12], [bridge.end - 0.12, -span - P2]]) {
-          const from = Math.max(-end, a), to = Math.min(-span - P2, b);
-          if (to > from) tracks.push(box(TRACK_W, 0.025, to - from, { x: c, z: (from + to) / 2 }));
-        }
+        if (c !== river.corridor) tracks.push(box(len, 0.025, TRACK_W, { x: mid, z: c }), box(len, 0.025, TRACK_W, { x: -mid, z: c }));
+        tracks.push(box(TRACK_W, 0.025, len, { x: c, z: mid }), box(TRACK_W, 0.025, len, { x: c, z: -mid }));
       }
     }
   }
@@ -493,17 +492,17 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
       const angle = Math.atan2(river.at(x + 0.5).z - river.at(x - 0.5).z, 1);
       return [x, WATER_Y + 0.029, z, 2.75, width * 1.38, 0.66, angle];
     });
-  const fall = riverMotion(river, foam), rocks = floatingRocks(half);
+  const fall = riverMotion(river, foam), rocks = floatingRocks(half, fall.phase);
   fall.group.add(rocks.group);
   out.motion = {
     group: fall.group,
     points: [...pts.map(([x, z]) => [x, 0, z]), [0.14 * half, -cliffDepth(half) - 4, 0.17 * half],
       [river.exit.x + 4.5, -fall.depth, river.exit.z], ...rocks.places.map(([x, y, z, s]) => [x + Math.sign(x) * s, y - 2 * s, z + s])],
-    update(dt) { if (dt) { fall.update(dt); rocks.update(dt); } },
+    update(dt) { fall.phase.value += dt; },
     dispose() {
       fall.group.traverse(mesh => {
         mesh.geometry?.dispose();
-        if (mesh.material?.transparent) mesh.material.dispose();
+        mesh.material?.dispose();
         if (mesh.isInstancedMesh) mesh.dispose();
       });
       fall.group.removeFromParent();

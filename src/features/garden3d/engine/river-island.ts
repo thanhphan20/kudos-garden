@@ -1,7 +1,7 @@
 import * as THREE from "three";
-import { BANK_MARGIN, BRIDGE_PLANK, BRIDGE_RISE, TRACK_W, WATER_Y, bridgeDeck, type RiverPlan } from "../river";
+import { BANK_MARGIN, BRIDGE_HALF_WIDTH, BRIDGE_PLANK, BRIDGE_RISE, WATER_Y, bridgeDeck, type RiverPlan } from "../river";
 import { ball, boxC, cyl, merge, slabShape } from "./kit";
-import { gouacheMaterial, STROKE_LAYER } from "./look";
+import { GOUACHE_FRAG, GOUACHE_VERT, gouacheUniforms, STROKE_LAYER } from "./look";
 import { rgb } from "./palette";
 import { hashStr, RNG } from "./rng";
 import type { Sheet } from "./sheet";
@@ -151,11 +151,11 @@ export function drawRiver(
   const rocks: THREE.BufferGeometry[] = [], pads: THREE.BufferGeometry[] = [],
     blossoms: THREE.BufferGeometry[] = [], planks: THREE.BufferGeometry[] = [], wood: THREE.BufferGeometry[] = [];
   const frogPads: Point[] = [], foam: { x: number; z: number; radius: number }[] = [];
-  function lily(x: number, z: number, flower: boolean) {
+  function lily(x: number, z: number, flower: boolean, scale = 1) {
     const y = WATER_Y + 0.036, ry = rng.range(0, 6);
-    const pad = new THREE.CircleGeometry(rng.range(0.21, 0.32), 10, 0.32, Math.PI * 1.83);
+    const pad = new THREE.CircleGeometry(rng.range(0.21, 0.32) * scale, 10, 0.32, Math.PI * 1.83);
     pads.push(pad.rotateX(-Math.PI / 2).rotateY(ry).translate(x, y, z));
-    if (flower) blossoms.push(ball(0.12, { x: x - 0.06, y: y + 0.04, z: z + 0.08, sy: 0.58 }, 7, 5));
+    if (flower) blossoms.push(ball(0.12 * scale, { x: x - 0.06, y: y + 0.04, z: z + 0.08, sy: 0.58 }, 7, 5));
     return [x, y + 0.03, z] satisfies Point;
   }
   const { points } = river;
@@ -178,23 +178,27 @@ export function drawRiver(
     const { x, z, width } = points[i]!;
     if (river.bridges.some((b) => Math.abs(b.x - x) < 1.3) || Math.abs(x - river.mill.x) < 2.3) continue;
     const side = rng.chance(0.5) ? 1 : -1;
-    const bx = x + rng.range(-0.3, 0.3), bz = z + side * (width + rng.range(-0.16, 0.34));
-    const r = rng.range(0.21, 0.56);
-    rocks.push(ball(r, { x: bx, y: WATER_Y, z: bz, sy: 0.64, sx: 1.25 }, 7, 4));
-    if (rng.chance(0.58)) plant(x, z + side * (width + 0.6), rng);
+    if (width > 0.85) {
+      const bx = x + rng.range(-0.3, 0.3), bz = z + side * (width + rng.range(-0.16, 0.34));
+      const r = rng.range(0.21, 0.56);
+      rocks.push(ball(r, { x: bx, y: WATER_Y, z: bz, sy: 0.64, sx: 1.25 }, 7, 4));
+      if (rng.chance(0.58)) plant(x, z + side * (width + 0.6), rng);
+    }
     if (i % 9 === 4) {
-      const px = x + rng.range(-0.38, 0.38), pz = z - side * rng.range(0.55, 1.05);
-      lily(px, pz, i % 2 !== 0);
-      rocks.push(ball(0.35, { x: x - 0.58, y: WATER_Y - 0.01, z: z + 0.28, sx: 1.26, sy: 0.68 }, 8, 5));
-      foam.push({ x: x - 0.56, z: z + 0.28, radius: 0.45 });
+      const scale = Math.min(1, width * 1.05);
+      const px = x + rng.range(-0.38, 0.38), pz = z - side * width * 0.42;
+      lily(px, pz, i % 2 !== 0, scale);
+      rocks.push(ball(0.35 * scale, { x: x - 0.58, y: WATER_Y - 0.01, z: z + 0.28 * scale, sx: 1.26, sy: 0.68 }, 8, 5));
+      foam.push({ x: x - 0.56, z: z + 0.28 * scale, radius: 0.39 * scale });
     }
   }
-  for (const [x, offset] of [[2.35, -0.7], [3.05, -1.04], [3.4, -0.42]] as const) {
+  for (const [dx, offset] of [[-1.1, -0.5], [0.2, -0.88], [1.15, -0.36]] as const) {
+    const x = river.habitat.x + dx;
     frogPads.push(lily(x, river.at(x).z + offset, false));
   }
   for (const { x, start, end } of river.bridges) {
     // D1's curved planks, handrails and round posts, turned along the track.
-    const half = TRACK_W / 2 + 0.14, len = end - start, count = Math.ceil(len / 0.34);
+    const half = BRIDGE_HALF_WIDTH, len = end - start, count = Math.ceil(len / 0.34);
     for (let i = 0; i < count; i++) {
       const t = (i + 0.5) / count, z = start + len * t;
       planks.push(boxC(half * 2, BRIDGE_PLANK, len / count * 0.96,
@@ -206,7 +210,7 @@ export function drawRiver(
       for (const t of [0.025, 0.25, 0.5, 0.75, 0.975]) {
         const z = start + len * t;
         wood.push(cyl(t === 0.5 ? 0.12 : 0.075, 0.88, { x: x + side, z, y: bridgeDeck(t) - 0.19 }, 7));
-        if (t === 0.5) foam.push({ x: x + side, z, radius: 0.27 });
+        if (t === 0.5) foam.push({ x: x + side, z, radius: 0.17 });
       }
       sheet.stroke("crayon", rail, { width: 0.116, color: rgb("#8a5a2e"), pressure: 1, seed: x + side, taper: 0.15, order0: 0.5, order1: 0.9 });
     }
@@ -239,7 +243,8 @@ const pigment = /* glsl */ `
     return texture2D(uTooth, gl_FragCoord.xy / 290.0).r;
   }
   float hash(float n) {
-    return fract(sin(n * 131.9) * 43758.5453);
+    float p = fract(n * 0.1031);
+    return fract((p + 19.19) * p * (p + p));
   }
 `;
 
@@ -248,10 +253,12 @@ export function riverMotion(river: RiverPlan, foam: ReturnType<typeof drawRiver>
   const { exit, half } = river;
   const depth = cliffDepth(half) + 13;
   const phase = { value: 1.5 };
-  function brush(geometry: THREE.BufferGeometry, body: string, capacity = 0) {
+  function brush(geometry: THREE.BufferGeometry, body: string, capacity = 0, vertex = vertexShader) {
     const material = new THREE.ShaderMaterial({
-      uniforms: { uGrade: U.uGrade, uTooth: U.uTooth, uSky: U.uSky, phase, lengthInMetres: { value: 2 * half } },
-      vertexShader,
+      uniforms: { uGrade: U.uGrade, uTooth: U.uTooth, uSky: U.uSky, phase, lengthInMetres: { value: 2 * half },
+        exit: { value: new THREE.Vector3(exit.x, exit.z, exit.width) }, depth: { value: depth },
+        uViewR: U.uViewR, uViewU: U.uViewU },
+      vertexShader: vertex,
       fragmentShader: pigment + body,
       transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
     });
@@ -266,7 +273,7 @@ export function riverMotion(river: RiverPlan, foam: ReturnType<typeof drawRiver>
   }), /* glsl */`
   uniform float lengthInMetres;
   void main() {
-    float lanes = brushUv.y * 11.0;
+    float lanes = brushUv.y * 7.0;
     float lane = floor(lanes);
     float x = brushUv.x * lengthInMetres - phase * (1.35 + hash(lane + 1.0) * 0.45);
     float repeats = fract(x / (2.2 + 2.7 * hash(lane + 2.0)) + hash(lane + 3.0));
@@ -287,7 +294,7 @@ export function riverMotion(river: RiverPlan, foam: ReturnType<typeof drawRiver>
       exit.z + exit.width * s * spread + 0.26 * Math.sin(t * 5) * t,
     ];
   };
-  const fall = brush(ribbon(42, waterfallPoint, 10), /* glsl */`
+  const fall = brush(ribbon(32, waterfallPoint, 4), /* glsl */`
   void main() {
     float t = brushUv.x, u = brushUv.y;
     float lane = u * 13.0 + sin(t * 17.0 - phase * 1.2 + u * 9.0) * 0.16;
@@ -320,13 +327,46 @@ export function riverMotion(river: RiverPlan, foam: ReturnType<typeof drawRiver>
   });
   foamMesh.renderOrder = 0.49;
 
-  const mist = brush(new THREE.PlaneGeometry(), /* glsl */`
+  const spray = new THREE.PlaneGeometry();
+  const mistGeometry = new THREE.InstancedBufferGeometry();
+  mistGeometry.setIndex(spray.index);
+  mistGeometry.setAttribute("position", spray.attributes.position);
+  mistGeometry.setAttribute("uv", spray.attributes.uv);
+  const rng = new RNG(hashStr("fall-spray"));
+  const particles = Array.from({ length: 24 }, (_, i) => [
+    i < 8 ? 1 : 0, rng.f(), rng.range(-1, 1), rng.range(0.4, 1.3),
+  ]);
+  mistGeometry.instanceCount = particles.length;
+  mistGeometry.setAttribute("spray", new THREE.InstancedBufferAttribute(new Float32Array(particles.flat()), 4));
+  fall.geometry.computeBoundingSphere();
+  mistGeometry.boundingSphere = fall.geometry.boundingSphere!.clone();
+  mistGeometry.boundingSphere.radius += 5;
+  const mist = brush(mistGeometry, /* glsl */`
   void main() {
-    float r = length(2.0 * brushUv - 1.0);
-    float alpha = 1.0 - smoothstep(0.15, 0.99, r + (0.5 - grain()) * 0.21);
+    vec2 p = 2.0 * brushUv - 1.0;
+    float alpha = 1.0 - smoothstep(0.08, 0.94, dot(p, p));
     gl_FragColor = vec4(vec3(0.91, 0.97, 0.98) * uGrade, alpha * 0.29);
-  }`, 52) as THREE.InstancedMesh;
-  mist.frustumCulled = false;
+  }`, 0, /* glsl */`
+  attribute vec4 spray;
+  uniform float phase, depth;
+  uniform vec3 exit, uViewR, uViewU;
+  varying vec2 brushUv;
+  void main() {
+    float lip = spray.x, side = spray.z;
+    float cycle = fract(phase * mix(0.32, 0.8, lip) + spray.y);
+    float t = mix(0.24 + cycle * 0.75, cycle * 0.26, lip);
+    float puff = sin(cycle * 3.141593);
+    // Follow the same lip and drop as the waterfall ribbon, with outward drift.
+    vec3 centre = vec3(
+      exit.x + 1.7 * (1.0 - exp(-t * 39.0)) + t * 1.8 + side * side * 0.23 * sin(t * 9.0) + cycle * 0.85,
+      ${WATER_Y + 0.015} - depth * pow(t, 1.62) + lip * puff,
+      exit.y + exit.z * side * (1.0 + 0.34 * t) + 0.26 * sin(t * 5.0) * t + side * cycle * 2.5
+    );
+    float size = spray.w * puff * mix(2.7, 0.85, lip);
+    vec3 p = centre + size * (uViewR * position.x * 1.5 + uViewU * position.y);
+    brushUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+  }`);
   mist.renderOrder = 17;
   const rainbow = brush(new THREE.PlaneGeometry(7.6, 6.4), /* glsl */`
   void main() {
@@ -341,32 +381,10 @@ export function riverMotion(river: RiverPlan, foam: ReturnType<typeof drawRiver>
   rainbow.position.set(exit.x + 3.6, -depth * 0.27, exit.z + 0.5);
   rainbow.lookAt(rainbow.position.clone().addScaledVector(VIEW_F, -1));
   rainbow.renderOrder = 18;
-  const rng = new RNG(hashStr("fall-spray"));
-  const particles = Array.from({ length: mist.count }, (_, i) => ({
-    lip: i < 16, lag: rng.f(), side: rng.range(-1, 1), size: rng.range(0.3, 1.15), drift: rng.range(0.2, 1.25),
-  }));
-  pose.position.set(0, 0, 0);
-  pose.lookAt(VIEW_F.clone().negate());
-
-  function update(dt: number) {
-    phase.value += dt;
-    for (const [i, particle] of particles.entries()) {
-      const cycle = (phase.value * (particle.lip ? 0.8 : 0.32) + particle.lag) % 1;
-      const t = particle.lip ? cycle * 0.26 : 0.24 + cycle * 0.75;
-      const [x, y, z] = waterfallPoint(t, (particle.side + 1) * 0.5);
-      pose.position.set(x + cycle * particle.drift + 0.23, y + (particle.lip ? Math.sin(cycle * Math.PI) : 0), z + particle.side * cycle * 2.5);
-      const size = particle.size * Math.sin(cycle * Math.PI) * (particle.lip ? 0.65 : 2.6);
-      pose.scale.set(size * 1.5, size, 1);
-      pose.updateMatrix();
-      mist.setMatrixAt(i, pose.matrix);
-    }
-    mist.instanceMatrix.needsUpdate = true;
-  }
-  update(0);
-  return { group, depth, update };
+  return { group, depth, phase };
 }
 
-export function floatingRocks(half: number) {
+export function floatingRocks(half: number, phase: THREE.IUniform<number>) {
   const group = new THREE.Group();
   const terrain = new THREE.CylinderGeometry(1.17, 0.13, 1.9, 7, 2, false).toNonIndexed();
   terrain.translate(0, -0.96, 0);
@@ -378,13 +396,24 @@ export function floatingRocks(half: number) {
   const layers: [THREE.BufferGeometry, string][] = [
     [terrain, "#98736c"], [grass, "#94af6c"], [tuftGeometry, "#628c4a"],
   ];
-  const meshes = layers.map(([geometry, color]) => {
-    const mesh = new THREE.InstancedMesh(geometry, gouacheMaterial({ color }), 5);
-    // These small independent silhouettes do not enter the cached shadow map.
-    mesh.layers.set(STROKE_LAYER);
-    mesh.frustumCulled = false;
-    group.add(mesh);
-    return mesh;
+  const geometry = merge(layers.map(([part]) => part));
+  const colors = new Float32Array(geometry.attributes.position.count * 3);
+  let offset = 0;
+  for (const [part, color] of layers) {
+    const pigment = rgb(color);
+    for (let i = 0; i < part.attributes.position.count; i++, offset += 3) colors.set(pigment, offset);
+    part.dispose();
+  }
+  geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  const material = new THREE.ShaderMaterial({
+    uniforms: gouacheUniforms({ phase }),
+    vertexColors: true,
+    vertexShader: "uniform float phase;\n" + GOUACHE_VERT.replace("wp = instanceMatrix * wp;", /* glsl */`
+      wp = instanceMatrix * wp;
+      float i = float(gl_InstanceID);
+      wp.y += 0.55 * sin(i * 3.2 + phase * (0.65 + i * 0.13));
+    `),
+    fragmentShader: GOUACHE_FRAG,
   });
   const places: [number, number, number, number][] = [
     [-half - 4.2, -7, half * 0.32, 2.1],
@@ -393,19 +422,19 @@ export function floatingRocks(half: number) {
     [half + 7.4, -9, half * 0.13, 1.85],
     [half + 10.8, -14, half * 0.19, 0.82],
   ];
+  const mesh = new THREE.InstancedMesh(geometry, material, places.length);
+  // Bobbing changes only the visible pass. Enlarge the bounds by the full amplitude.
+  mesh.layers.set(STROKE_LAYER);
   const pose = new THREE.Object3D();
-  let time = 1;
-  function update(dt: number) {
-    time += dt;
-    for (const [i, [x, y, z, size]] of places.entries()) {
-      pose.position.set(x, y + 0.55 * Math.sin(i * 3.2 + time * (0.65 + i * 0.13)), z);
-      pose.rotation.set(0.055 * Math.cos(time * 0.4 + i), i * 1.2, 0.05 * Math.sin(time * 0.55 + i));
-      pose.scale.set(size, size, size);
-      pose.updateMatrix();
-      meshes.forEach((mesh) => mesh.setMatrixAt(i, pose.matrix));
-    }
-    meshes.forEach((mesh) => { mesh.instanceMatrix.needsUpdate = true; });
+  for (const [i, [x, y, z, size]] of places.entries()) {
+    pose.position.set(x, y, z);
+    pose.rotation.y = i * 1.2;
+    pose.scale.setScalar(size);
+    pose.updateMatrix();
+    mesh.setMatrixAt(i, pose.matrix);
   }
-  update(0);
-  return { group, places, update };
+  mesh.computeBoundingSphere();
+  mesh.boundingSphere!.radius += 0.55;
+  group.add(mesh);
+  return { group, places };
 }
