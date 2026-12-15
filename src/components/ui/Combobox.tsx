@@ -132,6 +132,8 @@ export function Combobox({
         role="listbox"
         aria-label={label}
         hidden={!open || !matches.length}
+        // Keep focus in the input, including while dragging the scrollbar, so the list stays open.
+        onMouseDown={(event) => event.preventDefault()}
       >
         {matches.map((option, optionIndex) => (
           <li
@@ -139,7 +141,6 @@ export function Combobox({
             id={`${idPrefix}-pick-${optionIndex}`}
             role="option"
             aria-selected={optionIndex === activeIndex}
-            onMouseDown={(event) => event.preventDefault()}
             onClick={() => select(option)}
           >
             <PersonAvatar name={option.label} />
