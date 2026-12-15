@@ -1,0 +1,31 @@
+[id^="admin-banner-"][id$="-scrim"] {
+  position: fixed;
+  inset: 0;
+  z-index: 14;
+  background: rgb(255 255 255 / 70%);
+}
+
+.garden-dialog:is([id^="admin-banner-editor-"], [id^="admin-banner-confirm-"]) {
+  position: fixed;
+  z-index: 15;
+  top: 50%;
+  left: 50%;
+  width: min(520px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  transform: translate(-50%, -50%);
+  padding: 16px 22px 22px;
+}
+
+.garden-dialog:is([id^="admin-banner-editor-"], [id^="admin-banner-confirm-"])
+  .add-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.garden-dialog:is([id^="admin-banner-editor-"], [id^="admin-banner-confirm-"])
+  h2 {
+  font: 650 22px/1.2 var(--display);
+}

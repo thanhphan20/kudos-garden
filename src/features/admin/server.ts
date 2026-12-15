@@ -209,26 +209,47 @@ export async function listAdminMembers(
 // ───────── banner ─────────
 // Banners are plain table rows; RLS lets only the workspace's admins write them.
 
-const when = z.iso.datetime({ offset: true }).nullish();
+const bannerDate = z.iso.datetime({ offset: true, error: "Enter a valid date and time." }).nullish();
+const bannerErrors = {
+  banners_message_length: "Enter a message of 1 to 200 characters.",
+  banners_tone: "Choose Info, Success or Warning.",
+  banners_link_url: "Enter an http:// or https:// link of up to 500 characters, without spaces.",
+  banners_window: "The end must be after the start.",
+};
+
+function bannerFailure(error: { code: string; message: string }): AdminResult<never> {
+  if (error.code === "23514") {
+    for (const [constraint, message] of Object.entries(bannerErrors)) {
+      if (error.message.includes(constraint)) return { ok: false, error: message };
+    }
+  }
+  if (error.code === "PGRST116") return { ok: false, error: "This banner is no longer available." };
+  return fail(error.code === "42501" ? "FORBIDDEN" : error.message);
+}
+
 export const bannerSchema = z
   .object({
     id: uuid.optional(),
     workspaceId: uuid,
-    message: z.string().trim().min(1, "Enter a message.").max(200, "Keep the message to 200 characters."),
-    tone: z.enum(["info", "success", "warning"]).default("info"),
+    message: z
+      .string()
+      .trim()
+      .min(1, "Enter a message.")
+      .refine((message) => [...message].length <= 200, bannerErrors.banners_message_length),
+    tone: z.enum(["info", "success", "warning"], bannerErrors.banners_tone).default("info"),
     linkUrl: z
       .string()
       .trim()
-      .max(500, "Keep the link under 500 characters.")
-      .regex(/^https?:\/\/\S+$/i, "The link must start with http:// or https://")
+      .regex(/^https?:\/\/\S+$/i, bannerErrors.banners_link_url)
+      .refine((link) => [...link].length <= 500, bannerErrors.banners_link_url)
       .nullish()
       .or(z.literal("").transform(() => null)),
     active: z.boolean().default(false),
-    startsAt: when,
-    endsAt: when,
+    startsAt: bannerDate,
+    endsAt: bannerDate,
   })
   .refine((b) => !b.startsAt || !b.endsAt || new Date(b.endsAt) > new Date(b.startsAt), {
-    message: "The end must be after the start.",
+    message: bannerErrors.banners_window,
     path: ["endsAt"],
   });
 
@@ -245,19 +266,27 @@ export type AdminBanner = {
   updated_at: string;
 };
 
-export async function listBanners(supabase: SupabaseClient, workspaceId: string): Promise<AdminResult<AdminBanner[]>> {
+export async function listBanners(
+  supabase: SupabaseClient,
+  workspaceId: string,
+  { limit, offset }: { limit: number; offset: number },
+): Promise<AdminResult<{ banners: AdminBanner[]; asOf: number }>> {
   const { data, error } = await supabase
     .from("banners")
     .select("*")
     .eq("workspace_id", workspaceId)
-    .order("updated_at", { ascending: false });
-  return error ? fail(error.message) : { ok: true, data: data ?? [] };
+    .order("created_at", { ascending: false })
+    .order("id")
+    .range(offset, offset + limit - 1)
+    .returns<AdminBanner[]>();
+  if (error && error.code !== "PGRST103") return bannerFailure(error);
+  return { ok: true, data: { banners: data ?? [], asOf: Date.now() } };
 }
 
 /** Inserts, or updates when `id` is given. */
 export async function saveBanner(
   supabase: SupabaseClient,
-  input: z.input<typeof bannerSchema>,
+  input: unknown,
 ): Promise<AdminResult<AdminBanner>> {
   const parsed = bannerSchema.safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
@@ -276,12 +305,49 @@ export async function saveBanner(
     : supabase.from("banners").insert(row)
   )
     .select()
-    .single();
-  return error ? fail(error.code === "42501" || error.code === "PGRST116" ? "FORBIDDEN" : error.message) : { ok: true, data };
+    .single<AdminBanner>();
+  return error ? bannerFailure(error) : { ok: true, data };
 }
 
-export async function deleteBanner(supabase: SupabaseClient, id: string): Promise<AdminResult> {
-  if (!uuid.safeParse(id).success) return fail("BAD_TARGET");
-  const { error } = await supabase.from("banners").delete().eq("id", id);
-  return error ? fail(error.message) : { ok: true, data: null };
+export async function deleteBanner(supabase: SupabaseClient, workspaceId: string, id: string): Promise<AdminResult> {
+  if (!uuid.safeParse(id).success) return { ok: false, error: "Choose a valid banner." };
+  const { error } = await supabase.from("banners").delete().eq("workspace_id", workspaceId).eq("id", id);
+  return error ? bannerFailure(error) : { ok: true, data: null };
+}
+
+export async function makeBannerOnlyActive(
+  supabase: SupabaseClient,
+  workspaceId: string,
+  id: string,
+): Promise<AdminResult> {
+  if (!uuid.safeParse(id).success) return { ok: false, error: "Choose a valid banner." };
+  const banners = () => supabase.from("banners");
+  const { data: selected, error: selectionError } = await banners()
+    .update({ active: true })
+    .eq("workspace_id", workspaceId)
+    .eq("id", id)
+    .select("updated_at")
+    .single<{ updated_at: string }>();
+  if (selectionError) return bannerFailure(selectionError);
+
+  // Activate first so a failed second write does not switch off the whole garden.
+  // Skip newer writes so concurrent requests cannot deactivate each other's selections.
+  const { error } = await banners()
+    .update({ active: false })
+    .eq("workspace_id", workspaceId)
+    .eq("active", true)
+    .neq("id", id)
+    .lt("updated_at", selected.updated_at);
+  if (error) {
+    return { ok: false, error: "This banner was activated, but other banners could not be turned off. Try again." };
+  }
+
+  const { data, error: checkError } = await banners()
+    .select("id")
+    .eq("workspace_id", workspaceId)
+    .eq("active", true)
+    .limit(2);
+  return !checkError && data.length === 1 && data[0].id === id
+    ? { ok: true, data: null }
+    : { ok: false, error: "Could not confirm this is the only active banner. Try again." };
 }
