@@ -71,6 +71,20 @@
       "when": 1797344668723,
       "tag": "0009_moderation",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797612900632,
+      "tag": "0010_team_islands",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797612906715,
+      "tag": "0011_island_admin",
+      "breakpoints": true
     }
   ]
 }
