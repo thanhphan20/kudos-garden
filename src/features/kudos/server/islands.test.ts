@@ -104,6 +104,12 @@ describe("team islands", () => {
     await expect(create(member.user, ws, "Team f.u.c.k")).rejects.toThrow("BLOCKED_WORDS");
   });
 
+  it("rejects a named colour when creating an island", async () => {
+    const { ws, member } = await workspace();
+    await expect(as(member.user, "select create_island($1, 'Team', 'orchard', 'red')", [ws]))
+      .rejects.toThrow("islands_colour_hex");
+  });
+
   it("stores all twelve themes and rejects an unknown theme", async () => {
     const { main } = await workspace();
     const { rows } = await db.query("select theme from islands where id = $1", [main]);

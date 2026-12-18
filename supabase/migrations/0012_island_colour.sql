@@ -1,0 +1,1 @@
+ALTER TABLE "islands" ADD CONSTRAINT "islands_colour_hex" CHECK ("islands"."colour" ~ '^#[0-9a-fA-F]{6}$');

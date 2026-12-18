@@ -50,6 +50,7 @@ export const islands = pgTable("islands", {
     .defaultNow()
     .notNull(),
 }, (t) => [
+  check("islands_colour_hex", sql`${t.colour} ~ '^#[0-9a-fA-F]{6}$'`),
   check("islands_theme_check", sql`${t.theme} IN (
     'farm', 'orchard', 'fairy', 'lake', 'meadow', 'camp',
     'zen', 'tropical', 'lighthouse', 'greenhouse', 'snow', 'oasis'
