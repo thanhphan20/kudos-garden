@@ -11,6 +11,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { AskDialog, Dialog, Dock } from "@/components/ui";
 import { GardenTitle } from "@/components/ui/GardenChrome";
+import { needsIslandPick } from "@/features/kudos/island-picker";
 import { ThankButton } from "@/features/kudos/ThankPanel";
 import { AddPersonForm } from "@/features/plots/AddPersonForm";
 import { PeoplePanel } from "@/features/plots/PeoplePanel";
@@ -19,6 +20,7 @@ import {
   groupKudosByMember,
   type GardenBannerData,
   type GardenKudos,
+  type GardenIsland,
   type GardenMember,
 } from "@/features/garden2d/data";
 import {
@@ -44,6 +46,7 @@ type OpenPanel =
 export function Garden({
   workspaceName,
   slug,
+  islands,
   members,
   kudos,
   banner,
@@ -54,6 +57,7 @@ export function Garden({
 }: {
   workspaceName: string;
   slug: string;
+  islands: GardenIsland[];
   members: GardenMember[];
   kudos: GardenKudos[];
   banner: GardenBannerData | null;
@@ -95,7 +99,14 @@ export function Garden({
     panel?.type === "plot"
       ? members.find((member) => member.id === panel.memberId)
       : undefined;
-  const thankProps = { slug, members: gardenMembers, meId };
+  const me = members.find((member) => member.id === meId) ?? null;
+  const thankProps = {
+    slug,
+    members: gardenMembers,
+    meId,
+    islands,
+    needsPick: needsIslandPick(me, islands),
+  };
   const selectedId = plotMember?.hidden ? undefined : plotMember?.id;
 
   return (
@@ -112,6 +123,7 @@ export function Garden({
           className={`absolute inset-0 motion-safe:transition-transform motion-safe:duration-500 ${selectedId ? "max-[560px]:-translate-y-[32dvh] min-[561px]:-translate-y-[26dvh]" : ""}`}
         >
           <Garden3D
+            islands={islands}
             members={members}
             kudos={kudos}
             banner={banner}

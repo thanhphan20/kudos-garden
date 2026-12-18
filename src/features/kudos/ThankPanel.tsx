@@ -7,6 +7,8 @@ import { Button, Combobox, Dialog, type ComboboxOption } from "@/components/ui";
 import { FormHoneypot, useFormSpamCheck } from "@/components/ui/FormSpamCheck";
 import { GardenNotice, ThankTrigger } from "@/components/ui/GardenChrome";
 import { JoinPrompt } from "@/features/workspace/JoinPrompt";
+import type { GardenIsland } from "@/features/garden2d/data";
+import { IslandPicker } from "./IslandPicker";
 import { thankAction, type ThankResult } from "./actions";
 
 export type ThankPanelProps = {
@@ -14,6 +16,9 @@ export type ThankPanelProps = {
   members: { id: string; display_name: string }[];
   meId: string;
   defaultToId?: string;
+  islands?: readonly GardenIsland[];
+  /** True while the viewer still has to pick a team (see needsIslandPick). */
+  needsPick?: boolean;
 };
 
 const kinds = [
@@ -37,12 +42,27 @@ export function ThankPanel({
   members,
   meId,
   defaultToId,
+  islands = [],
+  needsPick = false,
   defaultOpen = false,
   trigger = <ThankTrigger />,
 }: ThankPanelProps & { defaultOpen?: boolean; trigger?: ReactNode }) {
   const router = useRouter();
+  const [picked, setPicked] = useState(false);
   return (
     <ThankDialog
+      gate={
+        needsPick && !picked ? (
+          <IslandPicker
+            slug={slug}
+            islands={islands}
+            onDone={() => {
+              setPicked(true);
+              router.refresh();
+            }}
+          />
+        ) : undefined
+      }
       options={members
         .filter((member) => member.id !== meId)
         .map((member) => ({
@@ -107,6 +127,7 @@ export function ThankDialog({
   defaultOpen = false,
   trigger,
   plant,
+  gate,
   demoClaude = false,
 }: {
   options: ComboboxOption[];
@@ -114,6 +135,8 @@ export function ThankDialog({
   defaultOpen?: boolean;
   trigger: ReactNode;
   plant: (formData: FormData) => Promise<ThankResult>;
+  /** Shown instead of the form until it goes away (the island picker). */
+  gate?: ReactNode;
   demoClaude?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen);
@@ -167,7 +190,7 @@ export function ThankDialog({
         trigger={trigger}
         title="Thank someone"
       >
-        <ThankForm
+        {gate ?? <ThankForm
           options={options}
           defaultToId={defaultToId}
           submit={submit}
@@ -178,7 +201,7 @@ export function ThankDialog({
               : undefined
           }
           demoClaude={demoClaude}
-        />
+        />}
       </Dialog>
       {notice && createPortal(<GardenNotice message={notice} />, document.body)}
     </>

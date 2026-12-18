@@ -263,7 +263,7 @@ function picnic(S, x, z, rng) {
 }
 
 // lots: [{ a, b, kind: 'plaza' | 'plot' | 'meadow' | 'wild', pond, feature }]
-function buildScenery(ring, wild, lots, seed = 'garden') {
+function buildScenery(ring, wild, lots, seed = 'garden', ground = null) {
   const S = new Sheet('island:' + ring + ':' + wild + ':' + seed, { capacity: 65536 });
   const P = new Sheet('plants:' + ring + ':' + wild + ':' + seed, { capacity: 8192, sway: { base: 0, amp: 2.4 } });
   const Tr = new Sheet('trees:' + ring + ':' + wild + ':' + seed, { capacity: 32768, sway: { base: 0, amp: 0.32 } });
@@ -287,7 +287,7 @@ function buildScenery(ring, wild, lots, seed = 'garden') {
       pts.push([cx + Math.cos(t) * rr * wob, cz + Math.sin(t) * rr * wob]);
     }
   }
-  cutTurf(S, pts, river);
+  cutTurf(S, pts, river, ground);
   drawCliffs(S, pts, river);
   const inside = (x, z, m) => {
     const qx = Math.abs(x) - (half - rr), qz = Math.abs(z) - (half - rr);

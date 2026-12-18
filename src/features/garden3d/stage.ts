@@ -73,7 +73,7 @@ type GardenHandle = {
   intro: { t: number } | null;
   sliding: boolean;
   sync(model: ReturnType<typeof buildModel>, now: number): void;
-  update(dt: number, t: number, now: number): void;
+  update(dt: number, t: number, now: number, view: ViewHandle): void;
   busy(): boolean;
   bounds(): { minX: number; maxX: number; minZ: number; maxZ: number };
   fitPoints(tid: string): Points;
@@ -249,6 +249,8 @@ export function createStage(
 
   // /dev/garden3d: "Find animal" and "Whole island"
   if (process.env.NODE_ENV === "development") {
+    // for checking each island by eye: canvas.__dev.garden.islands has each island's ox/oz, view.flyTo moves the camera
+    Object.assign(canvas, { __dev: { garden, view, renderer } });
     canvas.addEventListener("garden-animal-preview", (event) => {
       const { focus } = (event as CustomEvent<AnimalPreview>).detail;
       if (focus === "island") frameAll(state.calm ? 0 : 0.7);
@@ -411,7 +413,7 @@ export function createStage(
     night.drift(state.time, state.calm);
 
     const moving = view.update(dt);
-    garden.update(dt, state.time, Date.now());
+    garden.update(dt, state.time, Date.now(), view);
     animals.update(dt, view, !state.calm, !garden.intro || garden.intro.t > 1);
     uniforms.uHideMarks.value = view.ppm < 6 ? 1 : 0;
     if (view.ppm < SIGN_MIN_PPM) view.camera.layers.disable(SIGN_LAYER);

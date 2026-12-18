@@ -25,6 +25,7 @@ const initialPeople = names.map((display_name, index) => ({
   display_name,
   palette,
   hidden: false,
+  island_id: "main",
 }));
 const weekStart = Date.parse("2026-12-14T00:00:00Z");
 const initialKudos = [1, 2, 3, 4, 5].map((seed): GardenKudos => ({
@@ -279,7 +280,7 @@ export default function UiShowcase() {
             const display_name = String(formData.get("name")).trim();
             setPeople((previous) => [
               ...previous,
-              { id: crypto.randomUUID(), display_name, palette, hidden: false },
+              { id: crypto.randomUUID(), display_name, palette, hidden: false, island_id: "main" },
             ]);
             return { error: null };
           }}

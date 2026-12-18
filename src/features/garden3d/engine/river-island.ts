@@ -6,7 +6,7 @@ import { rgb } from "./palette";
 import { hashStr, RNG } from "./rng";
 import type { Sheet } from "./sheet";
 import { U, VIEW_F } from "./shared";
-import { colored } from "./styles";
+import { colored, registerStyles, STYLES } from "./styles";
 import type { Point } from "./animals/placement";
 
 type Coast = [number, number][];
@@ -42,12 +42,19 @@ function ribbon(rows: number, sample: Sample, columns = 1) {
   return geometry;
 }
 
-export function cutTurf(sheet: Sheet, coast: Coast, river: RiverPlan) {
+// ground: a hex colour for this island's grass, or null for the usual lawn (its tufts are kept either way)
+export function cutTurf(sheet: Sheet, coast: Coast, river: RiverPlan, ground: string | null = null) {
   const bank = (side: number): Coast => river.points.map(({ x, z, width }) => [x, z + side * (width + BANK_MARGIN)]);
   const north = [...bank(-1), ...coast.slice(18).reverse()];
   const south = [...bank(1).reverse(), ...coast.slice(0, 18).reverse()];
+  let lawnStyle = "meadow";
+  if (ground) {
+    lawnStyle = "ground:" + ground;
+    const meadow = (STYLES as Record<string, unknown>).meadow as typeof STYLES.grass;
+    registerStyles({ [lawnStyle]: { ...meadow, solid: { ...meadow.solid, color: ground } } });
+  }
   for (const lawn of [north, south]) {
-    sheet.addStatic(slabShape(lawn, -turfDepth, turfDepth), ["meadow", "cutEarth"], { order: [0, 0.3], creaseDeg: 50 });
+    sheet.addStatic(slabShape(lawn, -turfDepth, turfDepth), [lawnStyle, "cutEarth"], { order: [0, 0.3], creaseDeg: 50 });
   }
   for (const direction of [-1, 1]) {
     const { x, z, width } = direction < 0 ? river.points[0]! : river.exit;

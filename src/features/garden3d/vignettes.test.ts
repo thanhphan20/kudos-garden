@@ -70,7 +70,7 @@ describe("cell vignettes", () => {
   });
 
   it("fills every countryside lot of a 12-person garden", () => {
-    const members = Array.from({ length: 12 }, (_, i) => ({ id: `p${i}`, display_name: `P ${i}`, palette: ["#f2c14e"], hidden: false }));
+    const members = Array.from({ length: 12 }, (_, i) => ({ id: `p${i}`, display_name: `P ${i}`, palette: ["#f2c14e"], hidden: false, island_id: "main" }));
     const lots = buildModel(members, [], 0).islands[0]!.lots;
     for (const lot of lots.filter((l) => l.kind === "wild")) {
       expect(["pond", "woods", "orchard", "shed", "paddock", "farmyard", "corral"].includes(lot.feature!) || !!wildVignetteFor(lot), lot.feature).toBe(true);

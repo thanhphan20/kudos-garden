@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   jsonb,
   primaryKey,
   pgEnum,
@@ -42,12 +43,19 @@ export const islands = pgTable("islands", {
     .references(() => workspaces.id),
   name: text("name").notNull(),
   colour: text("colour").notNull(),
+  theme: text("theme").default("farm").notNull(),
   position: jsonb("position").$type<Record<string, number>>().notNull(),
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),
-});
+}, (t) => [
+  check("islands_colour_hex", sql`${t.colour} ~ '^#[0-9a-fA-F]{6}$'`),
+  check("islands_theme_check", sql`${t.theme} IN (
+    'farm', 'orchard', 'fairy', 'lake', 'meadow', 'camp',
+    'zen', 'tropical', 'lighthouse', 'greenhouse', 'snow', 'oasis'
+  )`),
+]);
 
 export const members = pgTable("members", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -61,6 +69,7 @@ export const members = pgTable("members", {
   islandId: uuid("island_id")
     .notNull()
     .references(() => islands.id),
+  islandChosenAt: timestamp("island_chosen_at", { withTimezone: true }),
   palette: jsonb("palette").$type<string[]>().notNull(),
   hidden: boolean("hidden").default(false).notNull(),
   // Set by an admin; a banned member cannot give kudos or rejoin as a new member.

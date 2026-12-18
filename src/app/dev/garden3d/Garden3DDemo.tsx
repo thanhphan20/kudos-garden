@@ -1,9 +1,10 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   groupKudosByMember,
+  type GardenIsland,
   type GardenKudos,
   type GardenMember,
 } from "../../../features/garden2d/data";
@@ -18,6 +19,7 @@ import type { AnimalPreview } from "../../../features/garden3d/stage";
 import { MOOD_NAMES } from "../../../features/garden3d/engine/moods";
 import { setMood, useGarden3DStore } from "../../../features/garden3d/store";
 import { ANIMALS } from "../../../features/garden3d/unlocks";
+import type { ThemeId } from "../../../features/garden3d/themes";
 import { PlotPanel } from "../../../features/plots/PlotPanel";
 import { randomFlower } from "../../../lib/ai/flower";
 import { GardenZoomControls } from "../../../components/ui/GardenOverlays";
@@ -58,6 +60,7 @@ const person = (i: number): GardenMember => ({
   display_name: `${NAMES[i % NAMES.length]} ${Math.floor(i / NAMES.length) + 1}`,
   palette: PALETTES[i % PALETTES.length]!,
   hidden: false,
+  island_id: "main",
 });
 
 const TOTALS = [0, 500];
@@ -65,6 +68,29 @@ const TOTALS = [0, 500];
 /** 30 visible people, plus a hidden one whose spot stays lawn. */
 const fakeMembers = () =>
   Array.from({ length: 31 }, (_, i) => ({ ...person(i), hidden: i === 7 }));
+
+/**
+ * `?islands=N` draws N team islands, one per theme, with 8 people on each (the budget case of the team
+ * islands plan). `?thanks=M` starts with M thank-yous. Without them the demo is the one-island garden.
+ */
+const DEMO_THEMES: ThemeId[] = ["zen", "snow", "tropical", "oasis", "lighthouse", "greenhouse", "farm", "orchard"];
+const demoIslands = (count: number): GardenIsland[] =>
+  Array.from({ length: count }, (_, i) => ({
+    id: `isle-${i}`,
+    name: `Team ${i + 1}`,
+    colour: "#d9623b",
+    theme: DEMO_THEMES[i % DEMO_THEMES.length]!,
+    created_at: new Date(Date.UTC(2026, 0, 1, i)).toISOString(),
+  }));
+const demoTeams = (islands: GardenIsland[]) =>
+  Array.from({ length: islands.length * 8 }, (_, i) => ({
+    ...person(i),
+    island_id: islands[i % islands.length]!.id,
+  }));
+const demoParam = (name: string) => {
+  if (typeof window === "undefined") return 0;
+  return Math.max(0, Number(new URLSearchParams(window.location.search).get(name)) || 0);
+};
 
 /** `total` thank-yous shared round; `first` of them, if given, all go to the first person. */
 function fakeKudos(
@@ -96,6 +122,24 @@ function fakeKudos(
   });
 }
 
+/** Cross-island thank-yous, so all three bridge tiers show: 2 (rope), 7 (plank) and 14 (festival) from the first island. */
+function bridgeKudos(members: GardenMember[], islands: GardenIsland[]): GardenKudos[] {
+  const first = members.find((m) => m.island_id === islands[0]?.id);
+  if (!first) return [];
+  return [2, 7, 14].flatMap((n, tier) => {
+    const to = members.find((m) => m.island_id === islands[tier + 1]?.id);
+    if (!to) return [];
+    return Array.from({ length: n }, (_, i) => ({
+      id: `bridge-${tier}-${i}`,
+      to_member: i % 2 ? first.id : to.id,
+      from_member: i % 2 ? to.id : first.id,
+      note: `Bridge thanks #${i + 1}`,
+      flower: randomFlower({ seed: tier * 1000 + i + 1, kind: "thanks", palette: to.palette }),
+      created_at: new Date(Date.UTC(2026, 1, 1) + (tier * 20 + i) * 3_600_000).toISOString(),
+    }));
+  });
+}
+
 /** Stand-in for the real flower tooltip, to check the position in the store. */
 function Tip({ kudos }: { kudos: GardenKudos[] }) {
   const hovered = useGarden3DStore((state) => state.hovered);
@@ -114,12 +158,16 @@ function Tip({ kudos }: { kudos: GardenKudos[] }) {
 
 const button = "border border-ink bg-white/85 px-3 py-2";
 
-export default function Garden3DDemo() {
-  const [members, setMembers] = useState(fakeMembers);
-  const [total, setTotal] = useState(0);
+function Demo() {
+  const [islandCount] = useState(() => Math.min(8, demoParam("islands")));
+  const islands = useMemo(() => demoIslands(islandCount), [islandCount]);
+  const [members, setMembers] = useState<GardenMember[]>(() =>
+    islandCount ? demoTeams(islands) : fakeMembers(),
+  );
+  const [total, setTotal] = useState(() => demoParam("thanks"));
   const kudos = useMemo(
-    () => fakeKudos(members, total, null),
-    [members, total],
+    () => [...fakeKudos(members, total, null), ...(islandCount ? bridgeKudos(members, islands) : [])],
+    [members, total, islandCount, islands],
   );
   const [selectedId, setSelectedId] = useState<string>();
   const [paused, setPaused] = useState(false);
@@ -154,6 +202,7 @@ export default function Garden3DDemo() {
   return (
     <main ref={garden} className="fixed inset-0">
       <Garden3D
+        islands={islandCount ? islands : undefined}
         members={members}
         kudos={kudos}
         banner={banner}
@@ -290,4 +339,11 @@ export default function Garden3DDemo() {
       )}
     </main>
   );
+}
+
+// The demo reads ?islands= and ?thanks= from the URL, so it only renders on the client (else hydration mismatches).
+const never = () => () => {};
+export default function Garden3DDemo() {
+  const client = useSyncExternalStore(never, () => true, () => false);
+  return client ? <Demo /> : null;
 }

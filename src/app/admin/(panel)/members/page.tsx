@@ -9,6 +9,7 @@ import {
   MergeDialog,
   type MemberKudosCounts,
 } from "@/features/admin/members/MergeDialog";
+import { MemberIslandSelect } from "../islands/IslandControls";
 import { loadAdminMembers } from "@/features/admin/records";
 import {
   pageHref,
@@ -26,6 +27,7 @@ const statuses = z.enum(["active", "banned", "deleted", "all"]);
 const columns = [
   "Name",
   "Role",
+  "Island",
   "Hidden",
   "Banned",
   "Deleted",
@@ -48,10 +50,20 @@ export default async function AdminMembersPage({
     statuses.safeParse(queryValue(params, "status")).data ?? "active";
   const filters = { q, status };
   const page = pageNumber(queryValue(params, "page"));
-  const [members, counts] = await Promise.all([
+  const [members, counts, islandRows, memberIslands] = await Promise.all([
     loadAdminMembers(supabase, workspace.id),
     supabase.rpc("admin_member_kudos_counts", { p_workspace: workspace.id }),
+    supabase
+      .from("islands")
+      .select("id, name")
+      .eq("workspace_id", workspace.id)
+      .is("deleted_at", null)
+      .order("created_at")
+      .order("id"),
+    supabase.from("members").select("id, island_id").eq("workspace_id", workspace.id),
   ]);
+  const islands = islandRows.data ?? [];
+  const islandOf = new Map((memberIslands.data ?? []).map((row) => [row.id, row.island_id as string]));
   const totals = counts.error ? null : (counts.data as MemberKudosCounts);
   const matches = members.ok
     ? members.data.filter((member) => {
@@ -156,6 +168,16 @@ export default async function AdminMembersPage({
                           {member.display_name}
                         </th>
                         <td className="p-2 capitalize">{member.role}</td>
+                        <td className="p-2">
+                          {islandOf.has(member.id) && (
+                            <MemberIslandSelect
+                              memberId={member.id}
+                              memberName={member.display_name}
+                              islandId={islandOf.get(member.id)!}
+                              islands={islands}
+                            />
+                          )}
+                        </td>
                         <td className="p-2">{member.hidden ? "Yes" : "No"}</td>
                         <td className="p-2">
                           {member.banned_at ? "Yes" : "No"}

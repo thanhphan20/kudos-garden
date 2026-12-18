@@ -48,7 +48,7 @@ async function workspace(rules: object = {}, size = 4) {
   const island = randomUUID();
   await db.query("insert into workspaces (id, name, slug, rules) values ($1, 'w', $2, $3)", [ws, ws, rules]);
   await db.query(
-    "insert into islands (id, workspace_id, name, colour, position) values ($1, $2, 'i', 'red', '{}')",
+    "insert into islands (id, workspace_id, name, colour, position) values ($1, $2, 'i', '#4f6a33', '{}')",
     [island, ws],
   );
   // members[0] is the owner, the rest are plain members; all are signed-in guests.
