@@ -15,7 +15,7 @@ beforeAll(async () => {
 });
 
 const members = (n: number) =>
-  Array.from({ length: n }, (_, i) => ({ id: `m${i}`, display_name: `M ${i}`, palette: ["#d9623b"], hidden: false }));
+  Array.from({ length: n }, (_, i) => ({ id: `m${i}`, display_name: `M ${i}`, palette: ["#d9623b"], hidden: false, island_id: "main" }));
 const islandFor = (n: number) => buildModel(members(n), [], Date.now()).islands[0]!;
 
 describe("the small farm", () => {

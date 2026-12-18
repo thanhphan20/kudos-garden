@@ -19,6 +19,7 @@ import {
   groupKudosByMember,
   type GardenBannerData,
   type GardenKudos,
+  type GardenIsland,
   type GardenMember,
 } from "@/features/garden2d/data";
 import {
@@ -44,6 +45,7 @@ type OpenPanel =
 export function Garden({
   workspaceName,
   slug,
+  islands,
   members,
   kudos,
   banner,
@@ -54,6 +56,7 @@ export function Garden({
 }: {
   workspaceName: string;
   slug: string;
+  islands: GardenIsland[];
   members: GardenMember[];
   kudos: GardenKudos[];
   banner: GardenBannerData | null;
@@ -112,6 +115,7 @@ export function Garden({
           className={`absolute inset-0 motion-safe:transition-transform motion-safe:duration-500 ${selectedId ? "max-[560px]:-translate-y-[32dvh] min-[561px]:-translate-y-[26dvh]" : ""}`}
         >
           <Garden3D
+            islands={islands}
             members={members}
             kudos={kudos}
             banner={banner}

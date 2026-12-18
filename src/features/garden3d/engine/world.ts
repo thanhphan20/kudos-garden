@@ -39,14 +39,14 @@ class Island {
     this.I = I; this.ring = I.ring; this.wild = I.wild; this.half = I.half;
     const moved = this.ox !== I.ox || this.oz !== I.oz;
     this.ox = I.ox; this.oz = I.oz;
-    const key = I.ring + '|' + I.wild + '|' + I.lots.map(l => `${l.a},${l.b}:${l.kind}${l.pond ? 'p' : ''}${l.feature || ''}`).join(';');
+    const key = I.ring + '|' + I.wild + '|' + (I.ground || '') + '|' + I.lots.map(l => `${l.a},${l.b}:${l.kind}${l.pond ? 'p' : ''}${l.feature || ''}`).join(';');
     let fresh = false;
     if (key !== this.key) {
       if (this.scenery) {
         for (const k of ['main', 'plants', 'trees']) this.scenery[k].dispose();
         this.scenery.motion.dispose();
       }
-      this.scenery = buildScenery(I.ring, I.wild, I.lots, I.tid);
+      this.scenery = buildScenery(I.ring, I.wild, I.lots, I.tid, I.ground);
       for (const k of ['main', 'plants', 'trees']) this.garden.root.add(this.scenery[k].group);
       this.garden.root.add(this.scenery.motion.group);
       this.key = key; fresh = true;
@@ -61,10 +61,10 @@ class Island {
       this.centreKey = ck; grew = true;
     }
     const decor = [...GARDEN_DECOR];
-    const decorKey = I.ring + '|' + I.wild + '|' + decor.join(',');
+    const decorKey = I.ring + '|' + I.wild + '|' + I.theme + '|' + decor.join(',');
     if (decorKey !== this.decorKey) {
       if (this.decor) this.decor.dispose();
-      this.decor = buildDecor(I.tid, I.wild, decor, this.scenery.river);
+      this.decor = buildDecor(I.tid, I.wild, decor, this.scenery.river, I.theme);
       for (const S of this.decor.sheets) S.setReveal(1);
       this.garden.root.add(this.decor.group);
       this.decorKey = decorKey;

@@ -3,12 +3,12 @@
  * buildModel, without its saved-document and Slack handling). Pure.
  */
 import { FlowerSchema, type Flower } from "../../lib/ai/flower";
-import type { GardenKudos, GardenMember } from "../garden2d/data";
+import type { GardenIsland, GardenKudos, GardenMember } from "../garden2d/data";
 import { CENTRE_HEX, CENTRES, CROPS, FLOWER_HEX, KINDS, PETALS } from "./crayons";
-import { assignSlots, islandHalf, lotCells, ringFor, MAX_PLOTS, WILD } from "./layout";
+import { assignSlots, islandHalf, layoutIslands, lotCells, ringFor, MAX_PLOTS, WILD } from "./layout";
 import { hashStr } from "./engine/rng";
 import { corralLot } from "./placement";
-import { THEMES, type ThemeId } from "./themes";
+import { THEMES, themeOf, type ThemeId } from "./themes";
 
 type Kind = (typeof KINDS)[number] | Flower["species"];
 export type PlantSpec = {
@@ -67,7 +67,8 @@ export function flowerSpec(json: unknown): PlantSpec | null {
 
 /** Four beds of 36; no more than this can ever be planted. */
 const CAPACITY = MAX_PLOTS * 36;
-const TEAM = { tid: "main", name: "Our team", colour: "#d9623b" };
+/** The team when there are no islands yet (the dev demo, old callers): one island, the farm. */
+const TEAM = { tid: "main", name: "Our team", colour: "#d9623b", theme: "farm" as ThemeId, ground: null as string | null };
 
 /** What a lot of countryside holds. The corners are the same on every island; the sides follow its theme. */
 export function wildFeature(a: number, b: number, ring: number, theme: ThemeId) {
@@ -84,20 +85,36 @@ export function wildFeature(a: number, b: number, ring: number, theme: ThemeId) 
   return list[(Math.abs(along) + (along < 0 ? 1 : 0)) % list.length]!;
 }
 
-export function buildModel(members: readonly GardenMember[], kudos: readonly GardenKudos[], now: number) {
-  // Oldest first; invalid flowers are skipped.
-  const received = new Map<string, { id: string; from: string; at: number; spec: PlantSpec; big: boolean }[]>();
-  const oldestFirst = [...kudos].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || (a.id < b.id ? -1 : 1));
-  for (const row of oldestFirst) {
-    const spec = flowerSpec(row.flower);
-    if (!spec) continue;
-    const big = spec.kind === "sunflower" || spec.kind === "beanstalk";
-    const entry = { id: row.id, from: row.from_member, at: Date.parse(row.created_at), spec, big };
-    const list = received.get(row.to_member);
-    if (list) list.push(entry);
-    else received.set(row.to_member, [entry]);
-  }
+type Team = { tid: string; name: string; colour: string; theme: ThemeId; ground: string | null; members: GardenMember[] };
 
+/**
+ * The islands to draw, main first. The first island made is the main one (tid "main"); each other island
+ * is keyed by its id. An island with no members is not drawn; a member on an unknown island joins the main one.
+ */
+function teamsOf(members: readonly GardenMember[], islands: readonly GardenIsland[]): Team[] {
+  if (!islands.length) return [{ ...TEAM, members: [...members] }];
+  const ordered = [...islands].sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : a.id < b.id ? -1 : 1));
+  const teams: Team[] = ordered.map((island, i) => {
+    const theme = themeOf(island.theme);
+    return {
+      tid: i === 0 ? TEAM.tid : island.id,
+      name: island.name,
+      colour: island.colour,
+      theme,
+      ground: THEMES[theme].ground,
+      members: [],
+    };
+  });
+  const byIsland = new Map(teams.map((team, i) => [ordered[i]!.id, team]));
+  for (const member of members) (byIsland.get(member.island_id) ?? teams[0]!).members.push(member);
+  return teams.filter((team, i) => i === 0 || team.members.length > 0);
+}
+
+type ReceivedFlower = { id: string; from: string; at: number; spec: PlantSpec; big: boolean };
+
+/** One island: its lots, plots and flowers. Positions are set later, by layoutIslands. */
+function buildTeam(team: Team, received: Map<string, ReceivedFlower[]>, month: string) {
+  const { members } = team;
   const ring = ringFor(members.length);
   const wild = ring + WILD;
   const cells = lotCells(ring);
@@ -116,7 +133,6 @@ export function buildModel(members: readonly GardenMember[], kudos: readonly Gar
     big: boolean;
     spec: PlantSpec & { golden: boolean };
   }[] = [];
-  const month = new Date(now).toISOString().slice(0, 7);
   let thanks = 0;
 
   for (const [i, member] of members.entries()) {
@@ -142,7 +158,7 @@ export function buildModel(members: readonly GardenMember[], kudos: readonly Gar
     const beds = Math.max(1, ...slots.map((s) => s!.bed + 1));
     plots.push({
       pid: member.id,
-      tid: TEAM.tid,
+      tid: team.tid,
       name: member.display_name,
       count: received.get(member.id)?.length ?? 0,
       a,
@@ -157,7 +173,7 @@ export function buildModel(members: readonly GardenMember[], kudos: readonly Gar
       flowers.push({
         id: seed.id,
         pid: member.id,
-        tid: TEAM.tid,
+        tid: team.tid,
         bed,
         qx,
         qy,
@@ -174,14 +190,18 @@ export function buildModel(members: readonly GardenMember[], kudos: readonly Gar
     if (!used.has(`${a},${b}`)) lots.push({ a, b, kind: "meadow", pond: hashStr(`pond:${a},${b}`) % 10 < 3 });
   }
   for (const cell of lotCells(wild)) {
-    if (cell.ring > ring) lots.push({ a: cell.a, b: cell.b, kind: "wild", feature: wildFeature(cell.a, cell.b, cell.ring, "farm") });
+    if (cell.ring > ring) lots.push({ a: cell.a, b: cell.b, kind: "wild", feature: wildFeature(cell.a, cell.b, cell.ring, team.theme) });
   }
 
-  const corral = corralLot(TEAM.tid, wild, lots);
+  const corral = corralLot(team.tid, wild, lots);
   if (corral) corral.feature = "corral";
 
   const island = {
-    ...TEAM,
+    tid: team.tid,
+    name: team.name,
+    colour: team.colour,
+    theme: team.theme,
+    ground: team.ground,
     virtual: true,
     since: 0,
     members: members.map((m) => m.id),
@@ -195,10 +215,54 @@ export function buildModel(members: readonly GardenMember[], kudos: readonly Gar
     oz: 0,
     half: islandHalf(ring),
   };
+  return { island, plots, flowers };
+}
+
+export function buildModel(
+  members: readonly GardenMember[],
+  kudos: readonly GardenKudos[],
+  now: number,
+  islands: readonly GardenIsland[] = [],
+) {
+  // Oldest first; invalid flowers are skipped.
+  const received = new Map<string, ReceivedFlower[]>();
+  const oldestFirst = [...kudos].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || (a.id < b.id ? -1 : 1));
+  for (const row of oldestFirst) {
+    const spec = flowerSpec(row.flower);
+    if (!spec) continue;
+    const big = spec.kind === "sunflower" || spec.kind === "beanstalk";
+    const entry = { id: row.id, from: row.from_member, at: Date.parse(row.created_at), spec, big };
+    const list = received.get(row.to_member);
+    if (list) list.push(entry);
+    else received.set(row.to_member, [entry]);
+  }
+
+  const month = new Date(now).toISOString().slice(0, 7);
+  const teams = teamsOf(members, islands);
+  const built = teams.map((team) => buildTeam(team, received, month));
+  const offsets = layoutIslands(built.map(({ island }) => island.half));
+  const drawn = built.map(({ island }, i) => Object.assign(island, offsets[i]!));
+
+  // Each thank-you between two islands is a bridge, counted both ways and whether or not its flower is valid.
+  const teamOf = new Map<string, string>();
+  for (const team of teams) for (const member of team.members) teamOf.set(member.id, team.tid);
+  const counts = new Map<string, { a: string; b: string; n: number }>();
+  for (const row of kudos) {
+    const from = teamOf.get(row.from_member), to = teamOf.get(row.to_member);
+    if (!from || !to || from === to) continue;
+    const [a, b] = from < to ? [from, to] : [to, from];
+    const key = `${a}|${b}`;
+    const bridge = counts.get(key);
+    if (bridge) bridge.n++;
+    else counts.set(key, { a, b, n: 1 });
+  }
+
+  const plots = built.flatMap(({ plots }) => plots);
+  const flowers = built.flatMap(({ flowers }) => flowers);
   return {
-    islands: [island],
-    isle: new Map([[TEAM.tid, island]]),
-    bridges: [],
+    islands: drawn,
+    isle: new Map(drawn.map((island) => [island.tid, island])),
+    bridges: [...counts.values()],
     plots,
     flowers,
     flowerById: new Map(flowers.map((f) => [f.id, f])),

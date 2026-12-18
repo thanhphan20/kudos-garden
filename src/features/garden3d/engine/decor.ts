@@ -1,7 +1,7 @@
 /* eslint-disable */
 // @ts-nocheck
 // What stands across the garden: lanterns and a wind chime round the team square, a
-// windmill out by the coast and a watermill beside the river.
+// windmill out by the coast (or the theme's own landmark, see ./themes) and a watermill beside the river.
 import * as THREE from "three";
 import { rgb } from "./palette";
 import { ball, box, boxC, cone, cyl, merge, gable } from "./kit";
@@ -10,6 +10,8 @@ import { STROKE_LAYER } from "./look";
 import { VIEW_F } from "./shared";
 import { SQUARE_LAMPS } from "./scenery";
 import { windmillSpot } from "../placement";
+import { THEMES } from "../themes";
+import { LANDMARKS } from "./themes";
 
 const OUT = Math.SQRT1_2;
 const GLOW_SECONDS = 2.4;
@@ -145,11 +147,11 @@ function buildWatermill(seed, { x, z }) {
 
 // ------------------------------------------------------------------------------------------ together
 /** What stands on an island for the decor it has unlocked. */
-function buildDecor(seed, wild, unlocked, river) {
+function buildDecor(seed, wild, unlocked, river, theme = 'farm') {
   const has = id => unlocked.includes(id);
   const group = new THREE.Group();
   const sheets = [];
-  let chime = null, glow = null, mill = null, watermill = null;
+  let chime = null, glow = null, mill = null, watermill = null, landmark = null;
   if (has('lanterns')) {
     const l = buildLanterns(seed);
     chime = buildChime(seed);
@@ -158,9 +160,17 @@ function buildDecor(seed, wild, unlocked, river) {
     group.add(l.sheet.group, chime.arm.group, chime.pivot, glow.mesh);
   }
   if (has('windmill')) {
-    mill = buildWindmill(seed, wild);
-    sheets.push(...mill.sheets);
-    group.add(mill.sheets[0].group, mill.rotor);
+    // the theme's own landmark takes the windmill's place; an unknown or missing one leaves the windmill
+    const build = LANDMARKS[THEMES[theme]?.landmark];
+    if (build) {
+      landmark = build(seed, wild);
+      sheets.push(...landmark.sheets);
+      group.add(landmark.group);
+    } else {
+      mill = buildWindmill(seed, wild);
+      sheets.push(...mill.sheets);
+      group.add(mill.sheets[0].group, mill.rotor);
+    }
   }
   if (has('watermill')) {
     watermill = buildWatermill(seed, river.mill);
@@ -171,6 +181,7 @@ function buildDecor(seed, wild, unlocked, river) {
   // what shines after dark: the lanterns, and the windmill's window
   const glows = chime ? glow.at.map(([x, y, z]) => [x, y, z, 2.7, 1.25]) : [];
   if (mill) { const { x, z } = windmillSpot(seed, wild); glows.push([x + 0.92 * OUT, 2.45, z + 0.92 * OUT, 1.4]); }
+  if (landmark) glows.push(...landmark.glows);
   return {
     group, sheets, glows,
     pools: glow?.at.map(([x, , z]) => [x, 0.080, z, 3.7, 3.7, 0.26]) ?? [],
@@ -178,6 +189,7 @@ function buildDecor(seed, wild, unlocked, river) {
     blocks() {
       const out = [];
       if (mill) { const { x, z } = windmillSpot(seed, wild); out.push([x, z, 1.6]); }
+      if (landmark) out.push(...landmark.blocks);
       if (watermill) out.push([watermill.x, watermill.z, 1.3]);
       return out;
     },
@@ -185,6 +197,7 @@ function buildDecor(seed, wild, unlocked, river) {
     pulsing() { return glowing < GLOW_SECONDS; },
     // the sails turn and the chime swings only while there is motion
     update(dt, t, calm) {
+      if (landmark) landmark.update(dt, t, calm);
       if (!calm) {
         if (mill) { angle = (angle + dt * 0.45) % (Math.PI * 2); mill.rotor.setRotationFromAxisAngle(mill.axis, -angle); }
         if (watermill) watermill.rotor.rotation.z = (watermill.rotor.rotation.z + dt * 1.15) % (Math.PI * 2);
@@ -199,6 +212,7 @@ function buildDecor(seed, wild, unlocked, river) {
     },
     dispose() {
       for (const S of sheets) S.dispose();
+      landmark?.dispose();
       if (glow) glow.dispose();
       group.removeFromParent();
     },

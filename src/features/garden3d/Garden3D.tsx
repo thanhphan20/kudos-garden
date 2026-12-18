@@ -34,6 +34,7 @@ import {
   groupKudosByMember,
   type GardenBannerData,
   type GardenKudos,
+  type GardenIsland,
   type GardenMember,
 } from "../garden2d/data";
 import { moodAt } from "./engine/moods";
@@ -41,7 +42,10 @@ import { buildModel } from "./model";
 import { createStage, type Stage } from "./stage";
 import { loadMood, useGarden3DStore, useGardenReducedMotion } from "./store";
 
+const NO_ISLANDS: readonly GardenIsland[] = [];
+
 export type Garden3DProps = {
+  islands?: readonly GardenIsland[];
   members: GardenMember[];
   kudos: GardenKudos[];
   banner?: GardenBannerData | null;
@@ -52,6 +56,7 @@ export type Garden3DProps = {
 };
 
 export default function Garden3D({
+  islands = NO_ISLANDS,
   members,
   kudos,
   banner = null,
@@ -117,8 +122,8 @@ export default function Garden3D({
     [paused, reducedMotion],
   );
   useEffect(
-    () => stage.current?.setData(buildModel(members, kudos, Date.now())),
-    [members, kudos],
+    () => stage.current?.setData(buildModel(members, kudos, Date.now(), islands)),
+    [islands, members, kudos],
   );
   useEffect(() => stage.current?.setBanner(banner), [banner]);
   useEffect(() => stage.current?.select(selectedId ?? null), [selectedId]);

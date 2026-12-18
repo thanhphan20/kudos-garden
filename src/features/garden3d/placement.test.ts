@@ -87,7 +87,7 @@ describe("countryside placement", () => {
 
 describe("the horses' corral", () => {
   const members = (n: number) =>
-    Array.from({ length: n }, (_, i) => ({ id: `m${i}`, display_name: `M ${i}`, palette: ["#d9623b"], hidden: false }));
+    Array.from({ length: n }, (_, i) => ({ id: `m${i}`, display_name: `M ${i}`, palette: ["#d9623b"], hidden: false, island_id: "main" }));
 
   it("takes a small-prop lot next to the farm, clear of the river and the windmill, whatever the seed", () => {
     for (const n of [1, 10, 30, 60]) {
