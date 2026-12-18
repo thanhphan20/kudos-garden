@@ -86,7 +86,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     colour: "#e9a9b4",
     sides: [["pond", "rocks"], ["rocks", "pond"], ["pond", "flowers"], ["rocks", "flowers"]],
     landmark: "zen",
-    ground: null,
+    ground: "#cfd8a8",
   },
   tropical: {
     label: "Đảo nhiệt đới",
@@ -94,7 +94,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     colour: "#4d9a7c",
     sides: [["rocks", "pond"], ["pond", "rocks"], ["rocks", "pond"], ["pond", "rocks"]],
     landmark: "tropical",
-    ground: null,
+    ground: "#e6d6a0",
   },
   lighthouse: {
     label: "Hải đăng",
