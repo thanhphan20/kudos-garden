@@ -8,6 +8,7 @@ import { CENTRE_HEX, CENTRES, CROPS, FLOWER_HEX, KINDS, PETALS } from "./crayons
 import { assignSlots, islandHalf, lotCells, ringFor, MAX_PLOTS, WILD } from "./layout";
 import { hashStr } from "./engine/rng";
 import { corralLot } from "./placement";
+import { THEMES, type ThemeId } from "./themes";
 
 type Kind = (typeof KINDS)[number] | Flower["species"];
 export type PlantSpec = {
@@ -68,8 +69,8 @@ export function flowerSpec(json: unknown): PlantSpec | null {
 const CAPACITY = MAX_PLOTS * 36;
 const TEAM = { tid: "main", name: "Our team", colour: "#d9623b" };
 
-/** What a lot of countryside holds. */
-function wildFeature(a: number, b: number, ring: number) {
+/** What a lot of countryside holds. The corners are the same on every island; the sides follow its theme. */
+export function wildFeature(a: number, b: number, ring: number, theme: ThemeId) {
   // the front and left corners are the small farm (see placement.ts)
   if (b === ring && Math.abs(a) === ring) return a > 0 ? "paddock" : "farmyard";
   if (Math.abs(a) === ring && Math.abs(b) === ring) return "flowers";
@@ -79,7 +80,7 @@ function wildFeature(a: number, b: number, ring: number) {
   if (b === -ring && a === 0) return "woods";
   const side = a === ring ? 0 : b === ring ? 1 : a === -ring ? 2 : 3;
   const along = [b, -a, -b, a][side]!;
-  const list = [["hives", "flowers"], ["shed", "well"], ["fairy", "woods"], ["pond", "rocks"]][side]!;
+  const list = THEMES[theme].sides[side]!;
   return list[(Math.abs(along) + (along < 0 ? 1 : 0)) % list.length]!;
 }
 
@@ -173,7 +174,7 @@ export function buildModel(members: readonly GardenMember[], kudos: readonly Gar
     if (!used.has(`${a},${b}`)) lots.push({ a, b, kind: "meadow", pond: hashStr(`pond:${a},${b}`) % 10 < 3 });
   }
   for (const cell of lotCells(wild)) {
-    if (cell.ring > ring) lots.push({ a: cell.a, b: cell.b, kind: "wild", feature: wildFeature(cell.a, cell.b, cell.ring) });
+    if (cell.ring > ring) lots.push({ a: cell.a, b: cell.b, kind: "wild", feature: wildFeature(cell.a, cell.b, cell.ring, "farm") });
   }
 
   const corral = corralLot(TEAM.tid, wild, lots);
