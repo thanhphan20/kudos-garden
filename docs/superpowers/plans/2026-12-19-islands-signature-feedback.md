@@ -127,7 +127,7 @@ Feedback (tỉ lệ đảo có cụm, số đảo mini, có muốn đảo mini l
 
 ---
 
-## 4. Việc còn mở từ vòng 1
+## 7. Việc còn mở từ vòng 1
 
 - Trên app thật **chưa có cách tạo đảo thứ hai** khi workspace mới có 1 đảo: màn chọn team chỉ hiện khi đã có từ 2 đảo, còn `/admin/islands` không có nút tạo. Có ba cách:
   1. Admin tạo đảo trong `/admin/islands` (cần migration 0013 cho phép insert).
