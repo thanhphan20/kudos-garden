@@ -129,7 +129,6 @@ export function buildZenLandmark(seed, wild) {
       petalPivot.position.y = Math.sin(t * 0.7) * 0.05;
     },
     dispose() {
-      for (const S of sheets) S.dispose();
       group.removeFromParent();
     },
   };

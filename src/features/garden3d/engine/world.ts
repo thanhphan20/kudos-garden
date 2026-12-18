@@ -41,8 +41,9 @@ class Island {
     this.live = onScreen && focused;
     const s = this.scenery;
     if (!s) return;
+    // the landmark is part of the decor, so every island in view keeps it; only its motion follows the focus
     s.motion.group.visible = this.live;
-    if (this.decor) this.decor.group.visible = this.live;
+    if (this.decor) this.decor.group.visible = onScreen;
     s.trees.group.visible = focused;
     s.plants.group.visible = focused;
     if (this.centre) this.centre.group.visible = focused;

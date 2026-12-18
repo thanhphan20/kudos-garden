@@ -169,7 +169,6 @@ export function buildSnowLandmark(seed: string, wild: number): {
       if (!calm) snowfall.update(dt);
     },
     dispose() {
-      sheet.dispose();
       snowfall.mesh.removeFromParent();
       snowfall.dispose();
       group.removeFromParent();

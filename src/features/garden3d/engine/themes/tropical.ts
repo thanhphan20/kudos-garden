@@ -5,6 +5,10 @@
 import * as THREE from "three";
 import { ball, boxC, cone, cyl, merge } from "../kit";
 import { Sheet } from "../sheet";
+import { registerStyles, STYLES } from "../styles";
+
+// A warmer, fuller sand than the stock one, so the beach does not fade to an outline after dark.
+registerStyles({ tropical_sand: { ...STYLES.sand, solid: { ...STYLES.sand.solid, color: "#ebd18a", fill: 1 } } });
 import { RNG } from "../rng";
 import { countrysideReserved, windmillSpot } from "../../placement";
 
@@ -40,7 +44,7 @@ function buildTropicalLandmark(seed, wild) {
     const a = rng.f() * Math.PI * 2, d = 2.4 + rng.f() * 2;
     rim.push(cyl(1.3 + rng.f() * 0.8, 0.06, { x: x + Math.cos(a) * d, z: z + Math.sin(a) * d }, 14));
   }
-  sand.addStatic(merge(rim), "sand");
+  sand.addStatic(merge(rim), "tropical_sand");
   sand.finish();
   sheets.push(sand);
 
@@ -107,7 +111,7 @@ function buildTropicalLandmark(seed, wild) {
     group, sheets, glows, blocks,
     // the hammock rocks, only while there is motion (the palms sway in the shader, which is still when calm)
     update(dt, t, calm) { if (!calm) inner.rotation.x = Math.sin(t * 1.1) * 0.07; },
-    dispose() { for (const S of sheets) S.dispose(); group.removeFromParent(); },
+    dispose() { group.removeFromParent(); },
   };
 }
 
