@@ -8,6 +8,8 @@
 1. Nhìn từ xa, đảo nào cũng giống nhau.
 2. Cầu nối chằng chịt.
 3. Đảo nào cũng có sông cắt ngang.
+4. Các đảo cách đều nhau, cùng độ cao, không tự nhiên như đảo nổi trong phim Avatar.
+5. Muốn có các đảo nhỏ trống, lơ lửng quanh đảo làm vật trang trí (không phải đảo nào cũng có).
 
 ---
 
@@ -71,6 +73,57 @@ Cần lưu ý thêm:
 - Lưới đi lại của động vật (nav), vị trí đèn đường và chỗ đặt landmark đều đang tính đến sông. Phải test lại với đảo không có sông.
 
 Feedback:
+
+---
+
+## 5. Các đảo cách đều nhau và cùng độ cao, nhìn không tự nhiên
+
+Nguyên nhân: `layoutIslands` chia góc đều trên một vòng tròn, chọn bán kính nhỏ nhất để không đảo nào chồng nhau, và đặt mọi đảo ở **cùng độ cao y = 0**. Kết quả là một vòng tròn rất "toán học", không giống cụm đảo nổi kiểu Avatar.
+
+### Đề xuất: bố trí lệch có kiểm soát
+
+Mọi độ lệch dưới đây là ngẫu nhiên nhưng cố định theo id đảo (seed), nên đảo không nhảy chỗ sau mỗi lần tải lại trang.
+
+| # | Thay đổi | Gợi ý giá trị |
+|---|---|---|
+| G | **Khoảng cách khác nhau**: bán kính của từng đảo lệch ±25% quanh vòng, góc lệch ±12° | Vẫn giữ khe tối thiểu `GAP` để không chồng nhau |
+| H | **Độ cao khác nhau**: mỗi đảo vệ tinh cao hoặc thấp hơn đảo chính | y từ -8 đến +10 m. Đảo nằm thấp phía trước, đảo cao phía sau, để không che nhau |
+| I | **Đảo bồng bềnh**: nhấp nhô lên xuống chậm, lệch pha giữa các đảo | Biên độ 0.3–0.6 m, chu kỳ 8–14 giây. Tắt khi bật Pause motion. Cầu phải nhấp nhô theo cả hai đầu |
+| J | **Nghiêng nhẹ** (xoay quanh trục đứng) để lưới ô không song song tuyệt đối | ±8°. Cần kiểm tra lại cầu, banner và camera |
+| K | **Treo dưới đáy đảo**: rễ cây, dây leo, thác nước nhỏ rơi xuống mây (chỉ đảo có nước) | Tạo cảm giác "đảo nổi" rõ hơn khi nhìn từ xa |
+
+Rủi ro cần test: cầu nối giữa hai đảo khác độ cao sẽ dốc (có thể cần cầu thang dây hoặc cầu cong), camera fit, chọn plot bằng chuột (`islandAt` hiện chỉ xét x/z), và vị trí mây.
+
+Feedback (chọn những mục nào; biên độ độ cao bao nhiêu):
+
+---
+
+## 6. Đảo nhỏ trang trí lơ lửng quanh đảo (đảo trống, không có người)
+
+Hiện trạng: mỗi đảo đã có **5 tảng đá nổi nhỏ** (`floatingRocks` trong `engine/river-island.ts`), nhưng **vị trí giống hệt nhau trên mọi đảo**. Đây cũng là một lý do khiến các đảo trông như nhau.
+
+### Đề xuất: cụm đảo vệ tinh mini, không phải đảo nào cũng có
+
+- **Không phải đảo nào cũng có:** khoảng 50–60% số đảo có cụm này, chọn theo seed. Đảo chính luôn có. Đảo có cụm thì có 1–4 đảo mini.
+- **Đảo mini là gì:** một mỏm đất nổi rộng 2–6 m, không có plot và không có người. Hình dạng và độ cao khác nhau, nhấp nhô lệch pha. Mặt trên mang chút trang trí theo chủ đề của đảo mẹ:
+
+| Chủ đề | Đảo mini có thể có |
+|---|---|
+| Nông trại, vườn cây | 1 cây ăn trái, đống rơm, chú cừu |
+| Vườn thiền | cây anh đào nhỏ, đèn đá, vài viên đá cuội |
+| Đảo tuyết | thông phủ tuyết, người tuyết nhỏ, tảng băng |
+| Nhiệt đới | 1 cây cọ, cát và vỏ sò |
+| Ốc đảo | cồn cát, xương rồng |
+| Hải đăng | đá vách, phao, hải âu đậu |
+| Nhà kính, đồng hoa | chậu hoa, bụi hoa |
+| Rừng tiên | nấm lớn, đom đóm |
+
+- **Vị trí:** quanh mép đảo mẹ, ở độ cao lệch (một số cao hơn, một số thấp hơn đảo mẹ), tránh đường đi của cầu và tránh che đảo khác.
+- **Thay cho 5 tảng đá cố định hiện tại**, hoặc giữ đá nhưng rải ngẫu nhiên theo seed.
+- **Chi phí:** dùng chung 1 instanced mesh cho đất của mọi đảo mini, cùng 1–2 sheet trang trí cho mỗi đảo mẹ. Ước tính chưa tới 3 draw call mỗi đảo. Tắt khi đảo nằm ngoài khung nhìn, như phần culling hiện có.
+- Có thể thêm (tuỳ chọn): vài đảo mini lạc giữa các đảo lớn, không thuộc đảo nào, để khoảng trời giữa các đảo bớt trống.
+
+Feedback (tỉ lệ đảo có cụm, số đảo mini, có muốn đảo mini lạc giữa các đảo không):
 
 ---
 
