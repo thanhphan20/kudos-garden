@@ -10,7 +10,7 @@ beforeAll(async () => {
   vi.stubGlobal("window", {});
   try {
     const { LANDMARKS } = await import("./index");
-    buildLighthouseLandmark = LANDMARKS.lighthouse;
+    buildLighthouseLandmark = LANDMARKS.lighthouse as typeof BuildLighthouseLandmark;
   } finally {
     vi.unstubAllGlobals();
   }

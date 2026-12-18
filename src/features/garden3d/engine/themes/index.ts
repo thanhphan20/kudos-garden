@@ -9,9 +9,9 @@ export type Landmark = {
   group: THREE.Group;
   sheets: Sheet[];
   /** Lights that shine after dark: [x, y, z, radius, strength?] in island space. */
-  glows: [number, number, number, number, number?][];
+  glows: (number | undefined)[][];
   /** Where animals cannot walk: [x, z, r] in island space. */
-  blocks: [number, number, number][];
+  blocks: number[][];
   /** Moves what moves, and only when there is motion (not `calm`). */
   update(dt: number, t: number, calm: boolean): void;
   /** Frees what the sheets do not: the sheets themselves are disposed by the island. */
