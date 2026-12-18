@@ -1,3 +1,4 @@
 import { buildSnowLandmark } from "./snow";
+import { buildZenLandmark } from "./zen";
 
-export const LANDMARKS = { snow: buildSnowLandmark };
+export const LANDMARKS = { snow: buildSnowLandmark, zen: buildZenLandmark };
