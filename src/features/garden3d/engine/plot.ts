@@ -223,6 +223,11 @@ class Plot {
     return busy;
   }
   sheets() { return this.beds.flatMap(b => b.sheets()).concat(this.keep ? [this.keep] : []); }
+  detailMeshes() { return this.beds.flatMap(b => b.sheet.meshes).concat(this.keep?.meshes ?? []); }
+  detailsSettled() {
+    return this.keepT == null && this.beds.every(b =>
+      !b.dig && Math.abs(b.goal[0] - b.pos[0]) <= 1e-3 && Math.abs(b.goal[1] - b.pos[1]) <= 1e-3);
+  }
   // the name sign, the garden tools and what the thanks have built round the plots (see below); rebuilt only
   // when something changes
   setKeepsakes(p, animate) {
