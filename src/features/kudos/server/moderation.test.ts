@@ -36,7 +36,7 @@ async function workspace(size = 5) {
   const ws = randomUUID();
   const island = randomUUID();
   await db.query("insert into workspaces (id, name, slug, rules) values ($1, 'w', $2, '{}')", [ws, ws]);
-  await db.query("insert into islands (id, workspace_id, name, colour, position) values ($1, $2, 'i', 'red', '{}')", [island, ws]);
+  await db.query("insert into islands (id, workspace_id, name, colour, position) values ($1, $2, 'i', '#4f6a33', '{}')", [island, ws]);
   const members = [];
   for (let i = 0; i < size; i++) {
     const m = { id: randomUUID(), user: randomUUID() };
