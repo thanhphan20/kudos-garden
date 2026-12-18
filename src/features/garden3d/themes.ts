@@ -27,6 +27,8 @@ export type Theme = {
   sides: [string, string][];
   /** A hex tint for the island's grass; null leaves the grass as it is. */
   ground: string | null;
+  /** Six cliff strata colours, top to bottom; null keeps the earth-brown cliff. */
+  cliff: string[] | null;
 };
 
 export const THEMES: Record<ThemeId, Theme> = {
@@ -36,83 +38,95 @@ export const THEMES: Record<ThemeId, Theme> = {
     colour: "#d9623b",
     sides: [["hives", "flowers"], ["shed", "well"], ["fairy", "woods"], ["pond", "rocks"]],
     ground: null,
+    cliff: null,
   },
   orchard: {
     label: "Vườn cây ăn trái",
     emoji: "🍎",
     colour: "#e0aa3c",
     sides: [["orchard", "hives"], ["flowers", "picnic"], ["hives", "orchard"], ["picnic", "flowers"]],
-    ground: null,
+    ground: "#b7cf6e",
+    cliff: null,
   },
   fairy: {
     label: "Rừng tiên",
     emoji: "🍄",
     colour: "#c9668a",
     sides: [["fairy", "woods"], ["woods", "fairy"], ["fairy", "pond"], ["rocks", "fairy"]],
-    ground: null,
+    ground: "#7fa58a",
+    cliff: null,
   },
   lake: {
     label: "Hồ nước",
     emoji: "🦆",
     colour: "#4f7fb0",
     sides: [["pond", "rocks"], ["rocks", "pond"], ["pond", "flowers"], ["pond", "picnic"]],
-    ground: null,
+    ground: "#8fc0a0",
+    cliff: null,
   },
   meadow: {
     label: "Đồng hoa",
     emoji: "🌼",
     colour: "#7c9150",
     sides: [["flowers", "picnic"], ["flowers", "flowers"], ["flowers", "hives"], ["picnic", "flowers"]],
-    ground: null,
+    ground: "#c6d77a",
+    cliff: null,
   },
   camp: {
     label: "Trại rừng",
     emoji: "🔥",
     colour: "#b9482c",
     sides: [["woods", "shed"], ["woods", "rocks"], ["shed", "woods"], ["rocks", "woods"]],
-    ground: null,
+    ground: "#8a9a5b",
+    cliff: null,
   },
   zen: {
     label: "Vườn thiền",
     emoji: "🌸",
     colour: "#e9a9b4",
     sides: [["pond", "rocks"], ["rocks", "pond"], ["pond", "flowers"], ["rocks", "flowers"]],
-    ground: "#cfd8a8",
+    ground: "#6f9a5a",
+    cliff: ["#9aa08f", "#848a7b", "#8f9585", "#747a6c", "#666b5f", "#575c52"],
   },
   tropical: {
     label: "Đảo nhiệt đới",
     emoji: "🏝️",
     colour: "#4d9a7c",
     sides: [["rocks", "pond"], ["pond", "rocks"], ["rocks", "pond"], ["pond", "rocks"]],
-    ground: "#e6d6a0",
+    ground: "#efd98f",
+    cliff: ["#efe0b5", "#dccb98", "#e6d6a6", "#c9b583", "#b39f72", "#9a8862"],
   },
   lighthouse: {
     label: "Hải đăng",
     emoji: "🗼",
     colour: "#3d4a63",
     sides: [["rocks", "rocks"], ["rocks", "pond"], ["rocks", "rocks"], ["rocks", "pond"]],
-    ground: null,
+    ground: "#8fa6a0",
+    cliff: ["#6b6e74", "#55585f", "#62656b", "#45474d", "#3a3c42", "#2f3136"],
   },
   greenhouse: {
     label: "Nhà kính",
     emoji: "🪴",
     colour: "#8fa95e",
     sides: [["shed", "flowers"], ["flowers", "shed"], ["shed", "flowers"], ["flowers", "shed"]],
-    ground: null,
+    ground: "#b9dd7c",
+    cliff: ["#b8664a", "#9a4d34", "#a85a3f", "#87422e", "#743a29", "#5f3022"],
   },
   snow: {
     label: "Đảo tuyết",
     emoji: "⛄",
     colour: "#a4c9e6",
     sides: [["woods", "woods"], ["woods", "rocks"], ["woods", "woods"], ["woods", "rocks"]],
-    ground: "#eef2f4",
+    ground: "#f2f6fa",
+    cliff: ["#e8f1f8", "#b9d4ea", "#9cc1e0", "#86aed3", "#7397c0", "#5f7fa8"],
   },
   oasis: {
     label: "Ốc đảo",
     emoji: "🌴",
     colour: "#c99872",
     sides: [["pond", "pond"], ["pond", "flowers"], ["pond", "pond"], ["pond", "flowers"]],
-    ground: "#e8cf94",
+    ground: "#e4b46a",
+    cliff: ["#e0a56a", "#c97f4f", "#d8935e", "#b5603a", "#9c4f33", "#7d3f2b"],
   },
 };
 

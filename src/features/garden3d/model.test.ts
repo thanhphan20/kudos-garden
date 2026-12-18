@@ -131,7 +131,32 @@ describe("buildModel with islands", () => {
       { ...kudos(11, "m0"), from_member: "m1" },
     ];
     const model = buildModel(members, rows, now, [island("A"), island("B")]);
-    expect(model.bridges).toEqual([{ a: "B", b: "main", n: 9 }]);
+    expect(model.bridges).toEqual([{ a: "main", b: "B", n: 9 }]);
+  });
+
+  it("keeps the small farm (paddock, farmyard, corral) to farm islands, and gives others their theme's cliff", () => {
+    const members = [member(0, false, "A"), member(1, false, "B")];
+    const model = buildModel(members, [], now, [island("A"), { ...island("B"), theme: "snow" }]);
+    const features = (tid: string) => model.isle.get(tid)!.lots.map((l) => l.feature);
+    expect(features("main")).toEqual(expect.arrayContaining(["paddock", "farmyard", "corral"]));
+    for (const farmOnly of ["paddock", "farmyard", "corral"]) expect(features("B")).not.toContain(farmOnly);
+    expect(model.isle.get("main")!.cliff).toBeNull();
+    expect(model.isle.get("B")!.cliff).toHaveLength(6);
+  });
+
+  it("hangs every other island on one bridge to the main one, counting all its thank-yous", () => {
+    const members = [member(0, false, "A"), member(1, false, "B"), member(2, false, "C"), member(3, false, "D")];
+    const rows = [
+      ...Array.from({ length: 3 }, (_, i) => ({ ...kudos(i, "m2"), from_member: "m1" })),
+      { ...kudos(10, "m0"), from_member: "m1" },
+      { ...kudos(11, "m1"), from_member: "m1" },
+    ];
+    const model = buildModel(members, rows, now, [island("A"), island("B"), island("C"), island("D")]);
+    expect(model.bridges).toEqual([
+      { a: "main", b: "B", n: 4 },
+      { a: "main", b: "C", n: 3 },
+      { a: "main", b: "D", n: 0 },
+    ]);
   });
 
   it("does not draw an island with no members, but always draws the main one", () => {
@@ -146,6 +171,6 @@ describe("buildModel with islands", () => {
     const members = [member(0, false, "A"), member(1, false, "B")];
     const rows = [{ ...kudos(0, "m1"), from_member: "m0" }, { ...kudos(1, "ghost"), from_member: "m0" }, { ...kudos(2, "m0"), from_member: "gone" }];
     const model = buildModel(members, rows, now, [island("A"), island("B")]);
-    expect(model.bridges).toEqual([{ a: "B", b: "main", n: 1 }]);
+    expect(model.bridges).toEqual([{ a: "main", b: "B", n: 1 }]);
   });
 });

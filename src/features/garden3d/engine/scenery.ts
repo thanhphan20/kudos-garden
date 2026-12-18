@@ -263,7 +263,7 @@ function picnic(S, x, z, rng) {
 }
 
 // lots: [{ a, b, kind: 'plaza' | 'plot' | 'meadow' | 'wild', pond, feature }]
-function buildScenery(ring, wild, lots, seed = 'garden', ground = null) {
+function buildScenery(ring, wild, lots, seed = 'garden', ground = null, cliff = null) {
   const S = new Sheet('island:' + ring + ':' + wild + ':' + seed, { capacity: 65536 });
   const P = new Sheet('plants:' + ring + ':' + wild + ':' + seed, { capacity: 8192, sway: { base: 0, amp: 2.4 } });
   const Tr = new Sheet('trees:' + ring + ':' + wild + ':' + seed, { capacity: 32768, sway: { base: 0, amp: 0.32 } });
@@ -288,7 +288,7 @@ function buildScenery(ring, wild, lots, seed = 'garden', ground = null) {
     }
   }
   cutTurf(S, pts, river, ground);
-  drawCliffs(S, pts, river);
+  drawCliffs(S, pts, river, cliff);
   const inside = (x, z, m) => {
     const qx = Math.abs(x) - (half - rr), qz = Math.abs(z) - (half - rr);
     if (qx <= 0 || qz <= 0) return Math.abs(x) <= half - m && Math.abs(z) <= half - m;
@@ -544,6 +544,9 @@ registerStyles({
 // A plank-and-rope bridge from one island's shore to its neighbour's, sagging over the water between, for teams
 // whose people have thanked each other. With more thanks between them it gets bunting in both teams' colours,
 // and then lanterns on its posts.
+/** A bridge's tier from its thank-yous: rope, then wood with bunting, then festive with lanterns. */
+export const bridgeTier = n => n >= 25 ? 2 : n >= 10 ? 1 : 0;
+
 function buildBridges(list, islands) {
   const S = new Sheet('bridges:' + list.map(b => b.a + b.b + b.n).join(','), { capacity: 8192 });
   const rope = rgb('#7a5a3a');
@@ -570,13 +573,13 @@ function buildBridges(list, islands) {
       S.stroke('pencil', pts, { width: 0.035, color: rope, pressure: 0.95, seed: side * 10 + span, taper: 0.15, order0: 0.4, order1: 0.8 });
       for (let i = 1; i < k; i += 2) { const t = i / k; S.stroke('pencil', [...at(t, side, 1.18 - Math.sin(Math.PI * t) * 0.18), ...at(t, side * 0.92, 0.08)], { width: 0.02, color: rope, pressure: 0.85, seed: i + side, taper: 0.2, order0: 0.5, order1: 0.8 }); }
       // bunting in both teams' colours
-      if (b.n >= 5) for (let i = 1; i < k; i++) {
+      if (bridgeTier(b.n) >= 1) for (let i = 1; i < k; i++) {
         const t = i / k, P = at(t, side, 1.16 - Math.sin(Math.PI * t) * 0.18), w = 0.13, h = 0.22;
         const Aa = [P[0] - VIEW_R.x * w, P[1], P[2] - VIEW_R.z * w], Bb = [P[0] - VIEW_U.x * h, P[1] - VIEW_U.y * h, P[2] - VIEW_U.z * h], Cc = [P[0] + VIEW_R.x * w, P[1], P[2] + VIEW_R.z * w];
         S.tris([...Aa, ...Bb, ...Cc], rgb(i % 2 ? (A.I && A.I.colour) || '#d9623b' : (B.I && B.I.colour) || '#4f7fb0'));
       }
     }
-    if (b.n >= 12) for (const t of [0, 1]) for (const side of [-0.78, 0.78]) { const [x, y, z] = at(t, side, 1.45); S.addStatic(ball(0.13, { x, y, z, sy: 1.15 }, 9, 6), t ? 'butter' : 'mustard'); }
+    if (bridgeTier(b.n) >= 2) for (const t of [0, 1]) for (const side of [-0.78, 0.78]) { const [x, y, z] = at(t, side, 1.45); S.addStatic(ball(0.13, { x, y, z, sy: 1.15 }, 9, 6), t ? 'butter' : 'mustard'); }
   }
   return S.finish();
 }

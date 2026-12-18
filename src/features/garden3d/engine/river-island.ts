@@ -17,9 +17,10 @@ const bankStyle = colored("#d4b58a", "#a28265", {
   fill: { angle: 18, spacing: 0.19, dash: 0.32, gap: 0.22, skip: 0.3, pressure: 0.42 },
 });
 const cliffColors = ["#ba906b", "#986c5c", "#c49b7d", "#9e7883", "#785e70", "#645769"];
-const cliffStyles = cliffColors.map((color) => colored(color, "#68525b", {
+const strata = (colors: readonly string[]) => colors.map((color) => colored(color, "#68525b", {
   fill: { angle: 12, spacing: 1.55, dash: 2.4, gap: 1.1, skip: 0.5, pressure: 0.36 },
 }));
+const cliffStyles = strata(cliffColors);
 
 // Triangulated strips share their row endpoints, including the curved fall lip.
 function ribbon(rows: number, sample: Sample, columns = 1) {
@@ -72,7 +73,9 @@ export function cliffDepth(half: number) {
   return 3 + half * 0.92;
 }
 
-export function drawCliffs(sheet: Sheet, coast: Coast, river: RiverPlan) {
+/** `colors` are a theme's six strata, top to bottom; null keeps the earth-brown cliff. */
+export function drawCliffs(sheet: Sheet, coast: Coast, river: RiverPlan, colors: readonly string[] | null = null) {
+  const styles = colors ? strata(colors) : cliffStyles;
   const { half, exit } = river;
   const depth = cliffDepth(half);
   const rng = new RNG(hashStr("strata:" + half));
@@ -105,9 +108,9 @@ export function drawCliffs(sheet: Sheet, coast: Coast, river: RiverPlan) {
     g.computeVertexNormals();
     return g;
   };
-  layers.slice(1).forEach((row, i) => sheet.addStatic(band(layers[i]!, row), cliffStyles[i], { creaseDeg: 38 }));
+  layers.slice(1).forEach((row, i) => sheet.addStatic(band(layers[i]!, row), styles[i], { creaseDeg: 38 }));
   const bottom = layers.at(-1)!;
-  sheet.addStatic(band(bottom, bottom.map(() => [0.14 * half, -depth - 3, 0.17 * half])), cliffStyles.at(-1), { creaseDeg: 38 });
+  sheet.addStatic(band(bottom, bottom.map(() => [0.14 * half, -depth - 3, 0.17 * half])), styles.at(-1), { creaseDeg: 38 });
 
   const stones: THREE.BufferGeometry[] = [], crystals: THREE.BufferGeometry[] = [];
   // Roots and ivy hang over the two faces visible from the garden camera.

@@ -144,6 +144,23 @@ function buildWatermill(seed, { x, z }) {
   return { sheets: [S, wheel], rotor, x, z };
 }
 
+// A landmark is drawn at the windmill's size; it stands LANDMARK_SCALE times as big, about its own spot, so the
+// island can be told from far off. Its lights and the ground it keeps grow with it.
+const LANDMARK_SCALE = 2.5;
+function grown(landmark, { x, z }) {
+  const k = LANDMARK_SCALE, at = (px, pz) => [x + (px - x) * k, z + (pz - z) * k];
+  const outer = new THREE.Group();
+  outer.position.set(x * (1 - k), 0, z * (1 - k));
+  outer.scale.setScalar(k);
+  outer.add(landmark.group);
+  return {
+    ...landmark,
+    group: outer,
+    glows: landmark.glows.map(([gx, gy, gz, r, ...rest]) => { const [px, pz] = at(gx, gz); return [px, gy * k, pz, r * k, ...rest]; }),
+    blocks: landmark.blocks.map(([bx, bz, r]) => [...at(bx, bz), r * k]),
+  };
+}
+
 // ------------------------------------------------------------------------------------------ together
 /** What stands on an island for the decor it has unlocked. */
 function buildDecor(seed, wild, unlocked, river, theme = 'farm') {
@@ -162,7 +179,7 @@ function buildDecor(seed, wild, unlocked, river, theme = 'farm') {
     // the theme's own landmark takes the windmill's place; an unknown or missing one leaves the windmill
     const build = LANDMARKS[theme];
     if (build) {
-      landmark = build(seed, wild);
+      landmark = grown(build(seed, wild), windmillSpot(seed, wild));
       sheets.push(...landmark.sheets);
       group.add(landmark.group);
     } else {

@@ -14,7 +14,7 @@ import { countrysideReserved, FIELD_HALF, isField, lotLayout, toolSpots } from "
 import { GARDEN_DECOR } from "../unlocks";
 import { bannerLawn } from "../banner-lawn";
 import { buildDecor } from "./decor";
-import { SQUARE_R, buildBridges, buildCentre, buildScenery } from "./scenery";
+import { SQUARE_R, bridgeTier, buildBridges, buildCentre, buildScenery } from "./scenery";
 import { Life } from "./life";
 import { Critters, NavGrid } from "./critters";
 import { emptyLights, moveLights, streetLampPositions } from "./light-layout";
@@ -68,14 +68,14 @@ class Island {
     this.I = I; this.ring = I.ring; this.wild = I.wild; this.half = I.half;
     const moved = this.ox !== I.ox || this.oz !== I.oz;
     this.ox = I.ox; this.oz = I.oz;
-    const key = I.ring + '|' + I.wild + '|' + (I.ground || '') + '|' + I.lots.map(l => `${l.a},${l.b}:${l.kind}${l.pond ? 'p' : ''}${l.feature || ''}`).join(';');
+    const key = I.ring + '|' + I.wild + '|' + (I.ground || '') + '|' + (I.cliff || '') + '|' + I.lots.map(l => `${l.a},${l.b}:${l.kind}${l.pond ? 'p' : ''}${l.feature || ''}`).join(';');
     let fresh = false;
     if (key !== this.key) {
       if (this.scenery) {
         for (const k of ['main', 'plants', 'trees']) this.scenery[k].dispose();
         this.scenery.motion.dispose();
       }
-      this.scenery = buildScenery(I.ring, I.wild, I.lots, I.tid, I.ground);
+      this.scenery = buildScenery(I.ring, I.wild, I.lots, I.tid, I.ground, I.cliff);
       for (const k of ['main', 'plants', 'trees']) this.garden.root.add(this.scenery[k].group);
       this.garden.root.add(this.scenery.motion.group);
       this.key = key; fresh = true;
@@ -257,7 +257,7 @@ class Garden {
     }
     for (const [tid, isl] of this.islands) if (!seen.has(tid)) { isl.dispose(); this.islands.delete(tid); }
     // bridges between islands whose teams thank each other; sturdier and more festive the more they do
-    const bkey = model.bridges.map(b => `${b.a}|${b.b}|${b.n >= 12 ? 2 : b.n >= 5 ? 1 : 0}`).join(';') + '@' + model.islands.map(I => I.tid + ':' + I.ox + ',' + I.oz + I.colour + I.wild).join(';');
+    const bkey = model.bridges.map(b => `${b.a}|${b.b}|${bridgeTier(b.n)}`).join(';') + '@' + model.islands.map(I => I.tid + ':' + I.ox + ',' + I.oz + I.colour + I.wild).join(';');
     if (bkey !== this.bridgeKey) {
       this.bridgeKey = bkey;
       if (this.bridges) this.bridges.dispose();

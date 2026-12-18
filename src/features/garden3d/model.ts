@@ -68,10 +68,18 @@ export function flowerSpec(json: unknown): PlantSpec | null {
 /** Four beds of 36; no more than this can ever be planted. */
 const CAPACITY = MAX_PLOTS * 36;
 /** The team when there are no islands yet (the dev demo, old callers): one island, the farm. */
-const TEAM = { tid: "main", name: "Our team", colour: "#d9623b", theme: "farm" as ThemeId, ground: null as string | null };
+const TEAM = { tid: "main", name: "Our team", colour: "#d9623b", theme: "farm" as ThemeId, ground: null as string | null, cliff: null as string[] | null };
 
-/** What a lot of countryside holds. The corners are the same on every island; the sides follow its theme. */
+/**
+ * What a lot of countryside holds. The farm keeps its fixed corners and mid-sides (the small farm, see
+ * placement.ts); any other theme fills its whole countryside from its own sides, so no two look alike.
+ */
 export function wildFeature(a: number, b: number, ring: number, theme: ThemeId) {
+  const side = a === ring ? 0 : b === ring ? 1 : a === -ring ? 2 : 3;
+  const along = [b, -a, -b, a][side]!;
+  const list = THEMES[theme].sides[side]!;
+  const own = list[(Math.abs(along) + (along < 0 ? 1 : 0)) % list.length]!;
+  if (theme !== "farm") return own;
   // the front and left corners are the small farm (see placement.ts)
   if (b === ring && Math.abs(a) === ring) return a > 0 ? "paddock" : "farmyard";
   if (Math.abs(a) === ring && Math.abs(b) === ring) return "flowers";
@@ -79,13 +87,10 @@ export function wildFeature(a: number, b: number, ring: number, theme: ThemeId) 
   if (b === ring && a === 0) return "picnic";
   if (a === -ring && b === 0) return "orchard";
   if (b === -ring && a === 0) return "woods";
-  const side = a === ring ? 0 : b === ring ? 1 : a === -ring ? 2 : 3;
-  const along = [b, -a, -b, a][side]!;
-  const list = THEMES[theme].sides[side]!;
-  return list[(Math.abs(along) + (along < 0 ? 1 : 0)) % list.length]!;
+  return own;
 }
 
-type Team = { tid: string; name: string; colour: string; theme: ThemeId; ground: string | null; members: GardenMember[] };
+type Team = { tid: string; name: string; colour: string; theme: ThemeId; ground: string | null; cliff: string[] | null; members: GardenMember[] };
 
 /**
  * The islands to draw, main first. The first island made is the main one (tid "main"); each other island
@@ -102,6 +107,7 @@ function teamsOf(members: readonly GardenMember[], islands: readonly GardenIslan
       colour: island.colour,
       theme,
       ground: THEMES[theme].ground,
+      cliff: THEMES[theme].cliff,
       members: [],
     };
   });
@@ -193,7 +199,8 @@ function buildTeam(team: Team, received: Map<string, ReceivedFlower[]>, month: s
     if (cell.ring > ring) lots.push({ a: cell.a, b: cell.b, kind: "wild", feature: wildFeature(cell.a, cell.b, cell.ring, team.theme) });
   }
 
-  const corral = corralLot(team.tid, wild, lots);
+  // the horses' corral belongs to the farm
+  const corral = team.theme === "farm" ? corralLot(team.tid, wild, lots) : null;
   if (corral) corral.feature = "corral";
 
   const island = {
@@ -202,6 +209,7 @@ function buildTeam(team: Team, received: Map<string, ReceivedFlower[]>, month: s
     colour: team.colour,
     theme: team.theme,
     ground: team.ground,
+    cliff: team.cliff,
     virtual: true,
     since: 0,
     members: members.map((m) => m.id),
@@ -243,18 +251,15 @@ export function buildModel(
   const offsets = layoutIslands(built.map(({ island }) => island.half));
   const drawn = built.map(({ island }, i) => Object.assign(island, offsets[i]!));
 
-  // Each thank-you between two islands is a bridge, counted both ways and whether or not its flower is valid.
+  // A hub: each other island has one bridge to the main one, as sturdy as all its thank-yous with other islands
+  // (both ways, whether or not the flower is valid). An island with none still hangs on a rope bridge.
   const teamOf = new Map<string, string>();
   for (const team of teams) for (const member of team.members) teamOf.set(member.id, team.tid);
-  const counts = new Map<string, { a: string; b: string; n: number }>();
+  const thanks = new Map(drawn.filter((island) => island.tid !== TEAM.tid).map((island) => [island.tid, 0]));
   for (const row of kudos) {
     const from = teamOf.get(row.from_member), to = teamOf.get(row.to_member);
     if (!from || !to || from === to) continue;
-    const [a, b] = from < to ? [from, to] : [to, from];
-    const key = `${a}|${b}`;
-    const bridge = counts.get(key);
-    if (bridge) bridge.n++;
-    else counts.set(key, { a, b, n: 1 });
+    for (const tid of [from, to]) if (thanks.has(tid)) thanks.set(tid, thanks.get(tid)! + 1);
   }
 
   const plots = built.flatMap(({ plots }) => plots);
@@ -262,7 +267,7 @@ export function buildModel(
   return {
     islands: drawn,
     isle: new Map(drawn.map((island) => [island.tid, island])),
-    bridges: [...counts.values()],
+    bridges: [...thanks].map(([b, n]) => ({ a: TEAM.tid, b, n })),
     plots,
     flowers,
     flowerById: new Map(flowers.map((f) => [f.id, f])),
