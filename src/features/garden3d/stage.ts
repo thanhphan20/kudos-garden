@@ -73,7 +73,7 @@ type GardenHandle = {
   intro: { t: number } | null;
   sliding: boolean;
   sync(model: ReturnType<typeof buildModel>, now: number): void;
-  update(dt: number, t: number, now: number): void;
+  update(dt: number, t: number, now: number, view: ViewHandle): void;
   busy(): boolean;
   bounds(): { minX: number; maxX: number; minZ: number; maxZ: number };
   fitPoints(tid: string): Points;
@@ -411,7 +411,7 @@ export function createStage(
     night.drift(state.time, state.calm);
 
     const moving = view.update(dt);
-    garden.update(dt, state.time, Date.now());
+    garden.update(dt, state.time, Date.now(), view);
     animals.update(dt, view, !state.calm, !garden.intro || garden.intro.t > 1);
     uniforms.uHideMarks.value = view.ppm < 6 ? 1 : 0;
     if (view.ppm < SIGN_MIN_PPM) view.camera.layers.disable(SIGN_LAYER);

@@ -33,6 +33,19 @@ class Island {
     this.decor = null; this.decorKey = '';
     this.critters = new Critters(garden.root);
     this.ox = 0; this.oz = 0; this.half = 30; this.ring = 1; this.wild = 2; this.I = null;
+    this.live = true;
+  }
+  // Only an island in view and in focus is drawn in full: off screen, its motion, decor and animals stop; when
+  // it is not the focus, only its main lawn stays (see Garden.cull).
+  cull(onScreen, focused) {
+    this.live = onScreen && focused;
+    const s = this.scenery;
+    if (!s) return;
+    s.motion.group.visible = this.live;
+    if (this.decor) this.decor.group.visible = this.live;
+    s.trees.group.visible = focused;
+    s.plants.group.visible = focused;
+    if (this.centre) this.centre.group.visible = focused;
   }
   place(S) { S.group.position.set(this.ox, 0, this.oz); S.group.updateMatrix(); S.group.updateMatrixWorld(true); }
   sync(I, many) {
@@ -143,6 +156,7 @@ class Garden {
     scene.add(this.root);
     this.plots = new Map();
     this.islands = new Map();
+    this.focusTid = 'main';
     this.life = new Life(this.root);
     this.life.islandAt = (x, z) => this.islandAt(x, z);
     this.intro = null;
@@ -295,15 +309,21 @@ class Garden {
   lights() {
     const lights = emptyLights();
     for (const i of this.islands.values()) {
+      // only the island in focus keeps its night lights
+      const lit = i.tid === this.focusTid;
       const local = emptyLights();
-      local.glows.push(...(i.centre?.glows || []), ...i.decor.glows);
-      local.pools.push(...i.decor.pools);
+      if (lit) {
+        local.glows.push(...(i.centre?.glows || []), ...i.decor.glows);
+        local.pools.push(...i.decor.pools);
+      }
       local.reflections.push(...i.scenery.reflections);
       local.habitats.push([0, 0, SQUARE_R]);
       for (const [x, z] of i.streetLamps) {
         local.posts.push([x, z]);
-        local.glows.push([x, 2.24, z, 2.65, 1.1]);
-        local.pools.push([x, 0.052, z, 5.8, 5.8, 0.34]);
+        if (lit) {
+          local.glows.push([x, 2.24, z, 2.65, 1.1]);
+          local.pools.push([x, 0.052, z, 5.8, 5.8, 0.34]);
+        }
       }
       for (const p of i.scenery.ponds) {
         local.habitats.push([p.x, p.z, Math.max(p.a, p.b)]);
@@ -315,7 +335,7 @@ class Garden {
         if (lot.feature === 'corral') local.habitats.push([x, z + 1.9, 3.5]);
       }
       moveLights(lights, local, i.ox, i.oz);
-      moveLights(lights, i.scenery.lights, i.ox, i.oz);
+      if (lit) moveLights(lights, i.scenery.lights, i.ox, i.oz);
     }
     for (const plot of this.plots.values()) {
       const { x, z } = plot.group.position;
@@ -328,7 +348,22 @@ class Garden {
 
   busy() { return !!this.intro || [...this.islands.values()].some(i => i.decor?.pulsing()) || [...this.plots.values()].some(p => p.beds.some(b => b.dig || b.fresh.some(f => f.t < 1.6))); }
 
-  update(dt, t, now) {
+  // The island at the middle of the view is the focus; the others are drawn as the view finds them.
+  cull(view) {
+    const camera = view.camera;
+    camera.updateMatrixWorld();
+    const frustum = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const at = this.islandAt(view.target.x, view.target.z);
+    if (at) this.focusTid = at.tid;
+    else if (!this.islands.has(this.focusTid)) this.focusTid = 'main';
+    for (const isl of this.islands.values()) {
+      const onScreen = frustum.intersectsSphere(new THREE.Sphere(new THREE.Vector3(isl.ox, 0, isl.oz), isl.half * 1.45));
+      isl.cull(onScreen, isl.tid === this.focusTid);
+    }
+  }
+
+  update(dt, t, now, view) {
+    if (view) this.cull(view);
     if (this.intro) {
       this.intro.t += dt;
       let done = true;
@@ -356,7 +391,7 @@ class Garden {
     this.life.update(dt, t, state.calm);
     this.life.walk(dt);
     const show = !this.intro || this.intro.t > 1.0;
-    for (const isl of this.islands.values()) { isl.critters.visible = show; isl.critters.update(dt, t, !state.calm); isl.decor?.update(dt, t, state.calm); isl.scenery.motion.update(state.calm ? 0 : dt); }
+    for (const isl of this.islands.values()) { isl.critters.visible = show && isl.live; isl.critters.update(dt, t, !state.calm); isl.decor?.update(dt, t, state.calm); isl.scenery.motion.update(state.calm ? 0 : dt); }
     this.drawOutlines();
   }
 
