@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BED_W, LOT, assignSlots, layoutGarden } from "./layout";
+import { BED_W, GAP, LOT, assignSlots, layoutGarden, layoutIslands } from "./layout";
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `member-${i}`);
 const flowers = (n: number, big = false) => Array.from({ length: n }, (_, i) => ({ id: `k${i}`, big }));
@@ -53,5 +53,35 @@ describe("assignSlots", () => {
   it("gives a sunflower four small places and runs out after four beds", () => {
     expect(assignSlots("me", flowers(10, true)).filter((s) => s?.bed === 0)).toHaveLength(9);
     expect(assignSlots("me", flowers(150)).filter((s) => s === null)).toHaveLength(6);
+  });
+});
+
+describe("layoutIslands", () => {
+  const gap = (p: { ox: number; oz: number }, q: { ox: number; oz: number }) =>
+    Math.max(Math.abs(p.ox - q.ox), Math.abs(p.oz - q.oz));
+
+  it("leaves a single island where it always was", () => {
+    expect(layoutIslands([30])).toEqual([{ ox: 0, oz: 0 }]);
+  });
+
+  it("keeps every pair of islands a gap apart, whatever their sizes", () => {
+    for (const halves of [[30, 10], [10, 40, 10, 10], Array(8).fill(20), [60, 12, 12, 12, 30, 5, 5, 5]]) {
+      const at = layoutIslands(halves);
+      for (let i = 0; i < halves.length; i++) {
+        for (let j = i + 1; j < halves.length; j++) {
+          expect(gap(at[i]!, at[j]!)).toBeGreaterThanOrEqual(halves[i]! + halves[j]! + GAP - 1e-6);
+        }
+      }
+    }
+  });
+
+  it("puts the main island at the origin and the first of the ring behind it", () => {
+    const at = layoutIslands([30, 10, 10]);
+    expect(at[0]).toEqual({ ox: 0, oz: 0 });
+    expect(at[1]!.oz).toBeLessThan(0);
+  });
+
+  it("is the same for the same input", () => {
+    expect(layoutIslands([20, 8, 8, 8])).toEqual(layoutIslands([20, 8, 8, 8]));
   });
 });
