@@ -135,3 +135,54 @@ Feedback (tỉ lệ đảo có cụm, số đảo mini, có muốn đảo mini l
   3. Làm cả hai.
 
 Feedback:
+
+---
+
+## 8. Thứ tự làm (theo độ phức tạp, dễ trước)
+
+Mục trong ngoặc là mã đề xuất ở các phần trên. Các chỗ user chưa chốt dùng mặc định ghi trong cột cuối.
+
+### P1: Dễ (chỉ đổi dữ liệu hoặc màu, ít file, rủi ro thấp)
+
+| # | Task | File chính | Mặc định nếu chưa chốt |
+|---|---|---|---|
+| 1 | Màu nền đậm, khác hẳn nhau cho 12 chủ đề (A) | `garden3d/themes.ts` | Theo bảng mục 1 |
+| 2 | Vách đá theo chủ đề: màu đất, dải lớp, mép tuyết hoặc cát (B) | `themes.ts`, `engine/river-island.ts` (`drawCliffs`) | — |
+| 3 | Bỏ chuồng ngựa và sân trại ở góc cho đảo không phải nông trại (F) | `model.ts` (`wildFeature`) | Chỉ `farm` giữ các góc này |
+| 4 | Landmark to gấp 2.5–3 lần (D) | `engine/themes/*.ts` hoặc scale trong `decor.ts` | Scale 2.5×, vẫn ≤ 10 draw call |
+| 5 | Cầu kiểu nan hoa: mỗi đảo 1 cầu về đảo trung tâm (mục 2) | `model.ts` (bridges) | **(a)** Luôn có cầu dây. Ngưỡng cầu gỗ 10, cầu lễ hội 25 |
+
+### P2: Vừa (đổi logic, phải test lại đường đi của động vật, đèn, cầu)
+
+| # | Task | File chính | Mặc định |
+|---|---|---|---|
+| 6 | Sông theo chủ đề: `water: river \| none` (mục 3) | `themes.ts`, `scenery.ts`, `river.ts`, `decor.ts` (cối xay nước), `world.ts` (nav) | Chỉ `farm` và `lake` có sông. Chưa làm `stream` |
+| 7 | Khoảng cách và góc lệch theo seed (G) | `layout.ts` (`layoutIslands`) | Bán kính ±25%, góc ±12°, vẫn giữ `GAP` |
+| 8 | 5 tảng đá nổi rải theo seed, thay vị trí cố định (một phần mục 6) | `engine/river-island.ts` (`floatingRocks`) | — |
+| 9 | Admin tạo đảo mới trong `/admin/islands` (mục 7) | migration 0013, `app/admin/(panel)/islands/*` | Chỉ admin. Member tự tạo để sau |
+
+### P3: Khó hơn (đụng vị trí 3D của cả đảo, camera, chọn plot bằng chuột)
+
+| # | Task | File chính | Mặc định |
+|---|---|---|---|
+| 10 | Đảo cao thấp khác nhau (H) và cầu dốc giữa hai độ cao | `layout.ts`, `model.ts` (`oy`), `world.ts` (`place`, `islandAt`, culling), `scenery.ts` (`buildBridges`), `stage.ts` (camera) | y từ -8 đến +10 m |
+| 11 | Đảo nhấp nhô chậm (I), cầu nhấp nhô theo | `world.ts` (update), `scenery.ts` (cầu) | Biên độ 0.4 m, chu kỳ 8–14 giây, tắt khi Pause motion |
+| 12 | Đảo mini trang trí theo chủ đề, khoảng 50–60% đảo có (mục 6) | file mới `engine/islets.ts`, `world.ts` | Mỗi đảo 1–4 đảo mini, chưa làm đảo mini lạc |
+| 13 | Cây cối theo chủ đề trên toàn đảo (C) | `scenery.ts`, `vignettes.ts`, `themes.ts` | — |
+
+### P4: Làm sau, tuỳ feedback
+
+| # | Task |
+|---|---|
+| 14 | Xoay nhẹ ±8° (J) |
+| 15 | Rễ và dây leo treo dưới đáy đảo, thác rơi xuống mây (K) |
+| 16 | Hiệu ứng không khí theo chủ đề: tuyết, đom đóm, cánh hoa, sương (E) |
+| 17 | Đảo mini lạc giữa các đảo lớn |
+| 18 | Member tự tạo team khi workspace mới có 1 đảo |
+
+### Cách giao việc dự kiến
+
+- P1: task 1–3 gom chung 1 worker (cùng `themes.ts`). Task 4 và task 5 mỗi task 1 worker. Chạy song song.
+- P2: task 6, 7, 8, 9 mỗi task 1 worker, chạy song song. Task 6 và 8 cùng đụng `river-island.ts`, nên task 8 làm sau task 6.
+- P3: làm tuần tự 10 → 11, vì cả hai đụng vị trí đảo. Task 12 và 13 chạy song song với nhau.
+- Mỗi đợt xong thì merge, chạy test, typecheck và lint, chụp ảnh 7 đảo trên workspace `garden`, rồi push thẳng lên `main`.
