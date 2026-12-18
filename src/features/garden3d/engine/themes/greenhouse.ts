@@ -3,10 +3,10 @@
 import * as THREE from "three";
 import { windmillSpot } from "../../placement";
 import { ball, boxC, cyl, gable, merge } from "../kit";
-import { STROKE_LAYER } from "../look";
-import { col } from "../palette";
 import { RNG } from "../rng";
 import { Sheet } from "../sheet";
+import type { Landmark } from "./index";
+import { buildDrift } from "./drift";
 import { registerStyles, STYLES } from "../styles";
 
 // Pale blue-green panes, thinner than the stock glass so they read as see-through; the warmth after dark comes from the glow pool.
@@ -19,42 +19,14 @@ const turn = (x, z) => [x * Math.cos(FACE) + z * Math.sin(FACE), -x * Math.sin(F
 
 // Warm motes rising out of the roof vent; they only drift when motion is allowed.
 function buildMotes(x, z, rng) {
-  const span = 2.2;
   const motes = Array.from({ length: 14 }, () => ({
-    x: x + rng.range(-0.9, 0.9), z: z + rng.range(-0.9, 0.9), height: rng.f() * span,
+    x: x + rng.range(-0.9, 0.9), z: z + rng.range(-0.9, 0.9), height: rng.f() * 2.2,
     speed: rng.range(0.12, 0.26), phase: rng.range(0, Math.PI * 2), size: rng.range(0.025, 0.055),
   }));
-  const geometry = new THREE.IcosahedronGeometry(1);
-  const material = new THREE.MeshBasicMaterial({ color: col("butter"), toneMapped: false });
-  const mesh = new THREE.InstancedMesh(geometry, material, motes.length);
-  mesh.name = "Motes";
-  mesh.layers.set(STROKE_LAYER);
-  mesh.frustumCulled = false;
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  const o = new THREE.Object3D();
-  let elapsed = 0;
-  const place = () => {
-    motes.forEach((m, i) => {
-      const sway = Math.sin(m.phase + elapsed * 0.7) * 0.12;
-      o.position.set(m.x + sway, 1.9 + THREE.MathUtils.euclideanModulo(m.height + elapsed * m.speed, span), m.z - sway);
-      o.scale.setScalar(m.size);
-      o.updateMatrix();
-      mesh.setMatrixAt(i, o.matrix);
-    });
-    mesh.instanceMatrix.needsUpdate = true;
-  };
-  place();
-  return { mesh, update(dt) { elapsed += dt; place(); }, dispose() { geometry.dispose(); material.dispose(); mesh.dispose(); } };
+  return buildDrift("Motes", "butter", motes, { low: 1.9, span: 2.2, rise: 1, sway: 0.12, rate: 0.7 });
 }
 
-export function buildGreenhouseLandmark(seed: string, wild: number): {
-  group: THREE.Group;
-  sheets: Sheet[];
-  glows: [number, number, number, number, number?][];
-  blocks: [number, number, number][];
-  update(dt: number, t: number, calm: boolean): void;
-  dispose(): void;
-} {
+export function buildGreenhouseLandmark(seed: string, wild: number): Landmark {
   const { x, z } = windmillSpot(seed, wild);
   const rng = new RNG("greenhouse:" + seed);
   const sheet = new Sheet("greenhouse:" + seed);
