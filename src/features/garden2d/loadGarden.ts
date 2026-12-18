@@ -64,7 +64,7 @@ export async function loadGarden(slug: string) {
     readRows<GardenMember>((from, to) =>
       supabase
         .from("members")
-        .select("id, display_name, palette, hidden, island_id")
+        .select("id, display_name, palette, hidden, island_id, island_chosen_at")
         .eq("workspace_id", workspace.id)
         .is("deleted_at", null)
         .order("created_at")

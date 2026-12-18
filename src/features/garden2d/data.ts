@@ -6,6 +6,7 @@ export type GardenMember = {
   palette: string[];
   hidden: boolean;
   island_id: string;
+  island_chosen_at?: string | null;
 };
 
 export type GardenIsland = {

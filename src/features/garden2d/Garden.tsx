@@ -11,6 +11,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { AskDialog, Dialog, Dock } from "@/components/ui";
 import { GardenTitle } from "@/components/ui/GardenChrome";
+import { needsIslandPick } from "@/features/kudos/island-picker";
 import { ThankButton } from "@/features/kudos/ThankPanel";
 import { AddPersonForm } from "@/features/plots/AddPersonForm";
 import { PeoplePanel } from "@/features/plots/PeoplePanel";
@@ -98,7 +99,14 @@ export function Garden({
     panel?.type === "plot"
       ? members.find((member) => member.id === panel.memberId)
       : undefined;
-  const thankProps = { slug, members: gardenMembers, meId };
+  const me = members.find((member) => member.id === meId) ?? null;
+  const thankProps = {
+    slug,
+    members: gardenMembers,
+    meId,
+    islands,
+    needsPick: needsIslandPick(me, islands),
+  };
   const selectedId = plotMember?.hidden ? undefined : plotMember?.id;
 
   return (

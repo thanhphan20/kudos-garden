@@ -7,6 +7,7 @@ const links = [
   { href: "/admin", label: "Overview" },
   { href: "/admin/kudos", label: "Kudos" },
   { href: "/admin/members", label: "Members" },
+  { href: "/admin/islands", label: "Islands" },
   { href: "/admin/banner", label: "Banner" },
   { href: "/admin/moderation", label: "Blocked words" },
 ];
