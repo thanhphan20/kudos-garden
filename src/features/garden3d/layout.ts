@@ -124,3 +124,37 @@ export function assignSlots(owner: string, flowers: readonly { big: boolean }[])
     return null;
   });
 }
+
+/** The clear gap, in metres, between two islands' ground slabs. */
+export const GAP = 12;
+
+/**
+ * Where each island stands. The first (the main one) is at the origin; the others sit evenly round a ring
+ * round it, starting behind it (negative z), so the lawn with the banner in front stays clear. The ring is the
+ * smallest that keeps every pair of slabs (squares of half-side `half`, as islandHalf gives) GAP apart.
+ */
+export function layoutIslands(halves: readonly number[]): { ox: number; oz: number }[] {
+  const others = halves.length - 1;
+  if (others <= 0) return halves.map(() => ({ ox: 0, oz: 0 }));
+  // unit directions of the others, and the origin for the main island
+  const dir = (k: number) => {
+    const t = (2 * Math.PI * k) / others;
+    return [Math.sin(t), -Math.cos(t)] as const;
+  };
+  const point = (i: number) => (i === 0 ? ([0, 0] as const) : dir(i - 1));
+  // every pair is scaled by the same radius, so the needed radius is the largest ratio
+  let radius = 0;
+  for (let i = 0; i < halves.length; i++) {
+    for (let j = i + 1; j < halves.length; j++) {
+      const [ax, az] = point(i);
+      const [bx, bz] = point(j);
+      const apart = Math.max(Math.abs(ax - bx), Math.abs(az - bz));
+      radius = Math.max(radius, (halves[i]! + halves[j]! + GAP) / apart);
+    }
+  }
+  return halves.map((_, i) => {
+    const [x, z] = point(i);
+    // + 0 turns a -0 into 0
+    return { ox: x * radius + 0, oz: z * radius + 0 };
+  });
+}

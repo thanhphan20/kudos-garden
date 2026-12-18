@@ -5,6 +5,15 @@ export type GardenMember = {
   display_name: string;
   palette: string[];
   hidden: boolean;
+  island_id: string;
+};
+
+export type GardenIsland = {
+  id: string;
+  name: string;
+  colour: string;
+  theme: string;
+  created_at: string;
 };
 
 export type GardenKudos = {

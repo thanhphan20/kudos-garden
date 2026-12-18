@@ -11,7 +11,7 @@ vi.hoisted(() => vi.stubGlobal("window", {}));
 afterAll(() => vi.unstubAllGlobals());
 
 const members = (count: number) => Array.from({ length: count }, (_, i) => ({
-  id: `member-${i}`, display_name: `Member ${i}`, palette: ["#d9623b"], hidden: false,
+  id: `member-${i}`, display_name: `Member ${i}`, palette: ["#d9623b"], hidden: false, island_id: "main",
 }));
 
 describe.each([1, 12, 30, 60])("river with %i members", (count) => {

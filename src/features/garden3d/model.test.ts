@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { randomFlower, type Flower } from "../../lib/ai/flower";
 import type { GardenKudos, GardenMember } from "../garden2d/data";
 import { BIG_KINDS, CENTRE_HEX, FLOWER_HEX, KINDS } from "./crayons";
+import type { GardenIsland } from "../garden2d/data";
 import { buildModel, flowerSpec } from "./model";
 
 const daisy: Flower = {
@@ -50,7 +51,7 @@ describe("flowerSpec", () => {
   });
 });
 
-const member = (i: number, hidden = false): GardenMember => ({ id: `m${i}`, display_name: `M${i}`, palette: [], hidden });
+const member = (i: number, hidden = false, island = "main"): GardenMember => ({ id: `m${i}`, display_name: `M${i}`, palette: [], hidden, island_id: island });
 const kudos = (i: number, to: string, flower: unknown = daisy): GardenKudos => ({
   id: `k${i}`,
   to_member: to,
@@ -82,5 +83,69 @@ describe("buildModel", () => {
     expect(ids).toHaveLength(144);
     expect(ids).toContain("k199");
     expect(ids).not.toContain("k0");
+  });
+});
+
+const island = (id: string, name = id): GardenIsland => ({
+  id,
+  name,
+  colour: "#123456",
+  theme: "farm",
+  created_at: new Date(Date.UTC(2026, 0, 1, 0, id.charCodeAt(0))).toISOString(),
+});
+
+describe("buildModel with islands", () => {
+  const now = Date.UTC(2026, 0, 2);
+
+  it("draws one island exactly as before", () => {
+    const members = [member(0), member(1, true), member(2)];
+    const rows = [kudos(0, "m0"), kudos(1, "m1"), kudos(3, "m2")];
+    const old = buildModel(members, rows, now);
+    const one = buildModel(members, rows, now, [island("A", "Ours")]);
+    expect(one.islands).toHaveLength(1);
+    expect(one.islands[0]).toMatchObject({ tid: "main", ox: 0, oz: 0, ring: old.islands[0]!.ring, wild: old.islands[0]!.wild });
+    expect(one.plots).toEqual(old.plots);
+    expect(one.flowers).toEqual(old.flowers);
+    expect(one.islands[0]!.lots).toEqual(old.islands[0]!.lots);
+    expect(one.bridges).toEqual([]);
+  });
+
+  it("puts each team's plots and flowers on its own island; the first island is main at the origin", () => {
+    const members = [member(0, false, "A"), member(1, false, "A"), member(2, false, "B"), member(3, false, "B"), member(4, false, "C"), member(5, false, "C")];
+    const rows = [kudos(0, "m0"), kudos(1, "m1"), kudos(2, "m2"), kudos(3, "m4")];
+    const model = buildModel(members, rows, now, [island("A"), island("B"), island("C")]);
+    expect(model.islands.map((I) => I.tid)).toEqual(["main", "B", "C"]);
+    expect(model.islands[0]).toMatchObject({ ox: 0, oz: 0 });
+    expect(model.islands[1]!.oz).toBeLessThan(0);
+    expect(model.plots.find((p) => p.pid === "m2")!.tid).toBe("B");
+    expect(model.plots.find((p) => p.pid === "m4")!.tid).toBe("C");
+    expect(model.flowers.find((f) => f.pid === "m2")!.tid).toBe("B");
+    expect(model.isle.get("B")).toBe(model.islands[1]);
+  });
+
+  it("counts thank-yous both ways between two islands as one bridge", () => {
+    const members = [member(0, false, "A"), member(1, false, "B")];
+    const rows = [
+      ...Array.from({ length: 7 }, (_, i) => ({ ...kudos(i, "m1"), from_member: "m0" })),
+      { ...kudos(10, "m0"), from_member: "m1" },
+      { ...kudos(11, "m0"), from_member: "m1" },
+    ];
+    const model = buildModel(members, rows, now, [island("A"), island("B")]);
+    expect(model.bridges).toEqual([{ a: "B", b: "main", n: 9 }]);
+  });
+
+  it("does not draw an island with no members, but always draws the main one", () => {
+    const members = [member(0, false, "A")];
+    const model = buildModel(members, [], now, [island("A"), island("B")]);
+    expect(model.islands.map((I) => I.tid)).toEqual(["main"]);
+    const empty = buildModel([], [], now, [island("A")]);
+    expect(empty.islands.map((I) => I.tid)).toEqual(["main"]);
+  });
+
+  it("leaves out kudos to or from anyone not among the members", () => {
+    const members = [member(0, false, "A"), member(1, false, "B")];
+    const rows = [{ ...kudos(0, "m1"), from_member: "m0" }, { ...kudos(1, "ghost"), from_member: "m0" }, { ...kudos(2, "m0"), from_member: "gone" }];
+    const model = buildModel(members, rows, now, [island("A"), island("B")]);
+    expect(model.bridges).toEqual([{ a: "B", b: "main", n: 1 }]);
   });
 });

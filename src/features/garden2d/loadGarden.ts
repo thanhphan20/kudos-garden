@@ -1,6 +1,12 @@
 import { getViewerContext } from "@/features/workspace/context";
 import { bannerMaterial } from "./banner";
-import { startOfUtcWeek, type GardenBannerData, type GardenKudos, type GardenMember } from "./data";
+import {
+  startOfUtcWeek,
+  type GardenBannerData,
+  type GardenIsland,
+  type GardenKudos,
+  type GardenMember,
+} from "./data";
 
 async function readRows<Row>(
   readPage: (
@@ -44,11 +50,21 @@ export async function loadGarden(slug: string) {
     const { data } = result.error ? await query(columns) : result;
     return data && { ...data, material: bannerMaterial(data.material) };
   }
-  const [members, kudos, banner] = await Promise.all([
+  const [islands, members, kudos, banner] = await Promise.all([
+    readRows<GardenIsland>((from, to) =>
+      supabase
+        .from("islands")
+        .select("id, name, colour, theme, created_at")
+        .eq("workspace_id", workspace.id)
+        .is("deleted_at", null)
+        .order("created_at")
+        .order("id")
+        .range(from, to),
+    ),
     readRows<GardenMember>((from, to) =>
       supabase
         .from("members")
-        .select("id, display_name, palette, hidden")
+        .select("id, display_name, palette, hidden, island_id")
         .eq("workspace_id", workspace.id)
         .is("deleted_at", null)
         .order("created_at")
@@ -71,6 +87,7 @@ export async function loadGarden(slug: string) {
   return {
     workspace,
     me,
+    islands,
     members,
     kudos,
     banner,
