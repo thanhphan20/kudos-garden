@@ -9,6 +9,7 @@ import { clamp, state } from "./kit";
 import { _pv, toPic } from "./sheet";
 import { stageOf } from "./flowers";
 import { BED_SPOTS, BED_W, BED_Y, LOT, MAX_PLOTS, PATH_W, Plot, lotCentre } from "./plot";
+import { PlotDetailBatch } from "./plot-detail";
 import { countrysideReserved, FIELD_HALF, isField, lotLayout, toolSpots } from "../placement";
 import { GARDEN_DECOR } from "../unlocks";
 import { bannerLawn } from "../banner-lawn";
@@ -34,6 +35,20 @@ class Island {
     this.critters = new Critters(garden.root);
     this.ox = 0; this.oz = 0; this.half = 30; this.ring = 1; this.wild = 2; this.I = null;
     this.live = true;
+    this.plots = [];
+    this.plotBatch = null;
+  }
+  resetPlotDetails() {
+    this.plotBatch?.dispose();
+    this.plotBatch = null;
+    this.plots = [];
+  }
+  batchPlotDetails(useBatch) {
+    if (useBatch && !this.plotBatch && this.plots.length && this.plots.every(p => p.detailsSettled())) {
+      this.plotBatch = new PlotDetailBatch(this.plots.flatMap(p => p.detailMeshes()), this.ox, this.oz);
+      this.garden.root.add(this.plotBatch.group);
+    }
+    this.plotBatch?.setVisible(useBatch);
   }
   // Only an island in view and in focus is drawn in full: off screen, its motion, decor and animals stop; when
   // it is not the focus, only its main lawn stays (see Garden.cull).
@@ -143,6 +158,7 @@ class Island {
   sheets() { return this.scenery ? [this.scenery.main, this.scenery.trees, this.scenery.plants, this.centre, ...this.decor.sheets].filter(Boolean) : []; }
   sweep() { const [px, py] = toPic(this.ox, 0, this.oz); return [px, py, this.half * 1.45]; }
   dispose() {
+    this.resetPlotDetails();
     for (const S of this.sheets()) S.dispose();
     if (this.decor) this.decor.dispose();
     this.scenery?.motion.dispose();
@@ -254,6 +270,7 @@ class Garden {
     const byPlot = new Map();
     for (const f of model.flowers) { if (!byPlot.has(f.pid)) byPlot.set(f.pid, []); byPlot.get(f.pid).push(f); }
     this.flowersByPlot = byPlot;
+    for (const isl of this.islands.values()) isl.resetPlotDetails();
     const seenP = new Set();
     for (const p of model.plots) {
       const isl = this.islands.get(p.tid);
@@ -264,6 +281,7 @@ class Garden {
       plot.setBeds(p.beds, anim && plot.beds.length > 0);
       plot.setFlowers(byPlot.get(p.pid) || [], now, anim);
       plot.setKeepsakes(p, anim);
+      isl.plots.push(plot);
       seenP.add(p.pid);
     }
     for (const [pid, plot] of this.plots) if (!seenP.has(pid)) { plot.dispose(); this.plots.delete(pid); }
@@ -357,14 +375,18 @@ class Garden {
     const at = this.islandAt(view.target.x, view.target.z);
     if (at) this.focusTid = at.tid;
     else if (!this.islands.has(this.focusTid)) this.focusTid = 'main';
+    const mainHalf = this.islands.get('main')?.half;
     for (const isl of this.islands.values()) {
       const onScreen = frustum.intersectsSphere(new THREE.Sphere(new THREE.Vector3(isl.ox, 0, isl.oz), isl.half * 1.45));
-      isl.cull(onScreen, isl.tid === this.focusTid);
+      const focused = isl.tid === this.focusTid;
+      // The view fits the main island. Scale its fit zoom by the size of this island.
+      const islandFit = view.fitPpm * (mainHalf ?? isl.half) / isl.half;
+      isl.cull(onScreen, focused);
+      isl.batchPlotDetails(onScreen && !this.intro && (!focused || view.ppm < islandFit * 0.98));
     }
   }
 
   update(dt, t, now, view) {
-    if (view) this.cull(view);
     if (this.intro) {
       this.intro.t += dt;
       let done = true;
@@ -379,6 +401,7 @@ class Garden {
     for (const plot of this.plots.values()) if (plot.update(dt)) slid = true;
     if (this.sliding && !slid) this.life.tune(this.heads());
     this.sliding = slid;
+    if (view) this.cull(view);
     // flowers grow on their own: look every few seconds for one that has moved on a stage
     if (now - this.lastStage > 5000 && this.model) {
       this.lastStage = now;
