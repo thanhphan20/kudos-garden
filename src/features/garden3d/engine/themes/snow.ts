@@ -3,10 +3,10 @@
 import * as THREE from "three";
 import { windmillSpot } from "../../placement";
 import { ball, boxC, cone, cyl } from "../kit";
-import { STROKE_LAYER } from "../look";
-import { col } from "../palette";
 import { RNG } from "../rng";
 import { Sheet } from "../sheet";
+import type { Landmark } from "./index";
+import { buildDrift } from "./drift";
 import { colored } from "../styles";
 
 const FACE = Math.PI / 4;
@@ -79,58 +79,23 @@ function drawFox(draw) {
 }
 
 function buildSnowfall(x, z, rng) {
-  const low = 0.28, span = 4.6;
   const flakes = Array.from({ length: 38 }, () => {
     const angle = rng.range(0, Math.PI * 2);
     const radius = Math.sqrt(rng.f()) * 2.65;
     return {
       x: x + Math.cos(angle) * radius,
       z: z + Math.sin(angle) * radius,
-      height: rng.f() * span,
+      height: rng.f() * 4.6,
       speed: rng.range(0.27, 0.59),
       phase: rng.range(0, Math.PI * 2),
       size: rng.range(0.024, 0.071),
       tilt: rng.range(-0.5, 0.5),
     };
   });
-  const geometry = new THREE.IcosahedronGeometry(1);
-  const material = new THREE.MeshBasicMaterial({ color: col("card"), toneMapped: false });
-  const mesh = new THREE.InstancedMesh(geometry, material, flakes.length);
-  mesh.name = "Snowfall";
-  mesh.layers.set(STROKE_LAYER);
-  mesh.frustumCulled = false;
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  const flake = new THREE.Object3D();
-  let elapsed = 0;
-
-  function placeFlakes() {
-    flakes.forEach(({ x, z, height, speed, phase, size, tilt }, i) => {
-      const sway = Math.sin(phase + elapsed * 0.84) * 0.23;
-      flake.position.set(x + sway, low + THREE.MathUtils.euclideanModulo(height - elapsed * speed, span), z - sway * 0.6);
-      flake.rotation.z = tilt;
-      flake.scale.set(size, size * 0.75, size);
-      flake.updateMatrix();
-      mesh.setMatrixAt(i, flake.matrix);
-    });
-    mesh.instanceMatrix.needsUpdate = true;
-  }
-
-  placeFlakes();
-  return {
-    mesh,
-    update(dt) { elapsed += dt; placeFlakes(); },
-    dispose() { geometry.dispose(); material.dispose(); mesh.dispose(); },
-  };
+  return buildDrift("Snowfall", "card", flakes, { low: 0.28, span: 4.6, rise: -1, sway: 0.23, rate: 0.84, swayZ: 0.6, flat: 0.75 });
 }
 
-export function buildSnowLandmark(seed: string, wild: number): {
-  group: THREE.Group;
-  sheets: Sheet[];
-  glows: [number, number, number, number, number?][];
-  blocks: [number, number, number][];
-  update(dt: number, t: number, calm: boolean): void;
-  dispose(): void;
-} {
+export function buildSnowLandmark(seed: string, wild: number): Landmark {
   const { x, z } = windmillSpot(seed, wild);
   const rng = new RNG("snow:" + seed);
   const sheet = new Sheet("snow:" + seed);

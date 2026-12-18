@@ -45,6 +45,8 @@ yarn-error.log*
 next-env.d.ts
 
 # local agent tooling
-.claude/worktrees/
+.claude/
+.opencode/
+.mcp.json
 .playwright-mcp/
 artifacts/

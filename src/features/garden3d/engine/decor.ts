@@ -10,7 +10,6 @@ import { STROKE_LAYER } from "./look";
 import { VIEW_F } from "./shared";
 import { SQUARE_LAMPS } from "./scenery";
 import { windmillSpot } from "../placement";
-import { THEMES } from "../themes";
 import { LANDMARKS } from "./themes";
 
 const OUT = Math.SQRT1_2;
@@ -161,7 +160,7 @@ function buildDecor(seed, wild, unlocked, river, theme = 'farm') {
   }
   if (has('windmill')) {
     // the theme's own landmark takes the windmill's place; an unknown or missing one leaves the windmill
-    const build = LANDMARKS[THEMES[theme]?.landmark];
+    const build = LANDMARKS[theme];
     if (build) {
       landmark = build(seed, wild);
       sheets.push(...landmark.sheets);
