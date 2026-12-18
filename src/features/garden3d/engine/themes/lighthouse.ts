@@ -151,7 +151,6 @@ function buildLighthouseLandmark(seed: string, wild: number) {
       poseGulls();
     },
     dispose() {
-      for (const sheet of sheets) sheet.dispose();
       beam.geometry.dispose();
       beam.material.dispose();
       group.removeFromParent();

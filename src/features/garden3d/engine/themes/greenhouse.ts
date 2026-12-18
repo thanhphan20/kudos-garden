@@ -7,6 +7,10 @@ import { STROKE_LAYER } from "../look";
 import { col } from "../palette";
 import { RNG } from "../rng";
 import { Sheet } from "../sheet";
+import { registerStyles, STYLES } from "../styles";
+
+// Warm panes: the house stays pale by day and reads as lit from inside after dark.
+registerStyles({ greenhouse_glass: { ...STYLES.glass, solid: { ...STYLES.glass.solid, color: "#fff0b0", fill: 0.96 } } });
 
 const FACE = Math.PI / 4;
 const turn = (x, z) => [x * Math.cos(FACE) + z * Math.sin(FACE), -x * Math.sin(FACE) + z * Math.cos(FACE)];
@@ -58,8 +62,8 @@ export function buildGreenhouseLandmark(seed: string, wild: number): {
   const put = (g, style) => sheet.addStatic(g.rotateY(FACE).translate(x, 0.05, z), style);
 
   put(boxC(2.5, 0.2, 1.7, { y: 0.1 }), "stone");
-  put(boxC(2.2, 0.9, 1.5, { y: 0.65 }), "glass");
-  put(gable(0, 0, 2.2, 1.5, 1.1, 0.75, "x", 0.08), "glass");
+  put(boxC(2.2, 0.9, 1.5, { y: 0.65 }), "greenhouse_glass");
+  put(gable(0, 0, 2.2, 1.5, 1.1, 0.75, "x", 0.08), "greenhouse_glass");
   const posts = [];
   for (const sx of [-1.1, 0, 1.1]) for (const sz of [-0.75, 0.75]) posts.push(boxC(0.07, 0.95, 0.07, { x: sx, y: 0.65, z: sz }));
   posts.push(boxC(2.3, 0.07, 0.07, { y: 1.1, z: -0.75 }), boxC(2.3, 0.07, 0.07, { y: 1.1, z: 0.75 }), boxC(2.3, 0.08, 0.08, { y: 1.85 }));
@@ -92,7 +96,6 @@ export function buildGreenhouseLandmark(seed: string, wild: number): {
     blocks,
     update(dt, _t, calm) { if (!calm) motes.update(dt); },
     dispose() {
-      sheet.dispose();
       motes.mesh.removeFromParent();
       motes.dispose();
       group.removeFromParent();

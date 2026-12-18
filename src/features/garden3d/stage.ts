@@ -249,6 +249,8 @@ export function createStage(
 
   // /dev/garden3d: "Find animal" and "Whole island"
   if (process.env.NODE_ENV === "development") {
+    // for checking each island by eye: canvas.__dev.garden.islands has each island's ox/oz, view.flyTo moves the camera
+    Object.assign(canvas, { __dev: { garden, view, renderer } });
     canvas.addEventListener("garden-animal-preview", (event) => {
       const { focus } = (event as CustomEvent<AnimalPreview>).detail;
       if (focus === "island") frameAll(state.calm ? 0 : 0.7);

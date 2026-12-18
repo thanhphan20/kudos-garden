@@ -320,7 +320,6 @@ export function buildOasisLandmark(seed: string, wild: number) {
       });
     },
     dispose() {
-      for (const sheet of sheets) sheet.dispose();
       group.removeFromParent();
     },
   };
