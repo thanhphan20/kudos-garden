@@ -9,10 +9,12 @@ import { RNG } from "../rng";
 import { Sheet } from "../sheet";
 import { registerStyles, STYLES } from "../styles";
 
-// Warm panes: the house stays pale by day and reads as lit from inside after dark.
-registerStyles({ greenhouse_glass: { ...STYLES.glass, solid: { ...STYLES.glass.solid, color: "#fff0b0", fill: 0.96 } } });
+// Pale blue-green panes, thinner than the stock glass so they read as see-through; the warmth after dark comes from the glow pool.
+registerStyles({ greenhouse_roof: { ...STYLES.glass, solid: { ...STYLES.glass.solid, color: "#e3f6ee", fill: 0.5, deep: 0 } } });
+registerStyles({ greenhouse_glass: { ...STYLES.glass, solid: { ...STYLES.glass.solid, color: "#b9e2d3", fill: 0.55, deep: 0 } } });
 
 const FACE = Math.PI / 4;
+const PITCH = 1.0; // roof rise over a half-depth of 0.75
 const turn = (x, z) => [x * Math.cos(FACE) + z * Math.sin(FACE), -x * Math.sin(FACE) + z * Math.cos(FACE)];
 
 // Warm motes rising out of the roof vent; they only drift when motion is allowed.
@@ -63,10 +65,18 @@ export function buildGreenhouseLandmark(seed: string, wild: number): {
 
   put(boxC(2.5, 0.2, 1.7, { y: 0.1 }), "stone");
   put(boxC(2.2, 0.9, 1.5, { y: 0.65 }), "greenhouse_glass");
-  put(gable(0, 0, 2.2, 1.5, 1.1, 0.75, "x", 0.08), "greenhouse_glass");
+  put(gable(0, 0, 2.2, 1.5, 1.1, PITCH, "x", 0.08), "greenhouse_roof");
+  // Frame: corner and mullion posts, rails, and rafters over the pitched glass roof.
   const posts = [];
-  for (const sx of [-1.1, 0, 1.1]) for (const sz of [-0.75, 0.75]) posts.push(boxC(0.07, 0.95, 0.07, { x: sx, y: 0.65, z: sz }));
-  posts.push(boxC(2.3, 0.07, 0.07, { y: 1.1, z: -0.75 }), boxC(2.3, 0.07, 0.07, { y: 1.1, z: 0.75 }), boxC(2.3, 0.08, 0.08, { y: 1.85 }));
+  for (const sx of [-1.1, -0.55, 0, 0.55, 1.1]) for (const sz of [-0.75, 0.75]) {
+    if (sz > 0 && Math.abs(sx - 0.35) < 0.3) continue; // the door
+    posts.push(boxC(0.06, 0.95, 0.06, { x: sx, y: 0.65, z: sz }));
+  }
+  for (const sz of [-0.75, 0, 0.75]) for (const sx of [-1.1, 1.1]) posts.push(boxC(0.06, 0.95, 0.06, { x: sx, y: 0.65, z: sz }));
+  posts.push(boxC(2.3, 0.07, 0.07, { y: 1.1, z: -0.75 }), boxC(2.3, 0.07, 0.07, { y: 1.1, z: 0.75 }), boxC(2.3, 0.08, 0.08, { y: 1.1 + PITCH + 0.03 }));
+  posts.push(boxC(2.3, 0.04, 0.04, { y: 0.65, z: -0.75 }), boxC(0.04, 0.04, 1.5, { x: -1.1, y: 0.65 }), boxC(0.04, 0.04, 1.5, { x: 1.1, y: 0.65 }));
+  for (const sx of [-1.1, -0.55, 0, 0.55, 1.1]) for (const s of [-1, 1])
+    posts.push(boxC(0.05, 0.04, Math.hypot(0.75, PITCH), { x: sx, y: 1.1 + PITCH / 2 + 0.03, z: s * 0.375, rx: -s * Math.atan2(PITCH, 0.75) }));
   put(merge(posts), "wood");
   put(boxC(0.42, 0.78, 0.08, { x: 0.35, y: 0.59, z: 0.77 }), "wood");
   put(cyl(0.07, 0.22, { x: -0.6, y: 1.8 }, 8), "brick");
@@ -92,7 +102,7 @@ export function buildGreenhouseLandmark(seed: string, wild: number): {
   return {
     group,
     sheets: [sheet],
-    glows: [[x, 1.1, z, 2.6, 1.2]],
+    glows: [[x, 1.2, z, 4.2, 3], [x, 0.25, z, 3.6, 2.4]],
     blocks,
     update(dt, _t, calm) { if (!calm) motes.update(dt); },
     dispose() {

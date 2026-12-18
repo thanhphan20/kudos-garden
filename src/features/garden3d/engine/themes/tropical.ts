@@ -8,6 +8,7 @@ import { Sheet } from "../sheet";
 import { registerStyles, STYLES } from "../styles";
 
 // A warmer, fuller sand than the stock one, so the beach does not fade to an outline after dark.
+registerStyles({ tropical_cloth: { ...STYLES.butter, solid: { ...STYLES.butter.solid, color: "#4fb3bf", fill: 1 } } });
 registerStyles({ tropical_sand: { ...STYLES.sand, solid: { ...STYLES.sand.solid, color: "#ebd18a", fill: 1 } } });
 import { RNG } from "../rng";
 import { countrysideReserved, windmillSpot } from "../../placement";
@@ -66,14 +67,14 @@ function buildTropicalLandmark(seed, wild) {
 
   // ---- the palms (they sway); two of them hold the hammock
   const trunk = [], crown = [], nuts = [];
-  const pa = palm(x - 3.1, z + 2.9, 4.4, 0.9, 0.5, rng, trunk, crown, nuts);
-  const pb = palm(x + 1.1, z + 3.7, 4.2, -0.8, 2.4, rng, trunk, crown, nuts);
+  const pa = palm(x - 3.1, z + 2.9, 3.8, 0.9, 0.5, rng, trunk, crown, nuts);
+  const pb = palm(x + 1.1, z + 3.7, 3.7, -0.8, 2.4, rng, trunk, crown, nuts);
   const reserved = countrysideReserved(seed, wild);
   const clear = (px, pz) => reserved.every((c) => Math.hypot(c.x - px, c.z - pz) > c.r + 0.6);
   const out = [[x + 3.6, z - 1.2], [x - 3.4, z - 3.2], [x + 4.2, z + 1.4]];
   for (const [px, pz] of out) {
     if (!clear(px, pz)) continue;
-    palm(px, pz, 3.6 + rng.f() * 1.4, 0.5 + rng.f() * 0.7, rng.f() * 6.3, rng, trunk, crown, nuts);
+    palm(px, pz, 3.2 + rng.f() * 0.8, 0.5 + rng.f() * 0.7, rng.f() * 6.3, rng, trunk, crown, nuts);
     blocks.push([px, pz, 0.5]);
   }
   blocks.push([pa[0], pa[2], 0.5], [pb[0], pb[2], 0.5]);
@@ -84,22 +85,23 @@ function buildTropicalLandmark(seed, wild) {
   palms.finish();
   sheets.push(palms);
 
-  // ---- the hammock, strung between the first two palms and swinging a little
-  const a = [pa[0], 3.0, pa[2]], b = [pb[0], 3.0, pb[2]];
-  const mid = [(a[0] + b[0]) / 2, (a[2] + b[2]) / 2], span = Math.hypot(b[0] - a[0], b[2] - a[2]), yaw = Math.atan2(b[2] - a[2], b[0] - a[0]);
+  // ---- the hammock: cloth slung low between the two trunks, gathered at the ends, sagging in the middle
+  const HOOK = 1.45, SAG = 0.95;
+  const hook = (px, pz, h, lean, turn) => { const t = HOOK / h; return [px + Math.cos(turn) * lean * t * t, pz + Math.sin(turn) * lean * t * t]; };
+  const a = hook(x - 3.1, z + 2.9, 3.8, 0.9, 0.5), b = hook(x + 1.1, z + 3.7, 3.7, -0.8, 2.4);
+  const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], span = Math.hypot(b[0] - a[0], b[1] - a[1]), yaw = Math.atan2(b[1] - a[1], b[0] - a[0]);
   const ham = new Sheet("tropical-hammock:" + seed, { capacity: 1024 });
-  const cloth = [];
-  const N = 7;
+  const cloth = [], N = 9;
   for (let i = 0; i < N; i++) {
-    const t = (i + 0.5) / N, sag = Math.sin(Math.PI * t) * 0.55;
-    cloth.push(boxC(span / N + 0.04, 0.07, 0.62, { x: (t - 0.5) * span, y: -sag, rz: Math.cos(Math.PI * t) * 0.5 }));
+    const t = (i + 0.5) / N, sag = Math.sin(Math.PI * t) * SAG, slope = Math.atan(-Math.cos(Math.PI * t) * SAG * Math.PI / span);
+    const w = 0.3 + 0.7 * Math.sin(Math.PI * t) ** 0.5;
+    cloth.push(boxC(span / N / Math.cos(slope) + 0.03, 0.08, w, { x: (t - 0.5) * span, y: -sag, rz: slope }));
   }
-  ham.addStatic(merge(cloth), "red");
-  ham.stroke("pencil", [-span / 2, 0.2, 0, -span / 2 + 0.2, -0.05, 0], { width: 0.03, color: [0.17, 0.16, 0.15], pressure: 0.9, seed: 3, taper: 0.1, order0: 0.3, order1: 0.7 });
+  ham.addStatic(merge(cloth), "tropical_cloth");
   ham.finish();
   sheets.push(ham);
   const swing = new THREE.Group();
-  swing.position.set(mid[0], 3.0, mid[1]);
+  swing.position.set(mid[0], HOOK, mid[1]);
   swing.rotation.y = -yaw;
   const inner = new THREE.Group();
   inner.add(ham.group);
