@@ -17,6 +17,10 @@ import { fairyKit } from "./fairy-kit";
 import { orchardKit } from "./orchard-kit";
 import { meadowKit } from "./meadow-kit";
 import { campKit } from "./camp-kit";
+import { OASIS_KIT } from "./oasis-kit";
+import { SNOW_KIT } from "./snow-kit";
+import { TROPICAL_KIT } from "./tropical-kit";
+import { ZEN_KIT } from "./zen-kit";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type SceneBuilder = (ctx: any) => void;
@@ -33,4 +37,8 @@ export type Kit = {
 export const KITS: Partial<Record<ThemeId, Kit>> = {
   orchard: orchardKit, meadow: meadowKit, camp: campKit,
   lighthouse: lighthouseKit, greenhouse: greenhouseKit, lake: lakeKit, fairy: fairyKit,
+  zen: ZEN_KIT,
+  snow: SNOW_KIT,
+  tropical: TROPICAL_KIT,
+  oasis: OASIS_KIT,
 };
