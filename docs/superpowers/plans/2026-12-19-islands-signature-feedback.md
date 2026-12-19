@@ -207,3 +207,12 @@ Hai hướng về dữ liệu:
 - (b) Tách hẳn: đảo Hub không có plot của ai, team nào cũng có đảo riêng. Cần đổi model và có thể cần migration.
 
 Feedback (chọn ý nào, hướng a hay b): **Hướng (a). Duyệt M (cổng cầu)**, và mỗi cây cầu mang chủ đề của đảo nó dẫn tới (đi sang đảo tuyết thì cầu băng...). **Bỏ tính năng lớn dần theo số kudos** (bỏ các cấp cầu dây, cầu gỗ có cờ, cầu có đèn lồng). L, N, O chưa duyệt.
+
+### Quyết định cho đảo trung tâm (2026-12-19)
+
+User chọn:
+- **Cây Kudos khổng lồ** kiểu cây thế giới Yggdrasil. Mặc định đã rất lớn, **không lớn dần**. Hoa mang màu của tất cả các đội, phát sáng khi trời tối.
+- **Thác nước đổ ra 4 phía**, một vành mây quanh chân đảo và đèn lồng nổi bay vòng quanh.
+- **Cột sáng hoặc hào quang** trên đỉnh cây, như ngọn hải đăng của cả vườn.
+
+Không chọn: làm đảo trung tâm cao nhất hoặc to nhất.
