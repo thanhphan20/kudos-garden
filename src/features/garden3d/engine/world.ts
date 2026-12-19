@@ -17,6 +17,7 @@ import { bannerLawn } from "../banner-lawn";
 import { buildDecor } from "./decor";
 import { SQUARE_R, bridgeTier, buildBridges, buildCentre, buildScenery } from "./scenery";
 import { Life } from "./life";
+import { buildIslets } from "./islets";
 import { Critters, NavGrid } from "./critters";
 import { emptyLights, moveLights, streetLampPositions } from "./light-layout";
 
@@ -46,6 +47,7 @@ class Island {
     this.bobPeriod = 8 + rnd.f() * 6; this.bobPhase = rnd.f() * Math.PI * 2;
     this.critters = new Critters(this.lift);
     this.ox = 0; this.oz = 0; this.oy = 0; this.half = 30; this.ring = 1; this.wild = 2; this.I = null;
+    this.islets = null; this.isletKey = null;
     this.live = true;
     this.plots = [];
     this.plotBatch = null;
@@ -74,12 +76,13 @@ class Island {
     s.trees.group.visible = focused;
     s.plants.group.visible = focused;
     if (this.centre) this.centre.group.visible = focused;
+    if (this.islets) this.islets.group.visible = onScreen;
   }
   // how far it has bobbed from its height
   bob(t) { return this.tid === 'main' ? 0 : BOB * Math.sin(t * 2 * Math.PI / this.bobPeriod + this.bobPhase); }
   float(t) { this.lift.position.y = this.oy + this.bob(t); }
   place(S) { S.group.position.set(this.ox, 0, this.oz); S.group.updateMatrix(); S.group.updateMatrixWorld(true); }
-  sync(I, many) {
+  sync(I, many, all = []) {
     this.I = I; this.ring = I.ring; this.wild = I.wild; this.half = I.half;
     const moved = this.ox !== I.ox || this.oz !== I.oz;
     this.ox = I.ox; this.oz = I.oz; this.oy = I.oy || 0;
@@ -96,6 +99,17 @@ class Island {
       this.lift.add(this.scenery.motion.group);
       this.key = key; fresh = true;
     }
+    // empty decorative islets, kept clear of the bridge to main and of neighbouring islands
+    const blocked = all.filter(o => o.tid !== I.tid && Math.hypot(o.ox - I.ox, o.oz - I.oz) < I.half + o.half + 70)
+      .map(o => [Math.atan2(o.oz - I.oz, o.ox - I.ox), (o.tid === 'main' ? 0.6 : 0.35) + Math.atan2(o.half, Math.hypot(o.ox - I.ox, o.oz - I.oz))]);
+    const ik = I.tid + '|' + I.half + '|' + I.theme + '|' + blocked.map(b => b[0].toFixed(2)).join(',');
+    if (ik !== this.isletKey) {
+      this.islets?.dispose();
+      this.islets = buildIslets(I.tid, I.half, I.theme, blocked);
+      if (this.islets) this.lift.add(this.islets.group);
+      this.isletKey = ik;
+    }
+    if (this.islets) this.place(this.islets);
     const ck = I.colour + '|' + Math.min(I.thanks, 160);
     let grew = false;
     if (ck !== this.centreKey) {
@@ -178,6 +192,7 @@ class Island {
     for (const S of this.sheets()) S.dispose();
     if (this.decor) this.decor.dispose();
     this.scenery?.motion.dispose();
+    this.islets?.dispose();
     this.critters.dispose();
     this.lift.removeFromParent();
   }
@@ -274,7 +289,7 @@ class Garden {
     for (const I of model.islands) {
       let isl = this.islands.get(I.tid);
       if (!isl) { isl = new Island(this, I.tid); this.islands.set(I.tid, isl); }
-      isl.sync(I, many);
+      isl.sync(I, many, model.islands);
       seen.add(I.tid);
     }
     for (const [tid, isl] of this.islands) if (!seen.has(tid)) { isl.dispose(); this.islands.delete(tid); }
@@ -451,7 +466,7 @@ class Garden {
     this.life.update(dt, t, state.calm);
     this.life.walk(dt);
     const show = !this.intro || this.intro.t > 1.0;
-    for (const isl of this.islands.values()) { isl.critters.visible = show && isl.live; isl.critters.update(dt, t, !state.calm); isl.decor?.update(dt, t, state.calm); isl.scenery.motion.update(state.calm ? 0 : dt); }
+    for (const isl of this.islands.values()) { isl.critters.visible = show && isl.live; isl.critters.update(dt, t, !state.calm); isl.decor?.update(dt, t, state.calm); isl.scenery.motion.update(state.calm ? 0 : dt); isl.islets?.update(t, state.calm); }
     this.drawOutlines();
   }
 
