@@ -10,6 +10,13 @@
  *   Push [x, y, z, r] into T.glows for anything that shines after dark.
  */
 import type { ThemeId } from "../../themes";
+import { lighthouseKit } from "./lighthouse-kit";
+import { greenhouseKit } from "./greenhouse-kit";
+import { lakeKit } from "./lake-kit";
+import { fairyKit } from "./fairy-kit";
+import { orchardKit } from "./orchard-kit";
+import { meadowKit } from "./meadow-kit";
+import { campKit } from "./camp-kit";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type SceneBuilder = (ctx: any) => void;
@@ -23,8 +30,7 @@ export type Kit = {
   dressing?: boolean;
 };
 
-import { orchardKit } from "./orchard-kit";
-import { meadowKit } from "./meadow-kit";
-import { campKit } from "./camp-kit";
-
-export const KITS: Partial<Record<ThemeId, Kit>> = { orchard: orchardKit, meadow: meadowKit, camp: campKit };
+export const KITS: Partial<Record<ThemeId, Kit>> = {
+  orchard: orchardKit, meadow: meadowKit, camp: campKit,
+  lighthouse: lighthouseKit, greenhouse: greenhouseKit, lake: lakeKit, fairy: fairyKit,
+};
