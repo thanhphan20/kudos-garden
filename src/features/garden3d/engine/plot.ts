@@ -63,7 +63,7 @@ class Bed {
   }
   sweepCentre() {
     const g = this.plot.group.position;
-    const [px, py] = toPic(g.x + this.pos[0], 0.3, g.z + this.pos[1]);
+    const [px, py] = toPic(g.x + this.pos[0], 0.3 + this.plot.oy, g.z + this.pos[1]);
     return [px, py, BED_W * 1.1];
   }
 
@@ -164,12 +164,13 @@ class Plot {
     this.group = new THREE.Group();
     this.group.name = 'plot:' + pid;
     this.beds = [];
-    this.a = null; this.b = null;
+    this.a = null; this.b = null; this.oy = 0;
   }
 
-  // a lot on the island of the person's team (ox, oz: where that island is)
-  setLot(a, b, ox = 0, oz = 0) {
-    this.a = a; this.b = b;
+  // a lot on the island of the person's team (ox, oz: where that island is; oy: its height, which the island's
+  // lift group gives the plot, so it is only added to the world points worked out here)
+  setLot(a, b, ox = 0, oz = 0, oy = 0) {
+    this.a = a; this.b = b; this.oy = oy;
     const [x, z] = lotCentre(a, b);
     this.group.position.set(ox + x, 0, oz + z);
     this.group.updateMatrixWorld(true);
@@ -201,7 +202,7 @@ class Plot {
   // every flower head in world space, for pointing at them and for the butterflies
   get heads() {
     const out = [], g = this.group.position;
-    for (const b of this.beds) for (const h of b.heads) out.push({ id: h.id, p: [h.p[0] + g.x + b.pos[0], h.p[1], h.p[2] + g.z + b.pos[1]], r: h.r, stage: h.stage });
+    for (const b of this.beds) for (const h of b.heads) out.push({ id: h.id, p: [h.p[0] + g.x + b.pos[0], h.p[1] + this.oy, h.p[2] + g.z + b.pos[1]], r: h.r, stage: h.stage });
     return out;
   }
   // where the name sign stands, at the front of the patch
@@ -244,7 +245,7 @@ class Plot {
     else { this.keep.setReveal(1); this.keepT = null; }
     this.keepKey0 = key;
   }
-  sweepCentre() { const g = this.group.position; const [px, py] = toPic(g.x, 0.3, g.z); return [px, py, 10]; }
+  sweepCentre() { const g = this.group.position; const [px, py] = toPic(g.x, 0.3 + this.oy, g.z); return [px, py, 10]; }
   dispose() { for (const b of this.beds) b.dispose(); this.beds = []; if (this.keep) this.keep.dispose(); this.group.removeFromParent(); }
 }
 

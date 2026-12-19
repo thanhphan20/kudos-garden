@@ -44,11 +44,19 @@ export function fencePerches(island: IslandModel): Point[] {
   return [...plots, ...farm];
 }
 
+/** How high an island's mesh is lifted (the island's height and bob); heights here are from its lawn. */
+function liftOf(mesh: THREE.Mesh) {
+  mesh.updateWorldMatrix(true, false);
+  return mesh.matrixWorld.elements[13]!;
+}
+
 /** The height of whatever stands highest at (x, z) on an island's mesh. */
 export function topOf(mesh: THREE.Mesh | undefined, ox: number, oz: number, x: number, z: number) {
   if (!mesh) return;
-  const ray = new THREE.Raycaster(new THREE.Vector3(x + ox, 40, z + oz), new THREE.Vector3(0, -1, 0));
-  return ray.intersectObject(mesh, false)[0]?.point.y;
+  const lift = liftOf(mesh);
+  const ray = new THREE.Raycaster(new THREE.Vector3(x + ox, 40 + lift, z + oz), new THREE.Vector3(0, -1, 0));
+  const y = ray.intersectObject(mesh, false)[0]?.point.y;
+  return y === undefined ? y : y - lift;
 }
 
 export function findHabitats(island: IslandModel, scenery: Scenery, nav: Nav) {
@@ -56,18 +64,22 @@ export function findHabitats(island: IslandModel, scenery: Scenery, nav: Nav) {
   const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0), 0, 10);
   function surface(mesh: THREE.Mesh | undefined, x: number, z: number, color?: string) {
     if (!mesh) return;
-    ray.ray.origin.set(x + ox, 9, z + oz);
+    const lift = liftOf(mesh);
+    ray.ray.origin.set(x + ox, 9 + lift, z + oz);
     const hits = ray.intersectObject(mesh, false);
-    if (!color) return hits[0]?.point.y;
-    const attribute = mesh.geometry.getAttribute("color");
-    const [r, g, b] = rgb(color);
-    return hits.find(
-      ({ face }) =>
-        face &&
-        Math.abs(attribute.getX(face.a) - r) < 0.001 &&
-        Math.abs(attribute.getY(face.a) - g) < 0.001 &&
-        Math.abs(attribute.getZ(face.a) - b) < 0.001,
-    )?.point.y;
+    let hit: (typeof hits)[number] | undefined = hits[0];
+    if (color) {
+      const attribute = mesh.geometry.getAttribute("color");
+      const [r, g, b] = rgb(color);
+      hit = hits.find(
+        ({ face }) =>
+          face &&
+          Math.abs(attribute.getX(face.a) - r) < 0.001 &&
+          Math.abs(attribute.getY(face.a) - g) < 0.001 &&
+          Math.abs(attribute.getZ(face.a) - b) < 0.001,
+      );
+    }
+    return hit && hit.point.y - lift;
   }
 
   const byFront = [...scenery.circles].sort(([ax, az], [bx, bz]) => bx + bz - (ax + az));

@@ -47,7 +47,8 @@ function batchGeometry(sources: BatchSource[]) {
 export class PlotDetailBatch {
   readonly group = new THREE.Group();
 
-  constructor(private readonly meshes: DetailMesh[], x: number, z: number) {
+  /** `lift`: the height of the island the plots stand on, already in the meshes' world matrices. */
+  constructor(private readonly meshes: DetailMesh[], x: number, z: number, lift = 0) {
     this.group.name = "plot details";
     this.group.position.set(x, 0, z);
     this.group.visible = false;
@@ -56,6 +57,7 @@ export class PlotDetailBatch {
       // Sheets use manual matrices, including on the first frame after being attached.
       mesh.updateWorldMatrix(true, false, true);
       const offset = new THREE.Vector3().setFromMatrixPosition(mesh.matrixWorld).sub(this.group.position);
+      offset.y -= lift;
       const sources = batches.get(mesh.renderOrder) ?? [];
       sources.push({ mesh, offset });
       batches.set(mesh.renderOrder, sources);

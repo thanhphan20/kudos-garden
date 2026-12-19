@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   BED_W,
   GAP,
+  ISLAND_HIGH,
+  ISLAND_LOW,
   LOT,
   assignSlots,
   layoutGarden,
@@ -85,7 +87,7 @@ describe("layoutIslands", () => {
     Math.max(Math.abs(p.ox - q.ox), Math.abs(p.oz - q.oz));
 
   it("leaves a single island where it always was", () => {
-    expect(layoutIslands([30])).toEqual([{ ox: 0, oz: 0 }]);
+    expect(layoutIslands([30])).toEqual([{ ox: 0, oz: 0, oy: 0 }]);
   });
 
   it("keeps every pair of islands a gap apart, whatever their sizes", () => {
@@ -117,7 +119,7 @@ describe("layoutIslands", () => {
     const even = layoutIslands(halves),
       strayed = layoutIslands(halves, seeds);
     expect(strayed).toEqual(layoutIslands(halves, seeds));
-    expect(strayed[0]).toEqual({ ox: 0, oz: 0 });
+    expect(strayed[0]).toEqual({ ox: 0, oz: 0, oy: 0 });
     const reach = strayed.slice(1).map((p) => Math.hypot(p.ox, p.oz));
     expect(Math.max(...reach) / Math.min(...reach)).toBeGreaterThan(1.1);
     expect(strayed).not.toEqual(even);
@@ -125,11 +127,30 @@ describe("layoutIslands", () => {
 
   it("puts the main island at the origin and the first of the ring behind it", () => {
     const at = layoutIslands([30, 10, 10]);
-    expect(at[0]).toEqual({ ox: 0, oz: 0 });
+    expect(at[0]).toEqual({ ox: 0, oz: 0, oy: 0 });
     expect(at[1]!.oz).toBeLessThan(0);
   });
 
   it("is the same for the same input", () => {
     expect(layoutIslands([20, 8, 8, 8])).toEqual(layoutIslands([20, 8, 8, 8]));
+  });
+
+  it("raises or lowers each other island, the same for the same seed, lower in front and higher behind", () => {
+    const halves = Array(8).fill(20),
+      seeds = halves.map((_, i) => `team-${i}`);
+    const at = layoutIslands(halves, seeds);
+    expect(at.map((p) => p.oy)).toEqual(layoutIslands(halves, seeds).map((p) => p.oy));
+    expect(at[0]!.oy).toBe(0);
+    for (const { oy } of at.slice(1)) {
+      expect(oy).toBeGreaterThanOrEqual(ISLAND_LOW);
+      expect(oy).toBeLessThanOrEqual(ISLAND_HIGH);
+    }
+    expect(new Set(at.slice(1).map((p) => p.oy.toFixed(2))).size).toBeGreaterThan(4);
+    // into the picture is -x, -z: the island furthest in stands above the one nearest the front
+    const far = (p: { ox: number; oz: number }) => -(p.ox + p.oz);
+    const byFar = at.slice(1).sort((p, q) => far(p) - far(q));
+    expect(byFar.at(-1)!.oy).toBeGreaterThan(byFar[0]!.oy);
+    // another seed moves an island up or down
+    expect(layoutIslands(halves, seeds.map((s) => s + "!")).map((p) => p.oy)).not.toEqual(at.map((p) => p.oy));
   });
 });

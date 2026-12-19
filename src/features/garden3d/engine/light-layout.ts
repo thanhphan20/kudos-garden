@@ -6,7 +6,10 @@ export type Patch = [x: number, z: number, radius: number];
 export type Pool = [...LightPoint, width: number, depth: number, intensity: number, angle?: number];
 export type Pane = [...LightPoint, width: number, height: number];
 export type Fire = [...LightPoint, scale: number];
-type GroundPoint = [x: number, z: number, scale?: number];
+/** `y`: the height of the ground there, on an island raised or lowered (see layoutIslands). */
+type GroundPoint = [x: number, z: number, scale?: number, y?: number];
+/** Where fireflies gather; `y` as for GroundPoint. */
+export type Habitat = [x: number, z: number, radius: number, y?: number];
 
 export type NightLights = {
   posts: GroundPoint[];
@@ -16,7 +19,7 @@ export type NightLights = {
   reflections: Pool[];
   panes: Pane[];
   fires: Fire[];
-  habitats: Patch[];
+  habitats: Habitat[];
 };
 
 export function emptyLights(): NightLights {
@@ -49,13 +52,14 @@ export function streetLampPositions(
   return posts;
 }
 
-export function moveLights(target: NightLights, source: NightLights, ox: number, oz: number) {
-  target.posts.push(...source.posts.map(([x, z, scale]): GroundPoint => [x + ox, z + oz, scale]));
-  target.habitats.push(...source.habitats.map(([x, z, r]): Patch => [x + ox, z + oz, r]));
+export function moveLights(target: NightLights, source: NightLights, ox: number, oz: number, oy = 0) {
+  target.posts.push(...source.posts.map(([x, z, scale, y = 0]): GroundPoint => [x + ox, z + oz, scale, y + oy]));
+  target.habitats.push(...source.habitats.map(([x, z, r, y = 0]): Habitat => [x + ox, z + oz, r, y + oy]));
   for (const key of ["glows", "bulbs", "pools", "reflections", "panes", "fires"] as const) {
     for (const item of source[key]) {
       const moved = item.slice() as typeof item;
       moved[0] += ox;
+      moved[1] += oy;
       moved[2] += oz;
       // Each list keeps its own tuple shape when only the position changes.
       (target[key] as (typeof item)[]).push(moved);

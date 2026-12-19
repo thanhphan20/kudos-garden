@@ -1,7 +1,9 @@
 /* eslint-disable */
 // @ts-nocheck
 // Ported from docs/reference/kudos-garden.html, lines 4927-5408.
+import * as THREE from "three";
 import { col, rgb } from "./palette";
+import { bridgeDeck, bridgeShear } from "./bridge-lean";
 import { RNG } from "./rng";
 import { VIEW_R, VIEW_U } from "./shared";
 import { colored, registerStyles } from "./styles";
@@ -546,20 +548,21 @@ registerStyles({
 // and then lanterns on its posts.
 /** A bridge's tier from its thank-yous: rope, then wood with bunting, then festive with lanterns. */
 export const bridgeTier = n => n >= 25 ? 2 : n >= 10 ? 1 : 0;
-
+// Each bridge is its own sheet, so it can lean as the islands at its ends bob.
 function buildBridges(list, islands) {
-  const S = new Sheet('bridges:' + list.map(b => b.a + b.b + b.n).join(','), { capacity: 8192 });
+  const group = new THREE.Group(), spans = [];
   const rope = rgb('#7a5a3a');
   for (const b of list) {
     const A = islands.get(b.a), B = islands.get(b.b);
     if (!A || !B || !A.scenery || !B.scenery) continue;
+    const S = new Sheet('bridge:' + b.a + b.b + b.n, { capacity: 4096 });
     const dx = B.ox - A.ox, dz = B.oz - A.oz, L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L;
     // where each shore is, along the line between the islands
     const shore = (I, sx, sz) => { let t = I.half * 0.5; while (t < I.half * 1.6 && I.scenery.inside(sx * t, sz * t, 0.3)) t += 0.25; return t - 0.9; };
     const ta = shore(A, ux, uz), tb = shore(B, -ux, -uz);
     const P0 = [A.ox + ux * ta, A.oz + uz * ta], P1 = [B.ox - ux * tb, B.oz - uz * tb];
     const span = Math.hypot(P1[0] - P0[0], P1[1] - P0[1]), nx = -uz, nz = ux, ry = Math.atan2(-uz, ux);
-    const sag = Math.min(1.6, span * 0.055), deck = t => -Math.sin(Math.PI * t) * sag;
+    const sag = Math.min(1.6, span * 0.055), deck = bridgeDeck(A.oy || 0, B.oy || 0, sag);
     const at = (t, side, up) => [P0[0] + (P1[0] - P0[0]) * t + nx * side, deck(t) + up, P0[1] + (P1[1] - P0[1]) * t + nz * side];
     const planks = [], m = Math.max(6, Math.round(span / 0.46));
     for (let i = 0; i <= m; i++) { const [x, y, z] = at(i / m, 0, 0.03); planks.push(box(0.34, 0.07, 1.4, { x, y, z, ry: ry + (hash2(i, m, 3) - 0.5) * 0.06 })); }
@@ -580,8 +583,21 @@ function buildBridges(list, islands) {
       }
     }
     if (bridgeTier(b.n) >= 2) for (const t of [0, 1]) for (const side of [-0.78, 0.78]) { const [x, y, z] = at(t, side, 1.45); S.addStatic(ball(0.13, { x, y, z, sy: 1.15 }, 9, 6), t ? 'butter' : 'mustard'); }
+    S.finish();
+    group.add(S.group);
+    spans.push({ S, A, B, P0, P1 });
   }
-  return S.finish();
+  return {
+    group,
+    // how far each end's island has bobbed from the height the bridge was built at
+    float() {
+      for (const { S, A, B, P0, P1 } of spans) {
+        bridgeShear(P0, P1, A.lift.position.y - A.oy, B.lift.position.y - B.oy, S.group.matrix);
+        S.group.matrixWorldNeedsUpdate = true;
+      }
+    },
+    dispose() { for (const { S } of spans) S.dispose(); group.removeFromParent(); },
+  };
 }
 
 
