@@ -74,12 +74,14 @@ const TEAM = { tid: "main", name: "Our team", colour: "#d9623b", theme: "farm" a
  * What a lot of countryside holds. The farm keeps its fixed corners and mid-sides (the small farm, see
  * placement.ts); any other theme fills its whole countryside from its own sides, so no two look alike.
  */
-export function wildFeature(a: number, b: number, ring: number, theme: ThemeId) {
+export function wildFeature(a: number, b: number, ring: number, theme: ThemeId, seed = "") {
   const side = a === ring ? 0 : b === ring ? 1 : a === -ring ? 2 : 3;
   const along = [b, -a, -b, a][side]!;
   const list = THEMES[theme].sides[side]!;
-  const own = list[(Math.abs(along) + (along < 0 ? 1 : 0)) % list.length]!;
-  if (theme !== "farm") return own;
+  const n = list.length;
+  // any other theme steps along its side's list from a place of the island's own, so neighbours never match
+  if (theme !== "farm") return list[(((along + hashStr(`side:${seed}:${side}`)) % n) + n) % n];
+  const own = list[(Math.abs(along) + (along < 0 ? 1 : 0)) % n]!;
   // the front and left corners are the small farm (see placement.ts)
   if (b === ring && Math.abs(a) === ring) return a > 0 ? "paddock" : "farmyard";
   if (Math.abs(a) === ring && Math.abs(b) === ring) return "flowers";
@@ -197,7 +199,7 @@ function buildTeam(team: Team, received: Map<string, ReceivedFlower[]>, month: s
     if (!used.has(`${a},${b}`)) lots.push({ a, b, kind: "meadow", pond: hashStr(`pond:${a},${b}`) % 10 < 3 });
   }
   for (const cell of lotCells(wild)) {
-    if (cell.ring > ring) lots.push({ a: cell.a, b: cell.b, kind: "wild", feature: wildFeature(cell.a, cell.b, cell.ring, team.theme) });
+    if (cell.ring > ring) lots.push({ a: cell.a, b: cell.b, kind: "wild", feature: wildFeature(cell.a, cell.b, cell.ring, team.theme, team.tid) });
   }
 
   // the horses' corral belongs to the farm

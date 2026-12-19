@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { wildFeature } from "./model";
 import { lotCells } from "./layout";
 import { THEME_IDS, THEMES, themeOf } from "./themes";
@@ -39,15 +39,32 @@ describe("island themes", () => {
     }
   });
 
-  it("only uses countryside features the scenery knows, for every theme", () => {
+  it("only uses countryside features the scenery or the theme's kit knows, for every theme", async () => {
+    vi.stubGlobal("window", { matchMedia: () => ({ matches: false }) });
+    const { KITS } = await import("./engine/themes/kits");
     for (const id of THEME_IDS) {
-      for (const [first, second] of THEMES[id].sides) {
-        expect(KNOWN_FEATURES).toContain(first);
-        expect(KNOWN_FEATURES).toContain(second);
-      }
+      const known = [...KNOWN_FEATURES, ...Object.keys(KITS[id]?.features ?? {})];
+      for (const name of THEMES[id].sides.flat()) expect(known, id).toContain(name);
       for (const { a, b } of lotCells(4)) {
-        expect(KNOWN_FEATURES).toContain(wildFeature(a, b, 4, id));
+        expect(known, id).toContain(wildFeature(a, b, 4, id));
       }
+    }
+  });
+
+  it("deals out every feature of a long side, never the same twice in a row", () => {
+    const sides = THEMES.zen.sides;
+    try {
+      THEMES.zen.sides = [["p", "q", "r", "s"], ["p", "q", "r"], ["p", "q", "r", "s", "t"], ["p", "q"]];
+      const ring = 4;
+      for (let side = 0; side < 4; side++) {
+        const along = Array.from({ length: 2 * ring - 1 }, (_, i) => i - ring + 1);
+        const cell = (t: number) => [[ring, t], [-t, ring], [-ring, -t], [t, -ring]][side]!;
+        const got = along.map((t) => wildFeature(cell(t)[0]!, cell(t)[1]!, ring, "zen", "island"));
+        expect(new Set(got)).toEqual(new Set(THEMES.zen.sides[side]));
+        for (let i = 1; i < got.length; i++) expect(got[i]).not.toBe(got[i - 1]);
+      }
+    } finally {
+      THEMES.zen.sides = sides;
     }
   });
 

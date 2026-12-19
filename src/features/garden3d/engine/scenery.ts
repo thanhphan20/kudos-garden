@@ -17,8 +17,8 @@ import { LOT, PATH_W, lotCentre } from "./plot";
 import { countrysideReserved, FIELDS, isField } from "../placement";
 import { bannerLawn } from "../banner-lawn";
 import { buildField } from "./farm";
-import { ACCENTS, SIDE_SCALES, VIGNETTE_BASE_R, VIGNETTE_R, vignetteFor, wildVignetteFor } from "../vignettes";
-import { buildDressing, buildVignette } from "./vignettes";
+import { ACCENTS, SIDE_SCALES, VIGNETTE_BASE_R, VIGNETTE_R, islandScenes, vignetteFor, wildVignetteFor } from "../vignettes";
+import { buildDressing, buildVignette, drawScene } from "./vignettes";
 import { KITS } from "./themes/kits";
 import { emptyLights } from "./light-layout";
 import { buildPorchLight, buildWindow } from "./props";
@@ -323,9 +323,13 @@ function picnic(S, x, z, rng) {
   for (let i = 0; i < 3; i++) S.addStatic(ball(0.08, { x: x + 0.1 + i * 0.18, y: 0.08, z: z + 0.15 + (i % 2) * 0.1 }, 8, 6), i % 2 ? 'mustard' : 'red');
 }
 
+const PROP_R = 1;
+const CORNERS = [[1, 1], [-1, 1], [1, -1], [-1, -1]];
 // lots: [{ a, b, kind: 'plaza' | 'plot' | 'meadow' | 'wild', pond, feature }]
 function buildScenery(ring, wild, lots, seed = 'garden', ground = null, cliff = null, water = true, theme = 'farm') {
   const kit = KITS[theme] ?? null, kitScenes = kit ? Object.keys(kit.scenes) : undefined;
+  // a themed island's scenes are dealt out per island (the farm's step through by position)
+  const picks = kit ? islandScenes(lots, kitScenes, seed) : null;
   const F = FLORA[theme] || null;
   const S = new Sheet('island:' + ring + ':' + wild + ':' + seed, { capacity: 65536 });
   const P = new Sheet('plants:' + ring + ':' + wild + ':' + seed, { capacity: 8192, sway: { base: 0, amp: 2.4 } });
@@ -393,7 +397,7 @@ function buildScenery(ring, wild, lots, seed = 'garden', ground = null, cliff = 
   const reserved = countrysideReserved(seed, wild, water).map(c => [c.x, c.z, c.r]);
   for (const lot of lots) {
     const [x, z] = lotCentre(lot.a, lot.b);
-    const r = new RNG('lot:' + lot.a + ',' + lot.b);
+    const r = new RNG('lot:' + lot.a + ',' + lot.b), key = lot.a + ',' + lot.b;
     if (lot.kind === 'plaza') {
       teamSquare(S, x, z, block);
       for (const [dx, dz] of SQUARE_LAMPS) {
@@ -447,7 +451,7 @@ function buildScenery(ring, wild, lots, seed = 'garden', ground = null, cliff = 
     const grass = n => { for (let k = 0; k < n; k++) { const at = spot(0.2, 6); if (at) grassClump(P, at[0], at[1], 0.4 + r.f() * 0.3, r); } };
     // a smaller scene in a free corner beside a countryside lot's own prop, called once that prop has its place
     const side = () => {
-      const kind = wildVignetteFor(lot, kitScenes);
+      const kind = picks ? picks.get(key) : wildVignetteFor(lot, kitScenes);
       if (!kind) return;
       for (const k of SIDE_SCALES) for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
         // (a hair inside, or rounding puts the corner spot just outside what free() allows)
@@ -458,22 +462,49 @@ function buildScenery(ring, wild, lots, seed = 'garden', ground = null, cliff = 
         return;
       }
     };
+    // n of the kit's small props (each within PROP_R), in the cell's free corners or anywhere free on the lot
+    const pr = new RNG('props:' + seed + ':' + key);
+    const props = (n, corners) => {
+      const list = kit?.props;
+      if (!list?.length) return;
+      const e = room - PROP_R - 0.01, first = pr.int(list.length);
+      for (let k = 0, made = 0; k < 30 && made < n; k++) {
+        let at = null;
+        if (corners) {
+          const [sx, sz] = CORNERS[pr.int(4)], slide = k % 3 ? pr.f() * 2 : 0, alongX = pr.chance(0.5);
+          at = [x + sx * (e - (alongX ? slide : 0)), z + sz * (e - (alongX ? 0 : slide))];
+          if (!free(at[0], at[1], PROP_R)) continue;
+        } else if (!(at = spot(PROP_R, 1))) continue;
+        drawScene(list[(first + made) % list.length], { S, P, Tr, block, lights }, at[0], at[1]);
+        take(at[0], at[1], PROP_R, 0);
+        made++;
+      }
+    };
     if (lot.kind === 'meadow') {
       if (lot.pond) { pond(S, P, x + 0.4, z - 0.3, 2.5, 1.8, r, out); take(x + 0.4, z - 0.3, 2.85, 0); }
       // bare cells hold a scene, or on a calm one a small accent (see ../vignettes); the scatter goes round it
-      const scene = vignetteFor(lot, kitScenes), calm = ACCENTS.includes(scene);
+      const scene = picks ? picks.get(key) ?? null : vignetteFor(lot, kitScenes), calm = ACCENTS.includes(scene);
       if (scene) { buildVignette(scene, { S, P, Tr, block, lights }, x, z, undefined, kit); take(x, z, calm ? 3 : VIGNETTE_R, 0); }
-      if (!calm && kit?.dressing !== false) buildDressing({ S, P, take, lights }, x, z, new RNG('dressing:' + lot.a + ',' + lot.b));
+      // a kit's own props stand in the corners instead of the farm's dressing
+      if (kit?.props?.length) props(2 + pr.int(3), true);
+      else if (!calm && kit?.dressing !== false) buildDressing({ S, P, take, lights }, x, z, new RNG('dressing:' + lot.a + ',' + lot.b));
       // no room is left for trees round a whole scene
       if (!scene || calm) trees(lot.pond ? 1 : 1 + r.int(2), ['round', 'round', 'blossom', 'pine', 'fruit', 'birch', 'poplar']);
       bushes(2);
-      meadowFlowers(4, WILD_HEX);
-      grass(6);
+      // themed lawn has no farm dressing, so a little more grows on it
+      meadowFlowers(kit ? 7 : 4, WILD_HEX);
+      grass(kit ? 10 : 6);
       continue;
     }
     // the countryside
-    const f = lot.feature;
-    if (isField(f)) {
+    const f = lot.feature, own = kit?.features?.[f];
+    if (own) {
+      // the kit's own feature fills the lot; what it blocks is kept clear of the side scene and props
+      drawScene(own, { S, P, Tr, lights, block: take }, x, z, 1, { room });
+      take(x, z, 2, 0);
+      side();
+      grass(6); meadowFlowers(3, WILD_HEX);
+    } else if (isField(f)) {
       // the small farm: its fence and furniture, with a little rough grass in the field (the animals keep to their
       // own grid inside, see critters.ts)
       buildField(S, f, x, z, lights);
@@ -548,6 +579,7 @@ function buildScenery(ring, wild, lots, seed = 'garden', ground = null, cliff = 
       for (let k = 0; k < 5; k++) { const q = r.range(0.45, 0.9), at = spot(q + 0.2, 20); if (at) { boulder(S, at[0], at[1], q, r); take(at[0], at[1], q + 0.2, q + 0.15); } }
       trees(2, ['pine', 'poplar']); grass(10); meadowFlowers(4, ['#ffffff', '#ffd640']);
     }
+    props(1 + pr.int(3), false);
   }
   const banks = river.dry ? { frogPads: [], foam: [], rocks: [] } : drawRiver(S, river, (x, y, z, r) => {
     grassClump(P, x, z, r.range(0.48, 0.78), r, y);

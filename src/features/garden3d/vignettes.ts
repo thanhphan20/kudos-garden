@@ -73,3 +73,37 @@ export function wildVignetteFor(lot: Lot, names: readonly string[] = VIGNETTES):
   const not = NOT_BESIDE[lot.feature] ?? [];
   return byPosition(names.filter((v) => !(not as readonly string[]).includes(v)), lot);
 }
+
+const EDGES = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+
+/**
+ * A themed island's scenes by cell ("a,b"): what vignetteFor and wildVignetteFor give the farm, but seeded by the
+ * island too, so two islands of one theme differ. Each scene is one no edge neighbour has, and the least used so far
+ * (bare lawn first), so every scene is out before any comes twice and no row or column repeats the next.
+ */
+export function islandScenes(lots: readonly Lot[], names: readonly string[], seed: string): Map<string, string> {
+  const rng = new RNG(hashStr(`scenes:${seed}`));
+  const picks = new Map<string, string>();
+  const used = new Map(names.map((n) => [n, 0]));
+  const wants = (lot: Lot) =>
+    lot.kind === "meadow" ? !lot.pond : lot.kind === "wild" && !!lot.feature && !LARGE.includes(lot.feature);
+  const order = lots.filter(wants).sort((p, q) => (p.kind === q.kind ? 0 : p.kind === "meadow" ? -1 : 1) || p.b - q.b || p.a - q.a);
+  for (const lot of order) {
+    const key = `${lot.a},${lot.b}`;
+    if (lot.kind === "meadow" && new RNG(hashStr(`vignette:${seed}:${key}`)).int(CALM) === 0) {
+      picks.set(key, ACCENTS[rng.int(ACCENTS.length)]!);
+      continue;
+    }
+    const near = EDGES.map(([da, db]) => picks.get(`${lot.a + da},${lot.b + db}`));
+    const not: readonly string[] = NOT_BESIDE[lot.feature ?? ""] ?? [];
+    const open = names.filter((n) => !near.includes(n));
+    const fit = open.filter((n) => !not.includes(n));
+    const pool = fit.length ? fit : open.length ? open : names;
+    if (!pool.length) continue;
+    const least = Math.min(...pool.map((n) => used.get(n)!));
+    const pick = rng.pick(pool.filter((n) => used.get(n) === least)) as string;
+    used.set(pick, least + 1);
+    picks.set(key, pick);
+  }
+  return picks;
+}
