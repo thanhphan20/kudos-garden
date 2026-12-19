@@ -26,46 +26,46 @@ export function centrePlan(I: { tid: string; colour: string; theme: string; than
   return { colours, key: "world|" + colours.join(",") };
 }
 
-// the canopy's clumps, tier by tier: [x, y, z, radius, squash]; open between the tiers so the plots show through
+// The canopy stays close to the square, even in the garden's tilted camera view.
 function canopy(rng: RNG) {
   const out = [];
   const tier = (n: number, R: number, y: number, r: number, sy: number, turn: number) => {
     for (let i = 0; i < n; i++) {
       const a = turn + i / n * TAU + (rng.f() - 0.5) * 0.25, d = R * (0.92 + rng.f() * 0.16);
-      out.push([Math.cos(a) * d, y + (rng.f() - 0.5) * 1.2, Math.sin(a) * d, r * (0.9 + rng.f() * 0.2), sy]);
+      out.push([Math.cos(a) * d, y + (rng.f() - 0.5) * 0.45, Math.sin(a) * d, r * (0.9 + rng.f() * 0.2), sy]);
     }
   };
-  tier(9, 7.4, 20, 3.1, 0.58, 0.2);
-  tier(6, 4.7, 24.6, 2.9, 0.6, 0.55);
-  tier(3, 2.2, 27.2, 2.3, 0.68, 1.1);
-  out.push([0, 28.4, 0, 3.0, 0.7]);
+  tier(9, 3.0, 8.5, 1.55, 0.58, 0.2);
+  tier(6, 2.0, 10.3, 1.45, 0.6, 0.55);
+  tier(3, 0.9, 11.5, 1.2, 0.68, 1.1);
+  out.push([0, 11.9, 0, 1.35, 0.65]);
   return out;
 }
-export const CROWN = 30.5;
+export const CROWN = 12.8;
 
-/** The world tree: a massive trunk, roots over the cobbles, a broad canopy in tiers high over the square. */
+/** The world tree: taller than a team tree, with its canopy kept over the square. */
 export function buildWorldTree(colours: string[], seed = "main") {
-  const T = new Sheet("worldtree:" + seed + ":" + colours.join(","), { capacity: 49152, sway: { base: 14, amp: 0.04 } });
+  const T = new Sheet("worldtree:" + seed + ":" + colours.join(","), { capacity: 49152, sway: { base: 5.5, amp: 0.04 } });
   const rng = T.rng;
   // the trunk: a core wrapped in twisting strands
-  const trunk = [cyl(1.75, 17, {}, 16, 1.0), cyl(2.25, 1.3, {}, 16, 1.7)];
+  const trunk = [cyl(1.15, 7.7, {}, 16, 0.65), cyl(1.6, 0.9, {}, 16, 1.1)];
   for (let i = 0; i < 6; i++) {
     const a = i / 6 * TAU + 0.3;
-    trunk.push(cyl(0.6, 14, { x: Math.cos(a) * 1.3, z: Math.sin(a) * 1.3, rz: 0.065 * Math.cos(a), rx: -0.065 * Math.sin(a) }, 8, 0.28));
+    trunk.push(cyl(0.38, 6.6, { x: Math.cos(a) * 0.85, z: Math.sin(a) * 0.85, rz: 0.065 * Math.cos(a), rx: -0.065 * Math.sin(a) }, 8, 0.17));
   }
   T.addStatic(merge(trunk), "bark");
   // roots over the cobbles, in the gaps between the lamps, benches, pots and the post box
   const roots = [];
   for (const deg of [10, 78, 115, 160, 185, 270, 292, 340]) {
-    const a = deg * Math.PI / 180, len = 5.6 + rng.f() * 0.8;
-    roots.push(cyl(0.78, len, { y: 1.05, rz: -(Math.PI / 2 + 0.17), ry: -a }, 8, 0.12));
+    const a = deg * Math.PI / 180, len = 3.6 + rng.f() * 0.5;
+    roots.push(cyl(0.5, len, { y: 0.75, rz: -(Math.PI / 2 + 0.17), ry: -a }, 8, 0.1));
   }
   T.addStatic(merge(roots), "bark");
   // great limbs up to the lowest tier
   const limbs = [];
   for (let i = 0; i < 7; i++) {
     const a = i / 7 * TAU + 0.5;
-    limbs.push(cyl(0.7, 9.5, { y: 11.5 + (i % 3) * 1.2, rz: -0.78, ry: -a }, 8, 0.26));
+    limbs.push(cyl(0.43, 4.1, { y: 5.0 + (i % 3) * 0.45, rz: -0.7, ry: -a }, 8, 0.18));
   }
   T.addStatic(merge(limbs), "bark");
   const clumps = canopy(rng);
@@ -79,7 +79,7 @@ export function buildWorldTree(colours: string[], seed = "main") {
     for (let i = 0; i < 24; i++) {
       do dir.set(rng.f() * 2 - 1, rng.f() * 2 - 1, rng.f() * 2 - 1); while (dir.lengthSq() > 1 || dir.dot(toCam) < 0.15);
       dir.normalize();
-      const x = cx + dir.x * r * 1.02, y = cy + dir.y * r * sy * 1.02, z = cz + dir.z * r * 1.02, s = 0.42 + rng.f() * 0.2;
+      const x = cx + dir.x * r * 1.02, y = cy + dir.y * r * sy * 1.02, z = cz + dir.z * r * 1.02, s = 0.24 + rng.f() * 0.1;
       const hex = colours[k++ % colours.length], col = i % 3 ? rgb(hex) : mix(hex, "#ffffff", 0.45);
       const pts = [];
       for (let j = 0; j < 5; j++) {
@@ -93,10 +93,10 @@ export function buildWorldTree(colours: string[], seed = "main") {
   // lanterns under the lowest tier, one in each island's colour in turn, and a soft glow in each clump by night
   T.glows = [];
   clumps.slice(0, 9).forEach(([cx, cy, cz, r, sy], i) => {
-    const x = cx * 0.92, z = cz * 0.92, top = cy - r * sy * 0.8, y = top - 1.4, hex = colours[i % colours.length];
+    const x = cx * 0.92, z = cz * 0.92, top = cy - r * sy * 0.8, y = top - 0.8, hex = colours[i % colours.length];
     T.glows.push([x, y, z, 1.8, 1]);
     T.stroke("pencil", [x, top, z, x, y + 0.3, z], { width: 0.03, color: rgb("graphite"), pressure: 0.9, seed: i, taper: 0.2, order0: 0.5, order1: 0.7 });
-    T.addStatic(ball(0.34, { x, y, z, sy: 1.15 }, 10, 7), { solid: { color: hex, shade: 0, fill: 0.96, lit: 0.95, deep: 0.1, flat: 0 }, fill: null, line: { color: "graphite", width: 0.06, pressure: 0.9, over: 0, overSd: 0.01, again: 0 } });
+    T.addStatic(ball(0.23, { x, y, z, sy: 1.15 }, 10, 7), { solid: { color: hex, shade: 0, fill: 0.96, lit: 0.95, deep: 0.1, flat: 0 }, fill: null, line: { color: "graphite", width: 0.06, pressure: 0.9, over: 0, overSd: 0.01, again: 0 } });
   });
   for (const [x, y, z, r] of clumps) T.glows.push([x, y, z, r * 1.5, 0.4]);
   // bunting from each lamp to the trunk, flags in every island's colour and cream
@@ -223,8 +223,8 @@ export function buildHubMotion(river, colours: string[], avoid: number[]) {
   }`)), 41);
   // stand the column in the picture's own plane, so it always faces us
   beam.matrixAutoUpdate = false;
-  beam.matrix.makeBasis(VIEW_R.clone().multiplyScalar(14), new THREE.Vector3(0, 70, 0), new THREE.Vector3().crossVectors(VIEW_R, new THREE.Vector3(0, 1, 0)))
-    .setPosition(0, CROWN - 4, 0);
+  beam.matrix.makeBasis(VIEW_R.clone().multiplyScalar(8), new THREE.Vector3(0, 38, 0), new THREE.Vector3().crossVectors(VIEW_R, new THREE.Vector3(0, 1, 0)))
+    .setPosition(0, CROWN - 2, 0);
   const halo = add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), material(/* glsl */`
   uniform float uUpp;
   void main() {
@@ -235,7 +235,7 @@ export function buildHubMotion(river, colours: string[], avoid: number[]) {
     float inner = exp(-pow((r - 0.5) / 0.05, 2.0)) * 0.4;
     gl_FragColor = vec4(gold, min(1.0, (ring + inner) * strength) * (0.85 + 0.15 * grain()));
   }`)), 41);
-  halo.scale.set(24, 1, 24);
+  halo.scale.set(12, 1, 12);
   halo.position.y = CROWN + 1;
   return {
     group,

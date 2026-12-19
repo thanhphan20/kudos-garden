@@ -1,10 +1,21 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import type { centrePlan as CentrePlan } from "./hub";
+import type { centrePlan as CentrePlan, buildWorldTree as BuildWorldTree } from "./hub";
 
 let centrePlan: typeof CentrePlan;
+let buildWorldTree: typeof BuildWorldTree;
 beforeAll(async () => {
   vi.stubGlobal("window", {});
-  ({ centrePlan } = await import("./hub"));
+  ({ centrePlan, buildWorldTree } = await import("./hub"));
+});
+
+describe("world tree clearance", () => {
+  it("keeps its crown and roots near the central square", () => {
+    const tree = buildWorldTree(["#d9623b", "#4b80e6"], "clearance");
+    const corners = tree.corners();
+    expect(Math.max(...corners.map(([, y]) => y!))).toBeLessThan(14);
+    expect(Math.max(...corners.map(([x, , z]) => Math.hypot(x!, z!)))).toBeLessThan(6);
+    tree.dispose();
+  });
 });
 
 const islands = [
