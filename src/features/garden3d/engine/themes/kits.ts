@@ -23,4 +23,8 @@ export type Kit = {
   dressing?: boolean;
 };
 
-export const KITS: Partial<Record<ThemeId, Kit>> = {};
+import { orchardKit } from "./orchard-kit";
+import { meadowKit } from "./meadow-kit";
+import { campKit } from "./camp-kit";
+
+export const KITS: Partial<Record<ThemeId, Kit>> = { orchard: orchardKit, meadow: meadowKit, camp: campKit };

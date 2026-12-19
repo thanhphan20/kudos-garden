@@ -205,4 +205,4 @@ function buildDressing({ S, P, take, lights }, x, z, rng) {
   }
 }
 
-export { buildDressing, buildVignette };
+export { BUILD, buildDressing, buildVignette, flowers, log, patch };
