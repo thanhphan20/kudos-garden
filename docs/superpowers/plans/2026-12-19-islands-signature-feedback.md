@@ -206,4 +206,4 @@ Hai hướng về dữ liệu:
 - (a) Giữ nguyên: đảo `main` vẫn là đảo của team đầu tiên, chỉ thêm L, M, N lên trên. Ít việc, không cần migration.
 - (b) Tách hẳn: đảo Hub không có plot của ai, team nào cũng có đảo riêng. Cần đổi model và có thể cần migration.
 
-Feedback (chọn ý nào, hướng a hay b):
+Feedback (chọn ý nào, hướng a hay b): **Hướng (a). Duyệt M (cổng cầu)**, và mỗi cây cầu mang chủ đề của đảo nó dẫn tới (đi sang đảo tuyết thì cầu băng...). **Bỏ tính năng lớn dần theo số kudos** (bỏ các cấp cầu dây, cầu gỗ có cờ, cầu có đèn lồng). L, N, O chưa duyệt.
