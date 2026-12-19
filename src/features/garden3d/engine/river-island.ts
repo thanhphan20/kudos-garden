@@ -23,7 +23,7 @@ const strata = (colors: readonly string[]) => colors.map((color) => colored(colo
 const cliffStyles = strata(cliffColors);
 
 // Triangulated strips share their row endpoints, including the curved fall lip.
-function ribbon(rows: number, sample: Sample, columns = 1) {
+export function ribbon(rows: number, sample: Sample, columns = 1) {
   const positions: number[] = [], uv: number[] = [], indices: number[] = [];
   for (let i = 0; i <= rows; i++) {
     for (let j = 0; j <= columns; j++) {
@@ -252,7 +252,7 @@ export function drawRiver(
   return { frogPads, foam, rocks };
 }
 
-const vertexShader = /* glsl */ `
+export const vertexShader = /* glsl */ `
   varying vec2 brushUv;
   void main() {
     brushUv = uv;
@@ -263,7 +263,7 @@ const vertexShader = /* glsl */ `
     gl_Position = projectionMatrix * modelViewMatrix * p;
   }
 `;
-const pigment = /* glsl */ `
+export const pigment = /* glsl */ `
   varying vec2 brushUv;
   uniform float phase;
   uniform vec3 uGrade, uSky;
@@ -276,6 +276,21 @@ const pigment = /* glsl */ `
     return fract((p + 19.19) * p * (p + p));
   }
 `;
+
+// The fall's paint: lanes of white streaks running down, fading out toward the clouds (also hub.ts's falls).
+export const FALL_FRAG = /* glsl */`
+  void main() {
+    float t = brushUv.x, u = brushUv.y;
+    float lane = u * 13.0 + sin(t * 17.0 - phase * 1.2 + u * 9.0) * 0.16;
+    float shift = phase * (0.51 + hash(floor(lane) + 1.0) * 0.12);
+    float ribbons = 1.0 - smoothstep(0.11, 0.42, abs(fract(lane) - 0.5));
+    float streak = smoothstep(0.49, 0.88, fract(t * 6.4 - shift + hash(floor(lane) + 2.0)));
+    float edges = smoothstep(0.0, 0.13, u) * smoothstep(0.0, 0.13, 1.0 - u);
+    float fade = 1.0 - smoothstep(0.54, 1.0, t + (0.5 - grain()) * 0.12);
+    float crest = (1.0 - smoothstep(0.005, 0.042, t)) * (0.45 + 0.55 * grain());
+    vec3 ink = mix(vec3(0.42, 0.75, 0.85), vec3(0.91, 0.97, 0.96), max(crest, 0.08 + ribbons * 0.45 + streak * 0.25));
+    gl_FragColor = vec4(ink * uGrade, (0.86 + ribbons * 0.14) * edges * fade);
+  }`;
 
 export function riverMotion(river: RiverPlan, { foam, rocks }: Pick<ReturnType<typeof drawRiver>, "foam" | "rocks">) {
   const group = new THREE.Group();
@@ -339,19 +354,7 @@ export function riverMotion(river: RiverPlan, { foam, rocks }: Pick<ReturnType<t
       exit.z + exit.width * s * spread + 0.26 * Math.sin(t * 5) * t,
     ];
   };
-  const fall = brush(ribbon(32, waterfallPoint, 4), /* glsl */`
-  void main() {
-    float t = brushUv.x, u = brushUv.y;
-    float lane = u * 13.0 + sin(t * 17.0 - phase * 1.2 + u * 9.0) * 0.16;
-    float shift = phase * (0.51 + hash(floor(lane) + 1.0) * 0.12);
-    float ribbons = 1.0 - smoothstep(0.11, 0.42, abs(fract(lane) - 0.5));
-    float streak = smoothstep(0.49, 0.88, fract(t * 6.4 - shift + hash(floor(lane) + 2.0)));
-    float edges = smoothstep(0.0, 0.13, u) * smoothstep(0.0, 0.13, 1.0 - u);
-    float fade = 1.0 - smoothstep(0.54, 1.0, t + (0.5 - grain()) * 0.12);
-    float crest = (1.0 - smoothstep(0.005, 0.042, t)) * (0.45 + 0.55 * grain());
-    vec3 ink = mix(vec3(0.42, 0.75, 0.85), vec3(0.91, 0.97, 0.96), max(crest, 0.08 + ribbons * 0.45 + streak * 0.25));
-    gl_FragColor = vec4(ink * uGrade, (0.86 + ribbons * 0.14) * edges * fade);
-  }`);
+  const fall = brush(ribbon(32, waterfallPoint, 4), FALL_FRAG);
   // Paint the fall over cliff hatching and under the night highlights.
   fall.renderOrder = 16;
 

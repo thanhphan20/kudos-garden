@@ -18,6 +18,7 @@ import { buildDecor } from "./decor";
 import { SQUARE_R, buildBridges, buildCentre, buildScenery } from "./scenery";
 import { Life } from "./life";
 import { buildIslets } from "./islets";
+import { buildHubMotion, buildWorldTree, centrePlan } from "./hub";
 import { Critters, NavGrid } from "./critters";
 import { emptyLights, moveLights, streetLampPositions } from "./light-layout";
 
@@ -48,6 +49,7 @@ class Island {
     this.critters = new Critters(this.lift);
     this.ox = 0; this.oz = 0; this.oy = 0; this.half = 30; this.ring = 1; this.wild = 2; this.I = null;
     this.islets = null; this.isletKey = null;
+    this.hub = null; this.hubKey = '';
     this.live = true;
     this.plots = [];
     this.plotBatch = null;
@@ -75,7 +77,9 @@ class Island {
     if (this.decor) this.decor.group.visible = onScreen;
     s.trees.group.visible = focused;
     s.plants.group.visible = focused;
-    if (this.centre) this.centre.group.visible = focused;
+    // the hub's world tree and beacon mark the centre of the garden from anywhere
+    if (this.centre) this.centre.group.visible = focused || (onScreen && this.tid === 'main');
+    if (this.hub) this.hub.group.visible = onScreen;
     if (this.islets) this.islets.group.visible = onScreen;
   }
   // how far it has bobbed from its height
@@ -110,15 +114,28 @@ class Island {
       this.isletKey = ik;
     }
     if (this.islets) this.place(this.islets);
-    const ck = I.colour + '|' + I.theme + '|' + Math.min(I.thanks, 160);
+    // main's square holds the world tree, in every island's colour and always full grown; the others their team tree
+    const centre = centrePlan(I, all);
     let grew = false;
-    if (ck !== this.centreKey) {
+    if (centre.key !== this.centreKey) {
       if (this.centre) this.centre.dispose();
-      this.centre = buildCentre(I.colour, Math.min(I.thanks, 160), I.tid, I.theme);
+      this.centre = centre.colours ? buildWorldTree(centre.colours, I.tid) : buildCentre(I.colour, Math.min(I.thanks, 160), I.tid, I.theme);
       this.centre.setReveal(1);
       this.lift.add(this.centre.group);
-      this.centreKey = ck; grew = true;
+      this.centreKey = centre.key; grew = true;
     }
+    // the hub's springs, orbiting lanterns and beacon, kept clear of the bridges
+    if (centre.colours) {
+      const avoid = all.filter(o => o.tid !== I.tid).map(o => Math.atan2(o.oz - I.oz, o.ox - I.ox));
+      const hk = this.key + '|' + centre.key + '|' + avoid.map(a => a.toFixed(2)).join(',');
+      if (hk !== this.hubKey) {
+        this.hub?.dispose();
+        this.hub = buildHubMotion(this.scenery.river, centre.colours, avoid);
+        this.lift.add(this.hub.group);
+        this.hubKey = hk;
+      }
+      this.place(this.hub);
+    } else if (this.hub) { this.hub.dispose(); this.hub = null; this.hubKey = ''; }
     const decor = [...GARDEN_DECOR];
     const decorKey = I.ring + '|' + I.wild + '|' + I.theme + '|' + decor.join(',');
     if (decorKey !== this.decorKey) {
@@ -193,6 +210,7 @@ class Island {
     if (this.decor) this.decor.dispose();
     this.scenery?.motion.dispose();
     this.islets?.dispose();
+    this.hub?.dispose();
     this.critters.dispose();
     this.lift.removeFromParent();
   }
@@ -466,7 +484,7 @@ class Garden {
     this.life.update(dt, t, state.calm);
     this.life.walk(dt);
     const show = !this.intro || this.intro.t > 1.0;
-    for (const isl of this.islands.values()) { isl.critters.visible = show && isl.live; isl.critters.update(dt, t, !state.calm); isl.decor?.update(dt, t, state.calm); isl.scenery.motion.update(state.calm ? 0 : dt); isl.islets?.update(t, state.calm); }
+    for (const isl of this.islands.values()) { isl.critters.visible = show && isl.live; isl.critters.update(dt, t, !state.calm); isl.decor?.update(dt, t, state.calm); isl.scenery.motion.update(state.calm ? 0 : dt); isl.islets?.update(t, state.calm); isl.hub?.update(state.calm ? 0 : dt); }
     this.drawOutlines();
   }
 
