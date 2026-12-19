@@ -111,6 +111,62 @@ const scenes = {
     const [rx, rz] = at(1.2, 1.0); rug(S, rx, rz, 1.2, 0.8, 0.3, "heather", "brick");
     const [bx, bz] = at(-1.9, 1.2); boulder(S, bx, bz, 0.3, rng);
   },
+  dunes({ S, Tr, at, block, rng }) {
+    dunes(S, at, [[-0.5, 0.1, 1.6], [0.6, -0.6, 1.2], [0.8, 0.8, .8]]);
+    for (const [u,v,s] of [[-1,-.4,.5],[.3,-.8,.4],[.8,.5,.4]]) { const [x,z]=at(u,v); tree(Tr,"cactus",x,z,s,rng); block(u,v,.3); }
+    const [x,z]=at(0,.9); S.addStatic(merge([boxC(.7,.06,.35,{x,y:.08,z,ry:FACE}),boxC(.06,.3,.35,{x,y:.26,z,ry:FACE})]),"wood"); block(0,.9,.4);
+  },
+  caravansary({ S, Tr, at, block, rng }) {
+    const [x,z]=at(0,-.4); S.addStatic(gable(0,0,2.4,1.5,.9,.6,"x",.1).rotateY(FACE).translate(x,0,z),"kraft");
+    S.addStatic(boxC(1.2,.05,.8,{x,y:1.5,z,ry:FACE}),"red");
+    for(const [u,v] of [[-1.4,.7],[1.4,.7]]) { const [px,pz]=at(u,v); tree(Tr,"palm",px,pz,.55,rng); block(u,v,.3); }
+    rug(S,...at(0,.9),1.6,1,.2,"mustard","brick");
+    for(const [u,v] of [[-.8,1.1],[.8,1.1],[0,1.5]]) { const [px,pz]=at(u,v); pot(S,px,pz,.7,"clay"); }
+    block(0,-.4,1.2);
+  },
+  dateGrove({ S, Tr, at, block, rng }) {
+    for(const [u,v,s] of [[-1,-.8,.9],[.9,-1,.85],[-.3,.8,.7],[1.2,.7,.65]]) { const [x,z]=at(u,v); tree(Tr,"palm",x,z,s,rng); block(u,v,.35); }
+    const [x,z]=at(0,0); S.addStatic(box(1.5,.3,.8,{x,y:.15,z,ry:FACE}),"wood");
+    for(let i=0;i<4;i++) { const [px,pz]=at(-.45+i*.3,.1); S.addStatic(ball(.12,{x:px,y:.42,z:pz},8,6),"mustard"); }
+    block(0,0,.7);
+  },
+  saltGarden({ S, Tr, at, block, rng }) {
+    S.addStatic(slabShape(disc(at,2.2,1.7),.005,.03),{...STYLES.sand,solid:{...STYLES.sand.solid,color:"#eee2cb"},line:null});
+    for(const [u,v] of [[-1,-.8],[0,-1],[1,-.7],[-.5,.7],[.7,.8]]) { const [x,z]=at(u,v); S.addStatic(merge([cyl(.05,.6,{x,y:.3,z},5),ball(.18,{x,y:.65,z},8,6)]),"jade"); block(u,v,.3); }
+    const [x,z]=at(0,.1); S.addStatic(cyl(.7,.08,{x,y:.08,z},8),"tile"); S.addStatic(cyl(.55,.03,{x,y:.14,z},8),water); block(0,.1,.6);
+  },
+  moonPool({ S, at, block, rng }) {
+    const [x,z]=at(0,0); S.addStatic(cyl(1.35,.25,{x,y:.13,z},8),"plaster"); S.addStatic(cyl(1.15,.03,{x,y:.28,z},8),deepWater);
+    for(let i=0;i<8;i++){ const a=i*Math.PI/4,px=x+Math.cos(a)*1.5,pz=z+Math.sin(a)*1.5; S.addStatic(cyl(.08,.55,{x:px,y:.27,z:pz},6),"wood"); }
+    block(0,0,1);
+  },
+};
+
+const smallProps = [
+  (c) => { const [x,z]=c.at(0,0); pot(c.S,x,z,.65,"clay"); },
+  (c) => { const [x,z]=c.at(0,0); well(c.S,x,z); },
+  (c) => { const [x,z]=c.at(0,0); rug(c.S,x,z,.8,.55,0,"red","mustard"); },
+  (c) => { const [x,z]=c.at(0,0); c.S.addStatic(merge([cyl(.04,.8,{x,z},5),cyl(.13,.22,{x,y:.5,z},6),cone(.13,.15,{x,y:.68,z},6)]),"mustard"); c.lights.glows.push([x,.6*c.scale,z,.6*c.scale]); },
+  (c) => { const [x,z]=c.at(0,0); c.S.addStatic(box(1,.3,.4,{x,y:.15,z,ry:FACE}),"wood"); },
+  (c) => { const [x,z]=c.at(0,0); c.S.addStatic(merge([ball(.12,{x,y:.35,z},8,6),cone(.15,.2,{x,y:.52,z},6)]),"clay"); },
+  (c) => { const [x,z]=c.at(0,0); c.S.addStatic(cyl(.3,.08,{x,y:.08,z},8),"tile"); c.S.addStatic(cyl(.22,.03,{x,y:.14,z},8),water); },
+  (c) => { const [x,z]=c.at(0,0); tree(c.Tr,"palm",x,z,.4,c.rng); },
+];
+const features = {
+  dateOasis: ({ S, Tr, at, block, rng }) => {
+    for(const [u,v,s] of [[-1.4,-1.1,.9],[1.3,-1.1,.9],[-1.4,1,.8],[1.3,1,.8]]) { const [x,z]=at(u,v); tree(Tr,"palm",x,z,s,rng); block(u,v,.35); }
+    const [x,z]=at(0,0); S.addStatic(box(1.1,.3,.6,{x,y:.15,z,ry:FACE}),"wood");
+    for(let i=0;i<5;i++){ const [px,pz]=at(-.45+i*.22,.1); S.addStatic(ball(.12,{x:px,y:.42,z:pz},8,6),"mustard"); }
+    block(0,0,.7);
+  },
+  caravanCamp: scenes.caravansary,
+  saltLagoon: ({ S, Tr, at, block, rng }) => {
+    const [x,z]=at(0,0); S.addStatic(cyl(1.1,.12,{x,y:.12,z},8),"tile"); S.addStatic(cyl(.9,.03,{x,y:.2,z},8),water);
+    for(const [u,v] of [[-2,-1],[2,-1],[-2,1],[2,1]]) { const [px,pz]=at(u,v); tree(Tr,"palm",px,pz,.65,rng); block(u,v,.3); }
+    for(const [u,v] of [[-1.6,0],[1.6,0]]) { const [px,pz]=at(u,v); S.addStatic(box(.55,.3,.35,{x:px,y:.15,z:pz,ry:FACE}),"plaster"); }
+    block(0,0,.8);
+  },
+  duneSea: scenes.dunes,
 };
 
 // A palm-ringed pool tiled in blue, with a three-tier fountain in its middle crowned by a dome in the team's colour,
@@ -156,4 +212,4 @@ function centre(T, { colour, thanks, g, rng }) {
   }
 }
 
-export const OASIS_KIT: Kit = { scenes, centre, dressing: false };
+export const OASIS_KIT: Kit = { scenes, centre, props: smallProps, features, dressing: false };

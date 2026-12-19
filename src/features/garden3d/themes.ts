@@ -128,7 +128,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     label: "Ốc đảo",
     emoji: "🌴",
     colour: "#c99872",
-    sides: [["pond", "pond"], ["pond", "flowers"], ["pond", "pond"], ["pond", "flowers"]],
+    sides: [["dateOasis", "duneSea"], ["caravanCamp", "dateOasis"], ["saltLagoon", "caravanCamp"], ["duneSea", "saltLagoon"]],
     ground: "#e4b46a",
     cliff: ["#e0a56a", "#c97f4f", "#d8935e", "#b5603a", "#9c4f33", "#7d3f2b"],
   },
