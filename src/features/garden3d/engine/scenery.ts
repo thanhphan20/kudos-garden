@@ -57,6 +57,45 @@ function tree(S, kind, x, z, s, rng) {
     S.addStatic(merge(cl), 'canopyLight');
     return;
   }
+  if (kind === 'snowpine') {
+    tree(S, 'pine', x, z, s, rng);
+    const caps = [];
+    for (let i = 0; i < 4; i++) { const t = i / 3; caps.push(cone((1.12 - 0.7 * t) * s, (0.9 - 0.2 * t) * s, { x, y: (1.0 + t * 1.95) * s, z, ry }, 11)); }
+    S.addStatic(merge(caps), 'card');
+    return;
+  }
+  if (kind === 'palm') {
+    const lean = (0.4 + rng.f() * 0.5) * s, h = 3.4 * s, tr = [], cr = [];
+    for (let i = 0; i < 4; i++) { const t = i / 4; tr.push(cyl((0.2 - 0.07 * t) * s, h / 4 + 0.05, { x: x + Math.cos(ry) * lean * t * t, y: h * t, z: z + Math.sin(ry) * lean * t * t }, 7, (0.2 - 0.07 * (t + 0.25)) * s)); }
+    const cx = x + Math.cos(ry) * lean, cz = z + Math.sin(ry) * lean;
+    for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28; for (let k = 0; k < 3; k++) cr.push(ball(0.5 * s, { x: cx + Math.cos(a) * (0.5 + k * 0.62) * s, y: h + (0.25 - 0.25 * k * k) * s, z: cz + Math.sin(a) * (0.5 + k * 0.62) * s, sx: 0.62 - k * 0.1, sy: 0.07, sz: 0.2 - k * 0.03, ry: -a, rz: -0.3 - k * 0.35 }, 8, 4)); }
+    S.addStatic(merge(tr), 'kraft'); S.addStatic(merge(cr), 'leaf');
+    return;
+  }
+  if (kind === 'cactus') {
+    const parts = [cyl(0.2 * s, 1.7 * s, { x, z }, 8, 0.16 * s), ball(0.2 * s, { x, y: 1.7 * s, z })];
+    for (const d of [-1, 1]) { const y = (0.7 + 0.25 * d) * s; parts.push(cyl(0.11 * s, 0.35 * s, { x: x + d * 0.3 * s, y, z, rz: Math.PI / 2 }, 7), cyl(0.1 * s, 0.6 * s, { x: x + d * 0.46 * s, y, z }, 7, 0.08 * s)); }
+    S.addStatic(merge(parts), 'jade');
+    return;
+  }
+  if (kind === 'willow') {
+    S.addStatic(cyl(0.2 * s, 2.0 * s, { x, z }, 8, 0.12 * s), 'bark');
+    const cl = [ball(0.95 * s, { x, y: 2.8 * s, z, sy: 0.7 }, 12, 8)];
+    for (let i = 0; i < 6; i++) { const a = ry + i * 1.05; cl.push(ball(0.3 * s, { x: x + Math.cos(a) * 0.95 * s, y: 1.8 * s, z: z + Math.sin(a) * 0.95 * s, sy: 3.0 }, 8, 6)); }
+    S.addStatic(merge(cl), 'canopyLight');
+    return;
+  }
+  if (kind === 'mushroom') {
+    S.addStatic(cyl(0.22 * s, 1.5 * s, { x, z }, 8, 0.16 * s), 'card');
+    S.addStatic(ball(1.0 * s, { x, y: 1.5 * s, z, sy: 0.55 }, 12, 7), rng.chance(0.5) ? 'red' : 'blush');
+    return;
+  }
+  if (kind === 'shrub' || kind === 'wind') {
+    const w = kind === 'wind' ? 1 : 0;
+    S.addStatic(merge([ball(0.8 * s, { x, y: 0.5 * s, z, sx: 1 + 0.5 * w, sy: 0.7, ry }, 10, 7), ball(0.5 * s, { x: x + 0.4 * w * s, y: 0.8 * s, z: z + 0.3 * s, sy: 0.7 }, 9, 6)]), kind === 'wind' ? 'olive' : 'blossom');
+    return;
+  }
+  if (kind === 'rock') { boulder(S, x, z, 0.8 * s, rng); return; }
   // round, blossom and fruit trees: a forked trunk under clumps of leaves
   S.addStatic(merge([
     cyl(0.21 * s, 1.95 * s, { x, z }, 8, 0.13 * s),
@@ -191,6 +230,21 @@ function beehives(S, x, z, rng) {
 // ------------------------------------------------------------------------------------------ small plants that sway
 // drawn straight in pencil and crayon, standing up in the picture like the flowers in the beds
 const GRASS = ['#7fa452', '#93b863', '#6d9443', '#a3c06a'];
+// What grows on each theme's island instead of the farm's mix (farm and camp keep it): tree kinds, flower colours,
+// the bush style, how many trees (n) and how much coast grass there is.
+const FLORA = {
+  farm: null, camp: null,
+  orchard: { trees: ['fruit'], flowers: ['#ffffff', '#f79cb3'] },
+  fairy: { trees: ['mushroom', 'mushroom', 'birch'], flowers: ['#b590ec', '#f79cb3', '#ffffff'] },
+  lake: { trees: ['willow', 'willow', 'birch'], flowers: ['#4b80e6', '#ffffff', '#b590ec'] },
+  meadow: { trees: ['shrub', 'shrub', 'blossom'], flowers: ['#ffd640', '#ee3a2b', '#f79cb3', '#ffffff'], bush: 'blossom' },
+  zen: { trees: ['blossom', 'blossom', 'pine'], flowers: ['#f7c4d2', '#ffffff'], bush: 'moss' },
+  tropical: { trees: ['palm', 'palm', 'palm', 'round'], flowers: ['#ff6f91', '#ffd640', '#ff9e1c'] },
+  lighthouse: { trees: ['wind', 'wind', 'rock', 'pine'], flowers: ['#ffffff', '#b590ec'], bush: 'olive' },
+  greenhouse: { trees: ['shrub', 'shrub', 'blossom'], flowers: ['#f79cb3', '#b590ec', '#ffffff', '#ff9e1c'], bush: 'blossom' },
+  snow: { trees: ['snowpine', 'snowpine', 'snowpine', 'birch'], flowers: ['#ffffff', '#b9d4f0'], bush: 'card' },
+  oasis: { trees: ['palm', 'cactus', 'cactus'], flowers: ['#ff9e1c', '#f79cb3'], bush: 'olive', n: 0.5, coast: 0.3 },
+};
 const WILD_HEX = ['#f6f1e4', '#ffd640', '#ee3a2b', '#4b80e6', '#b590ec', '#f79cb3', '#ff9e1c', '#ffffff'];
 const sideOf = (x, y, z, r) => [x + VIEW_R.x * r, y, z + VIEW_R.z * r];
 function grassClump(P, x, z, h, rng, y = 0) {
@@ -263,7 +317,8 @@ function picnic(S, x, z, rng) {
 }
 
 // lots: [{ a, b, kind: 'plaza' | 'plot' | 'meadow' | 'wild', pond, feature }]
-function buildScenery(ring, wild, lots, seed = 'garden', ground = null, cliff = null, water = true) {
+function buildScenery(ring, wild, lots, seed = 'garden', ground = null, cliff = null, water = true, theme = 'farm') {
+  const F = FLORA[theme] || null;
   const S = new Sheet('island:' + ring + ':' + wild + ':' + seed, { capacity: 65536 });
   const P = new Sheet('plants:' + ring + ':' + wild + ':' + seed, { capacity: 8192, sway: { base: 0, amp: 2.4 } });
   const Tr = new Sheet('trees:' + ring + ':' + wild + ':' + seed, { capacity: 32768, sway: { base: 0, amp: 0.32 } });
@@ -323,7 +378,7 @@ function buildScenery(ring, wild, lots, seed = 'garden', ground = null, cliff = 
     for (let k = 0; k < n; k++) {
       const t = (k + rng.f()) / n, px = ax + (bx - ax) * t, pz = az + (bz - az) * t, l = Math.hypot(px, pz) || 1;
       const x = px - px / l * 0.9, z = pz - pz / l * 0.9;
-      if (!river.blocked(x, z, 0.55) && rng.chance(0.75) && !onBannerLawn(x, z, 0.45)) grassClump(P, x, z, 0.5 + rng.f() * 0.3, rng);
+      if (!river.blocked(x, z, 0.55) && rng.chance(F?.coast ?? 0.75) && !onBannerLawn(x, z, 0.45)) grassClump(P, x, z, 0.5 + rng.f() * 0.3, rng);
     }
   }
   // Ground kept for the river and the mills the garden may earn.
@@ -353,10 +408,11 @@ function buildScenery(ring, wild, lots, seed = 'garden', ground = null, cliff = 
       return null;
     };
     const trees = (n, kinds) => {
+      if (F?.n) n = Math.max(1, Math.round(n * F.n));
       for (let k = 0, made = 0; k < 90 && made < n; k++) {
         const s2 = r.range(0.85, 1.15), q = 1.3 * s2, at = spot(q, 1);
         if (!at) continue;
-        const kind = r.pick(kinds);
+        const kind = r.pick(F ? F.trees : kinds);
         tree(Tr, kind, at[0], at[1], s2, r);
         take(at[0], at[1], q, kind === 'pine' ? 1.3 * s2 : 0.5 * s2);
         made++;
@@ -370,13 +426,13 @@ function buildScenery(ring, wild, lots, seed = 'garden', ground = null, cliff = 
         bs.push(bush(at[0], at[1], rb));
         take(at[0], at[1], rb + 0.1, rb + 0.15);
       }
-      if (bs.length) S.addStatic(merge(bs), 'foliage');
+      if (bs.length) S.addStatic(merge(bs), F?.bush || 'foliage');
     };
     const meadowFlowers = (n, cols, hMin = 0.3, hMax = 0.6) => {
       for (let k = 0; k < n; k++) {
         const at = spot(0.15, 8);
         if (!at) continue;
-        const hex = r.pick(cols);
+        const hex = r.pick(F ? F.flowers : cols);
         for (let j = 0, m = 2 + r.int(4); j < m; j++) wildflower(P, at[0] + (r.f() - 0.5) * 0.8, at[1] + (r.f() - 0.5) * 0.8, r.range(hMin, hMax), hex, r);
       }
     };
@@ -436,7 +492,7 @@ function buildScenery(ring, wild, lots, seed = 'garden', ground = null, cliff = 
       if (c) { S.addStatic(box(0.7, 0.4, 0.5, { x: c[0], z: c[1] }), 'wood'); for (let k = 0; k < 5; k++) S.addStatic(ball(0.1, { x: c[0] - 0.2 + (k % 3) * 0.2, y: 0.45, z: c[1] - 0.08 + (k > 2 ? 0.16 : 0) }, 8, 6), 'red'); take(c[0], c[1], 0.6); }
       grass(8); meadowFlowers(3, ['#ffffff', '#f79cb3']);
     } else if (f === 'picnic') {
-      tree(Tr, 'round', x - 2.6, z - 2.4, 1.15, r); take(x - 2.6, z - 2.4, 1.5, 0.6);
+      tree(Tr, F ? r.pick(F.trees) : 'round', x - 2.6, z - 2.4, 1.15, r); take(x - 2.6, z - 2.4, 1.5, 0.6);
       picnic(S, x + 0.4, z + 0.4, r); taken.push([x + 0.4, z + 0.4, 1.6]); block(x + 0.95, z + 0.1, 0.45);
       bench(S, x + 3.0, z - 2.2, Math.PI / 2); take(x + 3.0, z - 2.2, 1.1);
       side();
@@ -585,4 +641,4 @@ function buildBridges(list, islands) {
 }
 
 
-export { GRASS, SQUARE_LAMPS, SQUARE_R, WILD_HEX, beehives, bench, boulder, buildBridges, buildCentre, buildScenery, bush, doghouse, fern, grassClump, lamp, mixHex, mushroom, picnic, pond, postbox, reed, shed, sideOf, teamSquare, tree, well, wildflower };
+export { GRASS, SQUARE_LAMPS, SQUARE_R, WILD_HEX, beehives, bench, boulder, buildBridges, buildCentre, buildScenery, FLORA, bush, doghouse, fern, grassClump, lamp, mixHex, mushroom, picnic, pond, postbox, reed, shed, sideOf, teamSquare, tree, well, wildflower };

@@ -68,14 +68,14 @@ class Island {
     this.I = I; this.ring = I.ring; this.wild = I.wild; this.half = I.half;
     const moved = this.ox !== I.ox || this.oz !== I.oz;
     this.ox = I.ox; this.oz = I.oz;
-    const key = I.ring + '|' + I.wild + '|' + (I.ground || '') + '|' + (I.cliff || '') + '|' + (I.river !== false) + '|' + I.lots.map(l => `${l.a},${l.b}:${l.kind}${l.pond ? 'p' : ''}${l.feature || ''}`).join(';');
+    const key = I.ring + '|' + I.wild + '|' + (I.ground || '') + '|' + (I.cliff || '') + '|' + (I.river !== false) + '|' + I.theme + '|' + I.lots.map(l => `${l.a},${l.b}:${l.kind}${l.pond ? 'p' : ''}${l.feature || ''}`).join(';');
     let fresh = false;
     if (key !== this.key) {
       if (this.scenery) {
         for (const k of ['main', 'plants', 'trees']) this.scenery[k].dispose();
         this.scenery.motion.dispose();
       }
-      this.scenery = buildScenery(I.ring, I.wild, I.lots, I.tid, I.ground, I.cliff, I.river !== false);
+      this.scenery = buildScenery(I.ring, I.wild, I.lots, I.tid, I.ground, I.cliff, I.river !== false, I.theme);
       for (const k of ['main', 'plants', 'trees']) this.garden.root.add(this.scenery[k].group);
       this.garden.root.add(this.scenery.motion.group);
       this.key = key; fresh = true;
