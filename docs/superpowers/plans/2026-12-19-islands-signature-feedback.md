@@ -178,7 +178,7 @@ Mục trong ngoặc là mã đề xuất ở các phần trên. Các chỗ user 
 | 15 | Rễ và dây leo treo dưới đáy đảo, thác rơi xuống mây (K) |
 | 16 | Hiệu ứng không khí theo chủ đề: tuyết, đom đóm, cánh hoa, sương (E) |
 | 17 | Đảo mini lạc giữa các đảo lớn |
-| 18 | Member tự tạo team khi workspace mới có 1 đảo |
+| 18 | ~~Member tự tạo team khi workspace mới có 1 đảo~~ (bỏ, 2026-12-20) |
 
 ### Cách giao việc dự kiến
 
