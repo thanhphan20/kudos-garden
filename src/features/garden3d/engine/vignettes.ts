@@ -168,9 +168,9 @@ const grown = (S, x, z, k) => {
 };
 
 /** Draws one vignette with its middle at (x, z), `k` times the size its builder was written for. */
-function buildVignette(kind, { S, P, Tr, block, lights = emptyLights() }, x, z, k = VIGNETTE_SCALE) {
+function buildVignette(kind, { S, P, Tr, block, lights = emptyLights() }, x, z, k = VIGNETTE_SCALE, kit = null) {
   const at = (u, v) => [x + (u + v) * H, z + (v - u) * H];
-  BUILD[kind]({
+  (kit?.scenes[kind] ?? BUILD[kind])({
     S: grown(S, x, z, k), P: grown(P, x, z, k), Tr: grown(Tr, x, z, k), x, z, at, lights, scale: k,
     block: (u, v, r) => block(...at(u * k, v * k), r * k),
     rng: new RNG(`vignette-art:${x},${z}`),

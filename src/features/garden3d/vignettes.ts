@@ -50,12 +50,12 @@ const byPosition = <T>(list: readonly T[], { a, b }: Lot) =>
  * Only bare lawn gets one: not plots, the square or the countryside, nor a lot
  * with a pond.
  */
-export function vignetteFor(lot: Lot): Vignette | Accent | null {
+export function vignetteFor(lot: Lot, names: readonly string[] = VIGNETTES): string | null {
   if (lot.kind !== "meadow" || lot.pond) return null;
   if (new RNG(hashStr(`vignette:${lot.a},${lot.b}`)).int(CALM) === 0) {
     return ACCENTS[Math.abs(lot.a + lot.b) % ACCENTS.length]!;
   }
-  return byPosition(VIGNETTES, lot);
+  return byPosition(names, lot);
 }
 
 // countryside props that already fill their lot
@@ -68,8 +68,8 @@ const NOT_BESIDE: Record<string, readonly Vignette[]> = {
 };
 
 /** The smaller scene beside a countryside lot's own prop, if it has room for one. */
-export function wildVignetteFor(lot: Lot): Vignette | null {
+export function wildVignetteFor(lot: Lot, names: readonly string[] = VIGNETTES): string | null {
   if (lot.kind !== "wild" || !lot.feature || LARGE.includes(lot.feature)) return null;
   const not = NOT_BESIDE[lot.feature] ?? [];
-  return byPosition(VIGNETTES.filter((v) => !not.includes(v)), lot);
+  return byPosition(names.filter((v) => !(not as readonly string[]).includes(v)), lot);
 }

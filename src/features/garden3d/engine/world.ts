@@ -110,11 +110,11 @@ class Island {
       this.isletKey = ik;
     }
     if (this.islets) this.place(this.islets);
-    const ck = I.colour + '|' + Math.min(I.thanks, 160);
+    const ck = I.colour + '|' + I.theme + '|' + Math.min(I.thanks, 160);
     let grew = false;
     if (ck !== this.centreKey) {
       if (this.centre) this.centre.dispose();
-      this.centre = buildCentre(I.colour, Math.min(I.thanks, 160), I.tid);
+      this.centre = buildCentre(I.colour, Math.min(I.thanks, 160), I.tid, I.theme);
       this.centre.setReveal(1);
       this.lift.add(this.centre.group);
       this.centreKey = ck; grew = true;

@@ -19,6 +19,7 @@ import { bannerLawn } from "../banner-lawn";
 import { buildField } from "./farm";
 import { ACCENTS, SIDE_SCALES, VIGNETTE_BASE_R, VIGNETTE_R, vignetteFor, wildVignetteFor } from "../vignettes";
 import { buildDressing, buildVignette } from "./vignettes";
+import { KITS } from "./themes/kits";
 import { emptyLights } from "./light-layout";
 import { buildPorchLight, buildWindow } from "./props";
 import { dryRiver, planRiver, TRACK_W, WATER_Y } from "../river";
@@ -151,9 +152,11 @@ function postbox(S, x, z) {
 
 // The team's tree, in the middle of the square: it grows with the thanks the team gets this month, a blossom in the
 // team's colour for each one, with lanterns in its branches and bunting from the lamps. Rebuilt when the count moves.
-function buildCentre(colour, thanks, seed) {
-  const T = new Sheet('centre:' + seed + ':' + thanks, { capacity: 8192, sway: { base: 0, amp: 0.2 } });
+function buildCentre(colour, thanks, seed, theme = 'farm') {
+  const T = new Sheet('centre:' + seed + ':' + theme + ':' + thanks, { capacity: 8192, sway: { base: 0, amp: 0.2 } });
   const rng = T.rng, g = 0.92 + 0.28 * Math.min(1, thanks / 60), hex = colour;
+  const own = KITS[theme]?.centre;
+  if (own) { T.glows = []; own(T, { colour, thanks, g, rng }); return T.finish(); }
   T.addStatic(merge([cyl(0.6 * g, 3.4 * g, {}, 12, 0.36 * g), cyl(0.95 * g, 0.45, {}, 12, 0.6 * g)]), 'bark');
   const limbs = [];
   for (let i = 0; i < 3; i++) { const a = i * 2.1 + 0.4; limbs.push(cyl(0.2 * g, 1.9 * g, { x: Math.cos(a) * 0.15, y: 2.7 * g, z: Math.sin(a) * 0.15, rz: 0.75, ry: a }, 8, 0.1 * g)); }
@@ -322,6 +325,7 @@ function picnic(S, x, z, rng) {
 
 // lots: [{ a, b, kind: 'plaza' | 'plot' | 'meadow' | 'wild', pond, feature }]
 function buildScenery(ring, wild, lots, seed = 'garden', ground = null, cliff = null, water = true, theme = 'farm') {
+  const kit = KITS[theme] ?? null, kitScenes = kit ? Object.keys(kit.scenes) : undefined;
   const F = FLORA[theme] || null;
   const S = new Sheet('island:' + ring + ':' + wild + ':' + seed, { capacity: 65536 });
   const P = new Sheet('plants:' + ring + ':' + wild + ':' + seed, { capacity: 8192, sway: { base: 0, amp: 2.4 } });
@@ -443,13 +447,13 @@ function buildScenery(ring, wild, lots, seed = 'garden', ground = null, cliff = 
     const grass = n => { for (let k = 0; k < n; k++) { const at = spot(0.2, 6); if (at) grassClump(P, at[0], at[1], 0.4 + r.f() * 0.3, r); } };
     // a smaller scene in a free corner beside a countryside lot's own prop, called once that prop has its place
     const side = () => {
-      const kind = wildVignetteFor(lot);
+      const kind = wildVignetteFor(lot, kitScenes);
       if (!kind) return;
       for (const k of SIDE_SCALES) for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
         // (a hair inside, or rounding puts the corner spot just outside what free() allows)
         const q = VIGNETTE_BASE_R * k, u = x + sx * (room - q - 0.01), v = z + sz * (room - q - 0.01);
         if (!free(u, v, q)) continue;
-        buildVignette(kind, { S, P, Tr, block, lights }, u, v, k);
+        buildVignette(kind, { S, P, Tr, block, lights }, u, v, k, kit);
         take(u, v, q, 0);
         return;
       }
@@ -457,9 +461,9 @@ function buildScenery(ring, wild, lots, seed = 'garden', ground = null, cliff = 
     if (lot.kind === 'meadow') {
       if (lot.pond) { pond(S, P, x + 0.4, z - 0.3, 2.5, 1.8, r, out); take(x + 0.4, z - 0.3, 2.85, 0); }
       // bare cells hold a scene, or on a calm one a small accent (see ../vignettes); the scatter goes round it
-      const scene = vignetteFor(lot), calm = ACCENTS.includes(scene);
-      if (scene) { buildVignette(scene, { S, P, Tr, block, lights }, x, z); take(x, z, calm ? 3 : VIGNETTE_R, 0); }
-      if (!calm) buildDressing({ S, P, take, lights }, x, z, new RNG('dressing:' + lot.a + ',' + lot.b));
+      const scene = vignetteFor(lot, kitScenes), calm = ACCENTS.includes(scene);
+      if (scene) { buildVignette(scene, { S, P, Tr, block, lights }, x, z, undefined, kit); take(x, z, calm ? 3 : VIGNETTE_R, 0); }
+      if (!calm && kit?.dressing !== false) buildDressing({ S, P, take, lights }, x, z, new RNG('dressing:' + lot.a + ',' + lot.b));
       // no room is left for trees round a whole scene
       if (!scene || calm) trees(lot.pond ? 1 : 1 + r.int(2), ['round', 'round', 'blossom', 'pine', 'fruit', 'birch', 'poplar']);
       bushes(2);
