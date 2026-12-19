@@ -76,14 +76,25 @@ it("keeps the lower banks under the lawn, however far they drift", () => {
     VIEW_F.clone().negate(),
   );
   for (const half of [15, 30, 60, 120]) {
-    const island = { ox: 0, oz: 0, half, exit: { x: half, z: -half / 2 } };
-    for (const bank of lowerClouds(island, 3 + half * 0.92) /* cliffDepth */) {
-      // The shape's top and sides, rocked and lifted as far as the drift goes.
-      const roll = Math.sin(BANK_DRIFT.roll) * Math.max(-min.x, max.x);
-      const up = (max.y + BANK_DRIFT.y) * bank.scale.y + roll * bank.scale.x;
-      const near = Math.max(-min.z, max.z) * bank.scale.z;
-      const top = new THREE.Vector3(0, up, near).applyMatrix4(facing).y;
-      expect(bank.center.y + top).toBeLessThan(0);
+    for (const hub of [false, true]) {
+      const island = {
+        ox: 0,
+        oz: 0,
+        half,
+        exit: { x: half, z: -half / 2 },
+        hub,
+      };
+      for (const bank of lowerClouds(
+        island,
+        3 + half * 0.92,
+      ) /* cliffDepth */) {
+        // The shape's top and sides, rocked and lifted as far as the drift goes.
+        const roll = Math.sin(BANK_DRIFT.roll) * Math.max(-min.x, max.x);
+        const up = (max.y + BANK_DRIFT.y) * bank.scale.y + roll * bank.scale.x;
+        const near = Math.max(-min.z, max.z) * bank.scale.z;
+        const top = new THREE.Vector3(0, up, near).applyMatrix4(facing).y;
+        expect(bank.center.y + top).toBeLessThan(0);
+      }
     }
   }
 });

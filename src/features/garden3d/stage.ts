@@ -220,8 +220,8 @@ export function createStage(
     synced = model;
     garden.sync(model, Date.now());
     placeBanner();
-    sky.place(Array.from(garden.islands.values(), ({ ox, oz, oy, scenery }) => ({
-      ox, oz, oy, half: scenery.river.half, exit: scenery.river.exit,
+    sky.place(Array.from(garden.islands, ([tid, { ox, oz, oy, scenery }]) => ({
+      ox, oz, oy, half: scenery.river.half, exit: scenery.river.exit, hub: tid === "main",
     })));
     syncAnimals();
     const bounds = garden.bounds();

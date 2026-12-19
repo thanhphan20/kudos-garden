@@ -65,6 +65,8 @@ export type SkyIsland = {
   oy?: number;
   half: number;
   exit: { x: number; z: number };
+  /** The main island, ringed with cloud round its rock. */
+  hub?: boolean;
 };
 export type LowerCloud = {
   center: THREE.Vector3;
@@ -95,23 +97,42 @@ const BANKS = [
  * test always puts the garden in front of it.
  */
 export function lowerClouds(
-  { ox, oz, oy = 0, half, exit }: SkyIsland,
+  { ox, oz, oy = 0, half, exit, hub }: SkyIsland,
   depth: number,
 ): LowerCloud[] {
+  // the hub sits in a ring of cloud round the lower half of its rock
+  const ring: LowerCloud[] = hub
+    ? Array.from({ length: 14 }, (_, i) => {
+        const a = (i / 14) * Math.PI * 2,
+          r = half * (0.82 + 0.08 * Math.sin(i * 2.3));
+        return {
+          center: new THREE.Vector3(
+            ox + Math.cos(a) * r,
+            oy - depth * (0.55 + 0.06 * Math.sin(i * 1.7)),
+            oz + Math.sin(a) * r,
+          ),
+          scale: new THREE.Vector3(0.24, 0.085, 0.14).multiplyScalar(half),
+          opacity: 0.85,
+          feather: 0.4,
+        };
+      })
+    : [];
   const anchors = {
     tip: new THREE.Vector3(ox + half * 0.14, oy - depth, oz + half * 0.17),
     fall: new THREE.Vector3(ox + exit.x, oy - depth, oz + exit.z),
   };
-  return BANKS.map(([anchor, [r, u, f], size, opacity, feather]) => ({
-    center: anchors[anchor]
-      .clone()
-      .addScaledVector(VIEW_R, r * half)
-      .addScaledVector(VIEW_U, u * half)
-      .addScaledVector(VIEW_F, f * half),
-    scale: new THREE.Vector3(...size).multiplyScalar(half),
-    opacity,
-    feather,
-  }));
+  return ring.concat(
+    BANKS.map(([anchor, [r, u, f], size, opacity, feather]) => ({
+      center: anchors[anchor]
+        .clone()
+        .addScaledVector(VIEW_R, r * half)
+        .addScaledVector(VIEW_U, u * half)
+        .addScaledVector(VIEW_F, f * half),
+      scale: new THREE.Vector3(...size).multiplyScalar(half),
+      opacity,
+      feather,
+    })),
+  );
 }
 
 export const SHOOT_DURATION = 0.95;
