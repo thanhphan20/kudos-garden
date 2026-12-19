@@ -218,11 +218,11 @@ export function createNight(scene: THREE.Scene) {
       for (const [x, y, z, scale] of lights.fires) addGlow(x, y + 0.47 * scale, z, 2.7 * scale, 2, 1);
       const random = new RNG(hashStr("fireflies"));
       // Water and the corral get their own cluster. Meadows use broader, sparser clusters.
-      for (const [x, z, radius] of lights.habitats) {
+      for (const [x, z, radius, y = 0] of lights.habitats) {
         const count = radius < 4 ? 10 : 6;
         for (let i = 0; i < count; i++) {
           const angle = random.f() * Math.PI * 2, r = Math.sqrt(random.f()) * radius;
-          addGlow(x + Math.cos(angle) * r, 0.55 + random.f() * 1.45, z + Math.sin(angle) * r, 0.53, 3, 1, random.f());
+          addGlow(x + Math.cos(angle) * r, y + 0.55 + random.f() * 1.45, z + Math.sin(angle) * r, 0.53, 3, 1, random.f());
         }
       }
       setInstances(glows, kinds.length, { iAt: [at, 4], iStyle: [styles, 2], iKind: [kinds, 1] });
@@ -237,7 +237,7 @@ export function createNight(scene: THREE.Scene) {
       for (const [x, y, z, w, d, k, angle = 0] of lights.reflections) addSurface(x, y, z, w, d, k, angle, 2);
       for (const [x, y, z, w, h] of lights.panes) addSurface(x, y, z, w, h, 0.58, 0, 3);
       setInstances(surfaces, surfaceAt.length / 4, { iAt: [surfaceAt, 4], iStyle: [surfaceStyles, 4] });
-      setInstances(posts, lights.posts.length, { iAt: [lights.posts.flatMap(([x, z, scale = 1]) => [x, 0.015, z, scale]), 4] });
+      setInstances(posts, lights.posts.length, { iAt: [lights.posts.flatMap(([x, z, scale = 1, y = 0]) => [x, y + 0.015, z, scale]), 4] });
       setInstances(fires, lights.fires.length, { iAt: [lights.fires.flat(), 4] });
     },
     show() {

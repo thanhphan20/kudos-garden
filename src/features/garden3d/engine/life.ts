@@ -54,7 +54,7 @@ class Life {
     const from = this.heads.filter(h => h.petal && h.petal !== 'white' && h.petal !== 'cream');
     if (!from.length) return;
     const h = from[(Math.random() * from.length) | 0];
-    this.petals.push({ p: [h.p[0], h.p[1] + h.r * 0.2, h.p[2]], age: 0, ph: Math.random() * 6, col: rgb(FLOWER_HEX[h.petal] || '#f79cb3'), seed: Math.random() * 1000, down: 0 });
+    this.petals.push({ p: [h.p[0], h.p[1] + h.r * 0.2, h.p[2]], floor: (h.ground || 0) + 0.06, age: 0, ph: Math.random() * 6, col: rgb(FLOWER_HEX[h.petal] || '#f79cb3'), seed: Math.random() * 1000, down: 0 });
   }
 
   update(dt, t, calm) {
@@ -99,7 +99,7 @@ class Life {
           const k = Math.min(1, q.age);
           q.p[0] += (R.x * 0.7 + Math.sin(q.age * 1.3 + q.ph) * 0.15) * dt * k; q.p[2] += (R.z * 0.7 + Math.cos(q.age * 1.1 + q.ph) * 0.15) * dt * k;
           q.p[1] += (-0.16 + Math.sin(q.age * 2.2 + q.ph) * 0.22) * dt;
-          if (q.p[1] <= 0.06) { q.p[1] = 0.06; q.down = q.age; }
+          if (q.p[1] <= q.floor) { q.p[1] = q.floor; q.down = q.age; }
         }
         const a = q.down ? q.ph : step * 4 + q.ph, fade = q.down ? clamp(1 - (q.age - q.down) / 6, 0, 1) : 1;
         if (fade <= 0) continue;
@@ -119,11 +119,11 @@ class Life {
         const a = hash2(beat, i, 12) * Math.PI * 2, d = h.r * (0.6 + hash2(beat, i, 13) * 0.6);
         twinkle(at(h.p, Math.cos(a) * d, Math.sin(a) * d * 0.8 + h.r * 0.2), 0.07, i * 7.1, h.golden ? [1, 0.95, 0.7] : [1, 1, 1]);
       });
-      this.spots.forEach(([x, z], i) => {
+      this.spots.forEach(([x, z, y = 0], i) => {
         for (let j = 0; j < 4; j++) {
           if (hash2(beat, i * 9 + j, 14) > 0.6) continue;
           const a = hash2(beat, i * 9 + j, 15) * Math.PI * 2, d = 0.4 + hash2(beat, i * 9 + j, 16) * 1.6;
-          twinkle([x + Math.cos(a) * d, 0.5 + hash2(beat, i * 9 + j, 17) * 1.4, z + Math.sin(a) * d], 0.08, i * 13 + j, [1, 0.97, 0.8]);
+          twinkle([x + Math.cos(a) * d, y + 0.5 + hash2(beat, i * 9 + j, 17) * 1.4, z + Math.sin(a) * d], 0.08, i * 13 + j, [1, 0.97, 0.8]);
         }
       });
     }
@@ -162,6 +162,8 @@ class Life {
   walk(dt) {
     for (const p of this.people.values()) {
       const m = p.mesh;
+      // on the island they are on, which stands at its own height and bobs
+      if (this.heightAt) m.position.y = this.heightAt(m.position.x, m.position.z);
       while (p.route.length > 1 && Math.hypot(p.route[0][0] - m.position.x, p.route[0][1] - m.position.z) < 0.08) p.route.shift();
       const next = p.route[0] || p.goal;
       const dx = next[0] - m.position.x, dz = next[1] - m.position.z, d = Math.hypot(dx, dz);

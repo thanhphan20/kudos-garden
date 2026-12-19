@@ -96,7 +96,7 @@ export class Population {
   }
 }
 
-function bee(pop: Population, rnd: RNG, home: Point, flowers: FlowerPlots, ox: number, oz: number) {
+function bee(pop: Population, rnd: RNG, home: Point, flowers: FlowerPlots, ox: number, oz: number, oy: number) {
   const body = pop.body("bee", beeBody);
   const wings = [-1, 1].map((side) => {
     const part = pop.part(body, `wing:${side}`, () => wing(side, true));
@@ -135,7 +135,7 @@ function bee(pop: Population, rnd: RNG, home: Point, flowers: FlowerPlots, ox: n
           duration = 2;
           return;
         }
-        fly(new THREE.Vector3(bloom[0] - ox, bloom[1] + 0.23, bloom[2] - oz), "outbound");
+        fly(new THREE.Vector3(bloom[0] - ox, bloom[1] - oy + 0.23, bloom[2] - oz), "outbound");
       }
       if (phase === "outbound" || phase === "inbound") {
         const u = Math.min(1, elapsed / duration);
@@ -445,6 +445,7 @@ export class GardenAnimals {
       nav: Nav;
       ox: number;
       oz: number;
+      oy: number;
       habitat: Habitat;
       fences: Point[];
       plots: IslandModel["plots"];
@@ -459,7 +460,7 @@ export class GardenAnimals {
 
   sync(
     model: { islands: IslandModel[] },
-    sources: Map<string, { scenery: Scenery; nav: Nav; centre?: { solidMesh?: THREE.Mesh } | null }>,
+    sources: Map<string, { scenery: Scenery; nav: Nav; lift?: THREE.Group; centre?: { solidMesh?: THREE.Mesh } | null }>,
     heads: Map<string, Point[]>,
   ) {
     for (const [tid, site] of this.islands) {
@@ -471,14 +472,15 @@ export class GardenAnimals {
         source.scenery === site.scenery &&
         source.nav === site.nav &&
         island.ox === site.ox &&
-        island.oz === site.oz
+        island.oz === site.oz &&
+        island.oy === site.oy
       )
         continue;
       for (const pop of site.population.values()) pop.dispose();
       this.islands.delete(tid);
     }
     for (const island of model.islands) {
-      const { tid, ox, oz } = island;
+      const { tid, ox, oz, oy } = island;
       const seed = `island:${island.ring}:${island.wild}:${tid}`;
       const counts = spawnCounts(seed);
       const source = sources.get(tid);
@@ -492,6 +494,7 @@ export class GardenAnimals {
           nav,
           ox,
           oz,
+          oy,
           habitat: findHabitats(island, scenery, nav),
           fences,
           plots: island.plots,
@@ -539,7 +542,8 @@ export class GardenAnimals {
           continue;
         }
         if (existing) continue;
-        const pop = new Population(this.root, count, species === "koi");
+        // on the island's lift, so they keep to its height and bob with it
+        const pop = new Population(source.lift ?? this.root, count, species === "koi");
         pop.group.position.set(ox, 0, oz);
         const rnd = new RNG(hashStr(`${seed}:${species}`));
         const taken = new Set<Point>();
@@ -548,7 +552,7 @@ export class GardenAnimals {
           const water = habitat.ponds[habitatIndex];
           switch (species) {
             case "bees":
-              if (habitat.hives.length) bee(pop, rnd, habitat.hives[i % habitat.hives.length]!, flowers, ox, oz);
+              if (habitat.hives.length) bee(pop, rnd, habitat.hives[i % habitat.hives.length]!, flowers, ox, oz, oy);
               break;
             case "birds": {
               const perch =

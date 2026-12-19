@@ -61,7 +61,8 @@ type ViewHandle = {
 type GardenHandle = {
   root: THREE.Group;
   islands: Map<string, {
-    ox: number; oz: number;
+    ox: number; oz: number; oy: number;
+    lift: THREE.Group;
     scenery: Scenery & { motion: { dispose(): void }; river: RiverPlan };
     nav: Nav; centre?: { solidMesh?: THREE.Mesh } | null;
   }>;
@@ -219,8 +220,8 @@ export function createStage(
     synced = model;
     garden.sync(model, Date.now());
     placeBanner();
-    sky.place(Array.from(garden.islands.values(), ({ ox, oz, scenery }) => ({
-      ox, oz, half: scenery.river.half, exit: scenery.river.exit,
+    sky.place(Array.from(garden.islands.values(), ({ ox, oz, oy, scenery }) => ({
+      ox, oz, oy, half: scenery.river.half, exit: scenery.river.exit,
     })));
     syncAnimals();
     const bounds = garden.bounds();

@@ -223,6 +223,7 @@ function buildTeam(team: Team, received: Map<string, ReceivedFlower[]>, month: s
     wild,
     ox: 0,
     oz: 0,
+    oy: 0,
     half: islandHalf(ring),
   };
   return { island, plots, flowers };

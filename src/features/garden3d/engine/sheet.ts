@@ -190,9 +190,10 @@ U.uPoke = { value: new THREE.Vector4(0, 0, -99, 0) };       // x, z, when (on th
 const SWAY_GLSL = `
 uniform float uWind;
 uniform vec4 uPoke;
-uniform vec2 uSwayK;                  // the ground under this sheet (world y), how far it bends
+uniform vec2 uSwayK;                  // the ground under this sheet (its own y), how far it bends
 vec3 swayAt(vec3 w){
-  float h = max(0.0, w.y - uSwayK.x);
+  // measured from the sheet's own height: its island may stand higher or lower, and bob
+  float h = max(0.0, w.y - modelMatrix[3].y - uSwayK.x);
   if (h <= 0.0 || uWind <= 0.0) return w;
   float k = h * h / (h + 0.5) * uSwayK.y;
   float t = floor(uTime * 15.0) / 15.0;

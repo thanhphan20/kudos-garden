@@ -61,6 +61,8 @@ export function cloudWrap(distance: number) {
 export type SkyIsland = {
   ox: number;
   oz: number;
+  /** The island's height (see layoutIslands); 0 if left out. */
+  oy?: number;
   half: number;
   exit: { x: number; z: number };
 };
@@ -89,16 +91,16 @@ const BANKS = [
 
 /**
  * The sparse cloud layer under an island whose rock reaches `depth` down.
- * Every bank stays below the lawn (y = 0), so in this downward view the depth
+ * Every bank stays below the lawn (y = oy), so in this downward view the depth
  * test always puts the garden in front of it.
  */
 export function lowerClouds(
-  { ox, oz, half, exit }: SkyIsland,
+  { ox, oz, oy = 0, half, exit }: SkyIsland,
   depth: number,
 ): LowerCloud[] {
   const anchors = {
-    tip: new THREE.Vector3(ox + half * 0.14, -depth, oz + half * 0.17),
-    fall: new THREE.Vector3(ox + exit.x, -depth, oz + exit.z),
+    tip: new THREE.Vector3(ox + half * 0.14, oy - depth, oz + half * 0.17),
+    fall: new THREE.Vector3(ox + exit.x, oy - depth, oz + exit.z),
   };
   return BANKS.map(([anchor, [r, u, f], size, opacity, feather]) => ({
     center: anchors[anchor]

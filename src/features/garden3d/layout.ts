@@ -132,6 +132,9 @@ export const GAP = 12;
 const STRAY_R = 0.25;
 const STRAY_ANGLE = (12 * Math.PI) / 180;
 const unit = (salt: string, seed: string) => new RNG(salt + seed).f();
+/** The others stand between 8 m below and 10 m above the main island's lawn. */
+export const ISLAND_LOW = -8;
+export const ISLAND_HIGH = 10;
 
 /**
  * Where each island stands. The first (the main one) is at the origin; the others sit round a ring round it,
@@ -139,10 +142,13 @@ const unit = (salt: string, seed: string) => new RNG(salt + seed).f();
  * `seed` strays a little from the even ring, always the same way for the same seed, so the cluster looks
  * natural. The ring is the smallest that keeps every pair of slabs (squares of half-side `half`, as
  * islandHalf gives) GAP apart.
+ *
+ * Each of the others also stands higher or lower (oy): mostly by how far into the picture it is, so the
+ * ones in front sit low and the ones behind high and they hide each other less, plus a little of its seed.
  */
-export function layoutIslands(halves: readonly number[], seeds: readonly string[] = []): { ox: number; oz: number }[] {
+export function layoutIslands(halves: readonly number[], seeds: readonly string[] = []): { ox: number; oz: number; oy: number }[] {
   const others = halves.length - 1;
-  if (others <= 0) return halves.map(() => ({ ox: 0, oz: 0 }));
+  if (others <= 0) return halves.map(() => ({ ox: 0, oz: 0, oy: 0 }));
   // the direction and reach of each of the others, and the origin for the main island
   const point = (i: number) => {
     if (i === 0) return [0, 0] as const;
@@ -162,9 +168,14 @@ export function layoutIslands(halves: readonly number[], seeds: readonly string[
       radius = Math.max(radius, (halves[i]! + halves[j]! + GAP) / apart);
     }
   }
+  const mid = (ISLAND_HIGH + ISLAND_LOW) / 2, swing = (ISLAND_HIGH - ISLAND_LOW) / 2;
   return halves.map((_, i) => {
     const [x, z] = point(i);
+    // into the picture is -x and -z (see VIEW_F)
+    const far = -(x + z) * Math.SQRT1_2;
+    const jitter = seeds[i] === undefined ? 0 : unit("height:", seeds[i]) * 2 - 1;
+    const oy = i === 0 ? 0 : mid + swing * Math.max(-1, Math.min(1, 0.6 * far + 0.4 * jitter));
     // + 0 turns a -0 into 0
-    return { ox: x * radius + 0, oz: z * radius + 0 };
+    return { ox: x * radius + 0, oz: z * radius + 0, oy: oy + 0 };
   });
 }
