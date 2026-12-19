@@ -186,3 +186,24 @@ Mục trong ngoặc là mã đề xuất ở các phần trên. Các chỗ user 
 - P2: task 6, 7, 8, 9 mỗi task 1 worker, chạy song song. Task 6 và 8 cùng đụng `river-island.ts`, nên task 8 làm sau task 6.
 - P3: làm tuần tự 10 → 11, vì cả hai đụng vị trí đảo. Task 12 và 13 chạy song song với nhau.
 - Mỗi đợt xong thì merge, chạy test, typecheck và lint, chụp ảnh 7 đảo trên workspace `garden`, rồi push thẳng lên `main`.
+
+---
+
+## 9. Đảo trung tâm chưa có concept riêng (user hỏi 2026-12-19)
+
+Hiện trạng: "đảo trung tâm" chỉ là đảo được tạo sớm nhất (tid `main`), chủ đề nông trại. Thứ duy nhất làm nó khác là mọi cầu đều nối về nó và nó có sông với thác. Nó không có kích thước, độ cao hay công trình nào báo hiệu "đây là trung tâm".
+
+### Đề xuất: đảo Quảng trường chung (Hub), không thuộc team nào
+
+| # | Ý tưởng | Ghi chú |
+|---|---|---|
+| L | **Cây Kudos khổng lồ** ở giữa: tán to dần theo tổng số lời cảm ơn của cả workspace, ra hoa với màu của các team | Thấy được từ xa, là "ngọn hải đăng" của cả vườn |
+| M | **Cổng cầu**: mỗi cầu chạm đảo trung tâm qua một cổng mang màu và emoji của đảo bên kia | Biến đảo thành nút giao, nhìn là hiểu |
+| N | **To hơn và cao hơn** các đảo khác, viền vách đá màu vàng hoặc đá trắng, thác nước rơi ra nhiều phía | Cần phối hợp với task 10 (độ cao: đảo chính y=0 thì các đảo khác thấp hơn một chút) |
+| O | **Bảng tin chung**: banner hoặc tháp chuông hiện số kudos của cả workspace trong tuần | Có thể gom với L |
+
+Hai hướng về dữ liệu:
+- (a) Giữ nguyên: đảo `main` vẫn là đảo của team đầu tiên, chỉ thêm L, M, N lên trên. Ít việc, không cần migration.
+- (b) Tách hẳn: đảo Hub không có plot của ai, team nào cũng có đảo riêng. Cần đổi model và có thể cần migration.
+
+Feedback (chọn ý nào, hướng a hay b):
