@@ -17,7 +17,8 @@ import { bannerLawn } from "../banner-lawn";
 import { buildDecor } from "./decor";
 import { SQUARE_R, buildBridges, buildCentre, buildScenery } from "./scenery";
 import { Life } from "./life";
-import { buildIslets } from "./islets";
+import { buildIslets, buildLostIslets } from "./islets";
+import { planLostIslets } from "./islets-plan";
 import { buildAtmosphere } from "./atmosphere";
 import { buildHubMotion, buildWorldTree, centrePlan } from "./hub";
 import { Critters, NavGrid } from "./critters";
@@ -251,6 +252,7 @@ class Garden {
     this.intro = null;
     this.lastStage = 0;
     this.model = null;
+    this.lostIslets = null; this.lostIsletsKey = '';
     this.flowersByPlot = new Map();
     // the outline around the plot under the pointer (or with keyboard focus), around the open one, and the
     // ring around a flower picked from the list: a firm line that keeps at least 3 px at every zoom
@@ -333,6 +335,14 @@ class Garden {
       seen.add(I.tid);
     }
     for (const [tid, isl] of this.islands) if (!seen.has(tid)) { isl.dispose(); this.islands.delete(tid); }
+    const lostKey = model.islands.map(I => `${I.tid}:${I.ox},${I.oz},${I.oy},${I.half}`).sort().join('|') + '@'
+      + model.bridges.map(b => `${b.a}:${b.b}`).sort().join('|');
+    if (lostKey !== this.lostIsletsKey) {
+      this.lostIslets?.dispose();
+      this.lostIslets = buildLostIslets(planLostIslets(model.islands, model.bridges), lostKey);
+      if (this.lostIslets) this.root.add(this.lostIslets.group);
+      this.lostIsletsKey = lostKey;
+    }
     // a bridge from the main island to each other one, in the look of the island it leads to, with a gate on main
     const bkey = model.bridges.map(b => `${b.a}|${b.b}`).join(';') + '@' + model.islands.map(I => I.tid + ':' + I.ox + ',' + I.oz + ',' + I.oy + I.colour + I.theme + I.wild).join(';');
     if (bkey !== this.bridgeKey) {
@@ -474,6 +484,8 @@ class Garden {
       isl.cull(onScreen, focused);
       isl.batchPlotDetails(onScreen && !this.intro && (!focused || view.ppm < islandFit * 0.98));
     }
+    if (this.lostIslets) this.lostIslets.group.visible = this.lostIslets.positions.some(([x, y, z, w]) =>
+      frustum.intersectsSphere(new THREE.Sphere(new THREE.Vector3(x, y, z), w * 1.6 + 3)));
   }
 
   update(dt, t, now, view) {
@@ -509,6 +521,7 @@ class Garden {
     this.life.walk(dt);
     const show = !this.intro || this.intro.t > 1.0;
     for (const isl of this.islands.values()) { isl.critters.visible = show && isl.live; isl.critters.update(dt, t, !state.calm); isl.decor?.update(dt, t, state.calm); isl.scenery.motion.update(state.calm ? 0 : dt); isl.islets?.update(t, state.calm); isl.atmosphere?.update(dt, state.calm); isl.hub?.update(state.calm ? 0 : dt); }
+    this.lostIslets?.update(t, state.calm);
     this.drawOutlines();
   }
 

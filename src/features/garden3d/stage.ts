@@ -60,6 +60,7 @@ type ViewHandle = {
 };
 type GardenHandle = {
   root: THREE.Group;
+  lostIslets?: { dispose(): void } | null;
   islands: Map<string, {
     ox: number; oz: number; oy: number;
     lift: THREE.Group;
@@ -547,6 +548,7 @@ export function createStage(
       animals.dispose();
       night.dispose();
       sky.dispose();
+      garden.lostIslets?.dispose();
       for (const { scenery } of garden.islands.values()) scenery.motion.dispose();
       scene.traverse((object) => {
         const mesh = object as THREE.Mesh;
