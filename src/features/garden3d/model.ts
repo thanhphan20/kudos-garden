@@ -257,23 +257,13 @@ export function buildModel(
   );
   const drawn = built.map(({ island }, i) => Object.assign(island, offsets[i]!));
 
-  // A hub: each other island has one bridge to the main one, as sturdy as all its thank-yous with other islands
-  // (both ways, whether or not the flower is valid). An island with none still hangs on a rope bridge.
-  const teamOf = new Map<string, string>();
-  for (const team of teams) for (const member of team.members) teamOf.set(member.id, team.tid);
-  const thanks = new Map(drawn.filter((island) => island.tid !== TEAM.tid).map((island) => [island.tid, 0]));
-  for (const row of kudos) {
-    const from = teamOf.get(row.from_member), to = teamOf.get(row.to_member);
-    if (!from || !to || from === to) continue;
-    for (const tid of [from, to]) if (thanks.has(tid)) thanks.set(tid, thanks.get(tid)! + 1);
-  }
-
   const plots = built.flatMap(({ plots }) => plots);
   const flowers = built.flatMap(({ flowers }) => flowers);
   return {
     islands: drawn,
     isle: new Map(drawn.map((island) => [island.tid, island])),
-    bridges: [...thanks].map(([b, n]) => ({ a: TEAM.tid, b, n })),
+    // a hub: each other island has one bridge to the main one
+    bridges: drawn.filter((island) => island.tid !== TEAM.tid).map((island) => ({ a: TEAM.tid, b: island.tid })),
     plots,
     flowers,
     flowerById: new Map(flowers.map((f) => [f.id, f])),

@@ -2,13 +2,15 @@
 // @ts-nocheck
 // Ported from docs/reference/kudos-garden.html, lines 4927-5408.
 import * as THREE from "three";
-import { col, rgb } from "./palette";
+import { col, deep, rgb } from "./palette";
 import { bridgeDeck, bridgeShear } from "./bridge-lean";
 import { RNG } from "./rng";
-import { VIEW_R, VIEW_U } from "./shared";
+import { VIEW_F, VIEW_R, VIEW_U } from "./shared";
 import { colored, registerStyles } from "./styles";
-import { LEAF_GREEN, STEM_GREEN, ball, box, boxC, clamp, cone, cyl, gable, hash2, merge, slabShape } from "./kit";
+import { LEAF_GREEN, STEM_GREEN, ball, box, boxC, clamp, cone, cyl, gable, hash2, merge, slabShape, tf } from "./kit";
 import { Sheet } from "./sheet";
+import { SIGN_LAYER } from "./signs";
+import { THEMES } from "../themes";
 import { cap } from "./print";
 import { drawFlower } from "./flowers";
 import { LOT, PATH_W, lotCentre } from "./plot";
@@ -599,49 +601,184 @@ registerStyles({
 });
 
 // ------------------------------------------------------------------------------------------ bridges
-// A plank-and-rope bridge from one island's shore to its neighbour's, sagging over the water between, for teams
-// whose people have thanked each other. With more thanks between them it gets bunting in both teams' colours,
-// and then lanterns on its posts.
-/** A bridge's tier from its thank-yous: rope, then wood with bunting, then festive with lanterns. */
-export const bridgeTier = n => n >= 25 ? 2 : n >= 10 ? 1 : 0;
-// Each bridge is its own sheet, so it can lean as the islands at its ends bob.
+// A bridge from the main island's shore to each other island's, over the water between, in the look of the island
+// it leads to; where it lands on the main island, a gate with that island's colour and emoji. Neither grows with
+// kudos. Each look: deck, the plank style (w: plank length along the bridge); post, a style or 'tint' (the island's
+// colour); rail, [colour, width] of a solid handrail (else rope with hangers); arch, a rise instead of a sag;
+// ribbons, bunting colours; ring, a life ring; vines, along the rails; gate, its gate (see gate()).
+const iceDeck = colored('#cfe6f5', '#7397c0', { plain: true, cover: 0.72 });
+const bamboo = colored('#c9b26a', '#6f6330', { plain: true });
+const sandPlank = colored('#e4c58f', '#9c7a4f', { fill: { angle: 'along', angleJit: 2, spacing: 0.16, dash: 6, gap: 0.12, skip: 0.15, pressure: 0.4 } });
+const clayArch = colored('#e0a56a', '#9c4f33');
+const WOOD_BRIDGE = { deck: 'plank', post: 'tint', gate: 'wood' };
+const BRIDGE_LOOK = {
+  farm: WOOD_BRIDGE, orchard: WOOD_BRIDGE, fairy: WOOD_BRIDGE, lake: WOOD_BRIDGE, meadow: WOOD_BRIDGE, camp: WOOD_BRIDGE,
+  snow: { deck: iceDeck, w: 0.5, post: 'mist', rail: ['#eef5fb', 0.12], gate: 'ice' },
+  tropical: { deck: bamboo, w: 0.17, post: bamboo, gate: 'palm' },
+  oasis: { deck: sandPlank, post: 'kraft', ribbons: ['#d9623b', '#efd58a', '#4d9a7c'], gate: 'clay' },
+  zen: { deck: 'red', post: 'red', rail: ['#cf3f2f', 0.1], arch: true, gate: 'torii' },
+  lighthouse: { deck: 'plank', post: 'wood', ring: true, gate: 'lantern' },
+  greenhouse: { deck: 'plank', post: 'graphite', rail: ['#2b2a27', 0.06], vines: true, gate: 'vine' },
+};
+const GATE_H = 2.3, GATE_W = 0.95;
+// a half ring across the way (x, z), its feet GATE_W either side, standing at y
+const arch = (x, y, z, ry, tube) => tf(new THREE.TorusGeometry(GATE_W, tube, 6, 16, Math.PI), { x, y, z, ry: ry + Math.PI / 2 });
+// A gate across the way into a bridge at (x, z) on the main island, facing along it (ry, across n). Returns where
+// its sign hangs from.
+function gate(G, kind, x, z, ry, nx, nz, tint) {
+  const H = GATE_H, posts = s => [x + nx * s * GATE_W, z + nz * s * GATE_W], two = f => merge([-1, 1].map(s => f(...posts(s), s)));
+  const bar = (y, w, h, l, style) => G.addStatic(boxC(w, h, l, { x, y, z, ry }), style);
+  if (kind === 'ice') {
+    G.addStatic(two((px, pz) => cyl(0.14, H, { x: px, z: pz }, 8, 0.11)), 'mist');
+    G.addStatic(two((px, pz) => ball(0.2, { x: px, y: H + 0.12, z: pz, sy: 0.6 }, 9, 6)), 'card');
+    bar(H - 0.1, 0.16, 0.16, 2.3, 'mist'); bar(H + 0.02, 0.24, 0.1, 2.45, 'card');
+    return H - 0.18;
+  }
+  if (kind === 'palm') {
+    G.addStatic(two((px, pz) => cyl(0.14, H + 0.3, { x: px, z: pz }, 7, 0.09)), 'kraft');
+    G.addStatic(two((px, pz, s) => merge(Array.from({ length: 5 }, (_, i) => { const a = i / 5 * 6.28 + s; return ball(0.45, { x: px + Math.cos(a) * 0.4, y: H + 0.3, z: pz + Math.sin(a) * 0.4, sx: 0.6, sy: 0.07, sz: 0.18, ry: -a, rz: -0.35 }, 8, 4); }))), 'leaf');
+    bar(H - 0.15, 0.12, 0.12, 2.1, bamboo);
+    return H - 0.21;
+  }
+  if (kind === 'clay') {
+    G.addStatic(two((px, pz) => box(0.3, H * 0.7, 0.3, { x: px, z: pz, ry })), clayArch);
+    G.addStatic(arch(x, H * 0.7, z, ry, 0.15), clayArch);
+    return H * 0.7 + GATE_W - 0.16;
+  }
+  if (kind === 'torii') {
+    G.addStatic(two((px, pz) => cyl(0.11, H, { x: px, z: pz }, 8, 0.09)), 'red');
+    bar(H + 0.08, 0.22, 0.12, 2.75, 'graphite'); bar(H - 0.04, 0.16, 0.12, 2.45, 'red'); bar(H - 0.95, 0.12, 0.1, 2.15, 'red');
+    return H - 0.1;
+  }
+  if (kind === 'vine') {
+    G.addStatic(two((px, pz) => cyl(0.06, H * 0.65, { x: px, z: pz }, 6)), 'graphite');
+    G.addStatic(arch(x, H * 0.65, z, ry, 0.05), 'graphite');
+    const leaves = [];
+    for (let i = 0; i <= 12; i++) { const a = i / 12 * Math.PI, s = Math.cos(a) * GATE_W, y = H * 0.65 + Math.sin(a) * GATE_W; leaves.push(ball(0.13, { x: x + nx * s, y, z: z + nz * s, sy: 0.6, ry: i }, 7, 5)); }
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) leaves.push(ball(0.12, { x: x + nx * s * GATE_W, y: 0.3 + i * 0.35, z: z + nz * s * GATE_W, sy: 0.6, ry: i }, 7, 5));
+    G.addStatic(merge(leaves), 'leaf');
+    return H * 0.65 + GATE_W - 0.06;
+  }
+  const post = kind === 'lantern' ? 'wood' : tint;
+  G.addStatic(two((px, pz) => cyl(0.1, H, { x: px, z: pz }, 7)), post);
+  bar(H - 0.12, 0.14, 0.14, 2.3, post);
+  if (kind === 'lantern') {
+    // a storm lantern hanging from the crossbar, by the right-hand post
+    const [lx, lz] = [x + nx * 0.65, z + nz * 0.65];
+    G.addStatic(merge([cyl(0.1, 0.06, { x: lx, y: H - 0.33, z: lz }, 8), cyl(0.1, 0.05, { x: lx, y: H - 0.66, z: lz }, 8)]), 'graphite');
+    G.addStatic(cyl(0.08, 0.27, { x: lx, y: H - 0.61, z: lz }, 8), 'butter');
+  }
+  return H - 0.2;
+}
+
+// The destinations' emoji, one atlas and one mesh for every gate: quads facing the viewer.
+function gateEmoji(G, signs) {
+  const cell = 64, canvas = document.createElement('canvas');
+  canvas.width = cell * signs.length; canvas.height = cell;
+  const g = canvas.getContext('2d');
+  g.font = `${cell * 0.8}px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif`;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  const pos = [], uv = [], index = [], r = 0.22;
+  signs.forEach(({ emoji, p }, i) => {
+    g.fillText(emoji, cell * (i + 0.5), cell * 0.54);
+    const c = [p[0] - VIEW_F.x * 0.06, p[1] - VIEW_F.y * 0.06, p[2] - VIEW_F.z * 0.06];
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      pos.push(c[0] + (VIEW_R.x * a + VIEW_U.x * b) * r, c[1] + (VIEW_R.y * a + VIEW_U.y * b) * r, c[2] + (VIEW_R.z * a + VIEW_U.z * b) * r);
+      uv.push((i + (a + 1) / 2) / signs.length, (b + 1) / 2);
+    }
+    index.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+  });
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.NoColorSpace;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(index);
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.layers.set(SIGN_LAYER);
+  mesh.renderOrder = 1;
+  G.group.add(mesh);
+  G.own.push(geo, mat, tex);
+}
+
+// Each bridge is its own sheet, so it can lean as the islands at its ends bob; the gates are one sheet on the main
+// island's lift.
 function buildBridges(list, islands) {
   const group = new THREE.Group(), spans = [];
   const rope = rgb('#7a5a3a');
+  const main = islands.get('main'), G = main && new Sheet('gates', { capacity: 2048 }), signs = [];
   for (const b of list) {
     const A = islands.get(b.a), B = islands.get(b.b);
     if (!A || !B || !A.scenery || !B.scenery) continue;
-    const S = new Sheet('bridge:' + b.a + b.b + b.n, { capacity: 4096 });
+    const theme = B.I?.theme || 'farm', look = BRIDGE_LOOK[theme] || WOOD_BRIDGE, colour = B.I?.colour || THEMES[theme].colour;
+    const tint = colored(colour, deep(colour, 0.55)), style = s => s === 'tint' ? tint : s;
+    const S = new Sheet('bridge:' + b.a + b.b + theme, { capacity: 4096 });
     const dx = B.ox - A.ox, dz = B.oz - A.oz, L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L;
     // where each shore is, along the line between the islands
     const shore = (I, sx, sz) => { let t = I.half * 0.5; while (t < I.half * 1.6 && I.scenery.inside(sx * t, sz * t, 0.3)) t += 0.25; return t - 0.9; };
     const ta = shore(A, ux, uz), tb = shore(B, -ux, -uz);
     const P0 = [A.ox + ux * ta, A.oz + uz * ta], P1 = [B.ox - ux * tb, B.oz - uz * tb];
     const span = Math.hypot(P1[0] - P0[0], P1[1] - P0[1]), nx = -uz, nz = ux, ry = Math.atan2(-uz, ux);
-    const sag = Math.min(1.6, span * 0.055), deck = bridgeDeck(A.oy || 0, B.oy || 0, sag);
+    const sag = Math.min(1.6, span * 0.055), deck = bridgeDeck(A.oy || 0, B.oy || 0, look.arch ? -sag : sag);
     const at = (t, side, up) => [P0[0] + (P1[0] - P0[0]) * t + nx * side, deck(t) + up, P0[1] + (P1[1] - P0[1]) * t + nz * side];
-    const planks = [], m = Math.max(6, Math.round(span / 0.46));
-    for (let i = 0; i <= m; i++) { const [x, y, z] = at(i / m, 0, 0.03); planks.push(box(0.34, 0.07, 1.4, { x, y, z, ry: ry + (hash2(i, m, 3) - 0.5) * 0.06 })); }
-    S.addStatic(merge(planks), 'plank');
+    const w = look.w || 0.34, planks = [], m = Math.max(6, Math.round(span / (w + 0.12)));
+    for (let i = 0; i <= m; i++) { const [x, y, z] = at(i / m, 0, 0.03); planks.push(box(w, 0.07, 1.4, { x, y, z, ry: ry + (hash2(i, m, 3) - 0.5) * 0.06 })); }
+    S.addStatic(merge(planks), style(look.deck));
     const posts = [];
     for (const t of [0, 1]) for (const side of [-0.78, 0.78]) { const [x, y, z] = at(t, side, 0); posts.push(cyl(0.07, 1.35, { x, y, z }, 7)); }
-    S.addStatic(merge(posts), 'wood');
+    S.addStatic(merge(posts), style(look.post));
+    const k = 24, railY = t => 1.18 - (look.arch ? 0 : Math.sin(Math.PI * t) * 0.18);
     for (const side of [-0.74, 0.74]) {
-      const pts = [], k = 24;
-      for (let i = 0; i <= k; i++) { const t = i / k; pts.push(...at(t, side, 1.18 - Math.sin(Math.PI * t) * 0.18)); }
-      S.stroke('pencil', pts, { width: 0.035, color: rope, pressure: 0.95, seed: side * 10 + span, taper: 0.15, order0: 0.4, order1: 0.8 });
-      for (let i = 1; i < k; i += 2) { const t = i / k; S.stroke('pencil', [...at(t, side, 1.18 - Math.sin(Math.PI * t) * 0.18), ...at(t, side * 0.92, 0.08)], { width: 0.02, color: rope, pressure: 0.85, seed: i + side, taper: 0.2, order0: 0.5, order1: 0.8 }); }
-      // bunting in both teams' colours
-      if (bridgeTier(b.n) >= 1) for (let i = 1; i < k; i++) {
-        const t = i / k, P = at(t, side, 1.16 - Math.sin(Math.PI * t) * 0.18), w = 0.13, h = 0.22;
-        const Aa = [P[0] - VIEW_R.x * w, P[1], P[2] - VIEW_R.z * w], Bb = [P[0] - VIEW_U.x * h, P[1] - VIEW_U.y * h, P[2] - VIEW_U.z * h], Cc = [P[0] + VIEW_R.x * w, P[1], P[2] + VIEW_R.z * w];
-        S.tris([...Aa, ...Bb, ...Cc], rgb(i % 2 ? (A.I && A.I.colour) || '#d9623b' : (B.I && B.I.colour) || '#4f7fb0'));
+      const pts = [];
+      for (let i = 0; i <= k; i++) pts.push(...at(i / k, side, railY(i / k)));
+      if (look.rail) {
+        const [c, width] = look.rail;
+        S.stroke('crayon', pts, { width, color: rgb(c), pressure: 1, seed: side * 10 + span, taper: 0.05, order0: 0.4, order1: 0.8 });
+        for (let i = 2; i < k; i += 3) S.stroke('crayon', [...at(i / k, side, railY(i / k)), ...at(i / k, side, 0.05)], { width: width * 0.7, color: rgb(c), pressure: 1, seed: i + side, taper: 0.05, order0: 0.5, order1: 0.8 });
+      } else {
+        S.stroke('pencil', pts, { width: 0.035, color: rope, pressure: 0.95, seed: side * 10 + span, taper: 0.15, order0: 0.4, order1: 0.8 });
+        for (let i = 1; i < k; i += 2) S.stroke('pencil', [...at(i / k, side, railY(i / k)), ...at(i / k, side * 0.92, 0.08)], { width: 0.02, color: rope, pressure: 0.85, seed: i + side, taper: 0.2, order0: 0.5, order1: 0.8 });
+      }
+      if (look.ribbons) for (let i = 1; i < k; i++) {
+        const P = at(i / k, side, railY(i / k) - 0.02), rw = 0.13, h = 0.24;
+        S.tris([P[0] - VIEW_R.x * rw, P[1], P[2] - VIEW_R.z * rw, P[0] - VIEW_U.x * h, P[1] - VIEW_U.y * h, P[2] - VIEW_U.z * h, P[0] + VIEW_R.x * rw, P[1], P[2] + VIEW_R.z * rw], rgb(look.ribbons[i % look.ribbons.length]));
+      }
+      if (look.vines) {
+        const vine = [], leaves = [];
+        for (let i = 0; i <= k * 4; i++) { const t = i / (k * 4), a = t * span * 2.2; vine.push(...at(t, side + Math.sin(a) * 0.06, railY(t) - 0.08 + Math.cos(a) * 0.08)); }
+        S.stroke('pencil', vine, { width: 0.03, color: rgb('#4c8a34'), pressure: 0.9, seed: side * 7, taper: 0.1, order0: 0.5, order1: 0.9 });
+        for (let i = 1; i < k; i++) { const [x, y, z] = at(i / k, side, railY(i / k) - 0.1); leaves.push(ball(0.12, { x, y, z, sy: 0.55, ry: i }, 7, 5)); }
+        S.addStatic(merge(leaves), 'leaf');
       }
     }
-    if (bridgeTier(b.n) >= 2) for (const t of [0, 1]) for (const side of [-0.78, 0.78]) { const [x, y, z] = at(t, side, 1.45); S.addStatic(ball(0.13, { x, y, z, sy: 1.15 }, 9, 6), t ? 'butter' : 'mustard'); }
+    if (look.ring) {
+      // a life ring on the far post, red and white, turned to the viewer
+      const [x, y, z] = at(1, 0.95, 0.75), o = { x, y, z, ry: Math.PI / 4 };
+      S.addStatic(tf(new THREE.TorusGeometry(0.28, 0.07, 6, 16), o), 'card');
+      S.addStatic(merge([0, 1, 2, 3].map(q => tf(new THREE.TorusGeometry(0.285, 0.075, 6, 3, Math.PI / 4), { ...o, rz: q * Math.PI / 2 }))), 'red');
+    }
     S.finish();
     group.add(S.group);
     spans.push({ S, A, B, P0, P1 });
+    // the gate, just inside the main island's shore, wide enough to walk through onto the deck
+    if (G && A === main) {
+      const gx = P0[0] - ux * 0.6 - A.ox, gz = P0[1] - uz * 0.6 - A.oz;
+      const top = gate(G, look.gate, gx, gz, ry, nx, nz, tint), p = [gx, top - 0.55, gz];
+      // the sign: a board in the island's colour, hung from the crossbar, the emoji on it
+      const R = [VIEW_R.x * 0.32, VIEW_R.y * 0.32, VIEW_R.z * 0.32], Up = [VIEW_U.x * 0.3, VIEW_U.y * 0.3, VIEW_U.z * 0.3];
+      const c = (a, b) => [p[0] + R[0] * a + Up[0] * b, p[1] + R[1] * a + Up[1] * b, p[2] + R[2] * a + Up[2] * b];
+      G.tris([...c(-1, -1), ...c(1, -1), ...c(1, 1), ...c(-1, -1), ...c(1, 1), ...c(-1, 1)], rgb(colour));
+      for (const a of [-0.7, 0.7]) G.stroke('pencil', [...c(a, 1), p[0] + R[0] * a, top, p[2] + R[2] * a], { width: 0.025, color: rope, pressure: 0.9, seed: a + gx, taper: 0.1, order0: 0.4, order1: 0.8 });
+      G.stroke('pencil', [...c(-1, -1), ...c(1, -1), ...c(1, 1), ...c(-1, 1), ...c(-1, -1)], { width: 0.03, color: rgb('graphite'), pressure: 0.9, seed: gz, taper: 0.05, order0: 0.4, order1: 0.8 });
+      signs.push({ emoji: THEMES[theme].emoji, p });
+    }
+  }
+  if (G) {
+    if (signs.length) gateEmoji(G, signs);
+    G.finish();
+    G.group.position.set(main.ox, 0, main.oz); G.group.updateMatrix();
+    main.lift.add(G.group); G.group.updateMatrixWorld(true);
   }
   return {
     group,
@@ -652,9 +789,9 @@ function buildBridges(list, islands) {
         S.group.matrixWorldNeedsUpdate = true;
       }
     },
-    dispose() { for (const { S } of spans) S.dispose(); group.removeFromParent(); },
+    dispose() { for (const { S } of spans) S.dispose(); G?.dispose(); group.removeFromParent(); },
   };
 }
 
 
-export { GRASS, SQUARE_LAMPS, SQUARE_R, WILD_HEX, beehives, bench, boulder, buildBridges, buildCentre, buildScenery, FLORA, bush, doghouse, fern, grassClump, lamp, mixHex, mushroom, picnic, pond, postbox, reed, shed, sideOf, teamSquare, tree, well, wildflower };
+export { BRIDGE_LOOK, GRASS, SQUARE_LAMPS, SQUARE_R, WILD_HEX, beehives, bench, boulder, buildBridges, buildCentre, buildScenery, FLORA, bush, doghouse, fern, grassClump, lamp, mixHex, mushroom, picnic, pond, postbox, reed, shed, sideOf, teamSquare, tree, well, wildflower };

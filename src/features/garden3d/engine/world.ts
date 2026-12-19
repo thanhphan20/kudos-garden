@@ -15,7 +15,7 @@ import { countrysideReserved, FIELD_HALF, isField, lotLayout, toolSpots } from "
 import { GARDEN_DECOR } from "../unlocks";
 import { bannerLawn } from "../banner-lawn";
 import { buildDecor } from "./decor";
-import { SQUARE_R, bridgeTier, buildBridges, buildCentre, buildScenery } from "./scenery";
+import { SQUARE_R, buildBridges, buildCentre, buildScenery } from "./scenery";
 import { Life } from "./life";
 import { buildIslets } from "./islets";
 import { Critters, NavGrid } from "./critters";
@@ -293,8 +293,8 @@ class Garden {
       seen.add(I.tid);
     }
     for (const [tid, isl] of this.islands) if (!seen.has(tid)) { isl.dispose(); this.islands.delete(tid); }
-    // bridges between islands whose teams thank each other; sturdier and more festive the more they do
-    const bkey = model.bridges.map(b => `${b.a}|${b.b}|${bridgeTier(b.n)}`).join(';') + '@' + model.islands.map(I => I.tid + ':' + I.ox + ',' + I.oz + ',' + I.oy + I.colour + I.wild).join(';');
+    // a bridge from the main island to each other one, in the look of the island it leads to, with a gate on main
+    const bkey = model.bridges.map(b => `${b.a}|${b.b}`).join(';') + '@' + model.islands.map(I => I.tid + ':' + I.ox + ',' + I.oz + ',' + I.oy + I.colour + I.theme + I.wild).join(';');
     if (bkey !== this.bridgeKey) {
       this.bridgeKey = bkey;
       if (this.bridges) this.bridges.dispose();

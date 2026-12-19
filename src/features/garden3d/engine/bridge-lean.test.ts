@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { THEME_IDS } from "../themes";
 import { bridgeDeck, bridgeShear } from "./bridge-lean";
 
 describe("hub bridges between islands at different heights", () => {
@@ -20,5 +21,14 @@ describe("hub bridges between islands at different heights", () => {
     // halfway along, and to one side of the deck: half of each
     const side = at((P0[0]! + P1[0]!) / 2 + 0.8, 2, (P0[1]! + P1[1]!) / 2 - 0.65);
     expect(side.y).toBeCloseTo(2 + (0.25 - 0.4) / 2);
+  });
+});
+
+describe("themed hub bridges", () => {
+  it("has a bridge and gate look for every theme, and no tiers by thank-yous", async () => {
+    vi.stubGlobal("window", {});
+    const scenery = await import("./scenery");
+    for (const id of THEME_IDS) expect(scenery.BRIDGE_LOOK[id]).toMatchObject({ deck: expect.anything(), gate: expect.any(String) });
+    expect("bridgeTier" in scenery).toBe(false);
   });
 });
