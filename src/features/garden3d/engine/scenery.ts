@@ -6,7 +6,7 @@ import { col, deep, rgb } from "./palette";
 import { bridgeDeck, bridgeShear } from "./bridge-lean";
 import { RNG } from "./rng";
 import { VIEW_F, VIEW_R, VIEW_U } from "./shared";
-import { colored, registerStyles } from "./styles";
+import { colored, registerStyles, STYLES } from "./styles";
 import { LEAF_GREEN, STEM_GREEN, ball, box, boxC, clamp, cone, cyl, gable, hash2, merge, slabShape, tf } from "./kit";
 import { Sheet } from "./sheet";
 import { SIGN_LAYER } from "./signs";
@@ -240,7 +240,8 @@ const GRASS = ['#7fa452', '#93b863', '#6d9443', '#a3c06a'];
 // What grows on each theme's island instead of the farm's mix (farm and camp keep it): tree kinds, flower colours,
 // the bush style, how many trees (n) and how much coast grass there is.
 const FLORA = {
-  farm: null, camp: null,
+  farm: null,
+  camp: { trees: ['pine', 'pine', 'birch'], flowers: ['#ffd640', '#ee3a2b', '#ffffff'], bush: 'olive' },
   orchard: { trees: ['fruit'], flowers: ['#ffffff', '#f79cb3'] },
   fairy: { trees: ['mushroom', 'mushroom', 'birch'], flowers: ['#b590ec', '#f79cb3', '#ffffff'] },
   lake: { trees: ['willow', 'willow', 'birch'], flowers: ['#4b80e6', '#ffffff', '#b590ec'] },
@@ -381,8 +382,10 @@ function buildScenery(ring, wild, lots, seed = 'garden', ground = null, cliff = 
       }
     }
   }
-  S.addStatic(merge(paths), 'gravel', { order: [0.05, 0.35] });
-  if (tracks.length) S.addStatic(merge(tracks), 'track', { order: [0.05, 0.35] });
+  const path = THEMES[theme]?.path;
+  const tint = (style, hex) => hex ? { ...STYLES[style], solid: { ...STYLES[style].solid, color: hex }, fill: null } : style;
+  S.addStatic(merge(paths), tint('gravel', path?.[0]), { order: [0.05, 0.35] });
+  if (tracks.length) S.addStatic(merge(tracks), tint('track', path?.[1]), { order: [0.05, 0.35] });
   // tall grass all along the coast
   for (let i = 0; i < pts.length; i++) {
     const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length];

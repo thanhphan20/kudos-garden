@@ -77,3 +77,9 @@ describe.each(["zen", "snow", "tropical", "oasis"] as const)("%s kit", (id) => {
     expect(THEMES[id].sides.flat().some((name) => own.includes(name))).toBe(true);
   });
 });
+
+it("gives the oasis its own full-size camp and dune features", () => {
+  const kit = KITS.oasis!;
+  expect(kit.features!.caravanCamp).not.toBe(kit.scenes.caravansary);
+  expect(kit.features!.duneSea).not.toBe(kit.scenes.dunes);
+});

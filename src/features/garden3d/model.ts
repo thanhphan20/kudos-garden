@@ -193,10 +193,10 @@ function buildTeam(team: Team, received: Map<string, ReceivedFlower[]>, month: s
     });
   }
 
-  // Lots nobody has yet are meadow, some with a pond; then the countryside.
+  // The farm keeps its original meadow ponds. Other islands use their own water scenes and features.
   const used = new Set(lots.map((l) => `${l.a},${l.b}`));
   for (const { a, b } of cells) {
-    if (!used.has(`${a},${b}`)) lots.push({ a, b, kind: "meadow", pond: hashStr(`pond:${a},${b}`) % 10 < 3 });
+    if (!used.has(`${a},${b}`)) lots.push({ a, b, kind: "meadow", pond: team.theme === "farm" && hashStr(`pond:${a},${b}`) % 10 < 3 });
   }
   for (const cell of lotCells(wild)) {
     if (cell.ring > ring) lots.push({ a: cell.a, b: cell.b, kind: "wild", feature: wildFeature(cell.a, cell.b, cell.ring, team.theme, team.tid) });

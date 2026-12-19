@@ -4,6 +4,7 @@ import type { GardenKudos, GardenMember } from "../garden2d/data";
 import { BIG_KINDS, CENTRE_HEX, FLOWER_HEX, KINDS } from "./crayons";
 import type { GardenIsland } from "../garden2d/data";
 import { buildModel, flowerSpec } from "./model";
+import { THEME_IDS } from "./themes";
 
 const daisy: Flower = {
   species: "daisy",
@@ -96,6 +97,15 @@ const island = (id: string, name = id): GardenIsland => ({
 
 describe("buildModel with islands", () => {
   const now = Date.UTC(2026, 0, 2);
+
+  it("reserves the repeated meadow ponds for the farm", () => {
+    for (const theme of THEME_IDS) {
+      const model = buildModel([member(0, false, "A")], [], now, [{ ...island("A"), theme }]);
+      const ponds = model.islands[0]!.lots.filter((lot) => lot.kind === "meadow" && lot.pond);
+      if (theme === "farm") expect(ponds.length).toBeGreaterThan(0);
+      else expect(ponds, theme).toHaveLength(0);
+    }
+  });
 
   it("draws one island exactly as before", () => {
     const members = [member(0), member(1, true), member(2)];

@@ -159,14 +159,52 @@ const features = {
     for(let i=0;i<5;i++){ const [px,pz]=at(-.45+i*.22,.1); S.addStatic(ball(.12,{x:px,y:.42,z:pz},8,6),"mustard"); }
     block(0,0,.7);
   },
-  caravanCamp: scenes.caravansary,
+  caravanCamp: ({ S, Tr, at, block, rng, lights, x, z, scale }) => {
+    S.addStatic(slabShape(disc(at, 3.5, 3.0), 0.005, 0.03), sand, { order: [0.1, 0.4] });
+    // Two shelters and a shared carpeted court make this a campsite, not another market stall.
+    for (const [u, v, turn, cloth] of [[-1.5, -1.0, -0.2, "red"], [1.5, 0.8, 0.25, "jade"]]) {
+      const [tx, tz] = at(u, v);
+      S.addStatic(gable(0, 0, 1.7, 1.3, 0.9, 0.6, "x", 0.12).rotateY(FACE + turn).translate(tx, 0, tz), "kraft");
+      S.addStatic(boxC(1.5, 0.04, 0.75, { x: tx, y: 1.35, z: tz, ry: FACE + turn }), cloth);
+      block(u, v, 1.1);
+    }
+    const [cx, cz] = at(0, 0);
+    rug(S, cx, cz, 1.7, 1.3, 0.2, "mustard", "brick");
+    for (const [u, v] of [[-0.7, 0.15], [0.75, -0.15], [0.05, 0.7]]) {
+      const [px, pz] = at(u, v);
+      pot(S, px, pz, 0.7, "clay");
+    }
+    for (const [u, v] of [[-2.4, 1.2], [2.4, -1.3]]) {
+      const [px, pz] = at(u, v);
+      tree(Tr, "palm", px, pz, 0.55, rng);
+      block(u, v, 0.35);
+    }
+    const [lx, lz] = at(0, -1.45);
+    S.addStatic(merge([cyl(0.05, 1.1, { x: lx, z: lz }, 6), ball(0.16, { x: lx, y: 1.2, z: lz }, 8, 6)]), "mustard");
+    glow({ x, z, scale, lights }, [lx, lz], 1.2);
+    block(0, 0, 1.1);
+  },
   saltLagoon: ({ S, Tr, at, block, rng }) => {
     const [x,z]=at(0,0); S.addStatic(cyl(1.1,.12,{x,y:.12,z},8),"tile"); S.addStatic(cyl(.9,.03,{x,y:.2,z},8),water);
     for(const [u,v] of [[-2,-1],[2,-1],[-2,1],[2,1]]) { const [px,pz]=at(u,v); tree(Tr,"palm",px,pz,.65,rng); block(u,v,.3); }
     for(const [u,v] of [[-1.6,0],[1.6,0]]) { const [px,pz]=at(u,v); S.addStatic(box(.55,.3,.35,{x:px,y:.15,z:pz,ry:FACE}),"plaster"); }
     block(0,0,.8);
   },
-  duneSea: scenes.dunes,
+  duneSea: ({ S, Tr, at, block, rng }) => {
+    dunes(S, at, [[-1.7, -0.8, 1.7], [1.6, -0.7, 1.5], [0.3, 1.7, 1.4]]);
+    for (const [u, v, s] of [[-2.2, 1.1, 0.75], [2.0, 1.3, 0.6], [0.2, -1.8, 0.7]]) {
+      const [px, pz] = at(u, v);
+      tree(Tr, "cactus", px, pz, s, rng);
+      block(u, v, 0.4);
+    }
+    const stones = [];
+    for (const [u, v, size] of [[-0.8, 1.4, 0.38], [1.5, -1.8, 0.42], [-1.5, -1.7, 0.32]]) {
+      const [px, pz] = at(u, v);
+      stones.push(ball(size, { x: px, y: size * 0.35, z: pz, sy: 0.55 }, 9, 6));
+      block(u, v, size);
+    }
+    S.addStatic(merge(stones), "stone");
+  },
 };
 
 // A palm-ringed pool tiled in blue, with a three-tier fountain in its middle crowned by a dome in the team's colour,

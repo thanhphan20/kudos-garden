@@ -29,6 +29,14 @@ describe("island themes", () => {
     for (const id of THEME_IDS) expect(THEMES[id].sides).toHaveLength(4);
   });
 
+  it("gives non-farm islands their own cliffs and paths without the farm pond", () => {
+    for (const id of THEME_IDS.filter((theme) => theme !== "farm")) {
+      expect(THEMES[id].cliff, id).toHaveLength(6);
+      expect(THEMES[id].path, id).toHaveLength(2);
+      expect(THEMES[id].sides.flat(), id).not.toContain("pond");
+    }
+  });
+
   it("gives the farm exactly the countryside it had before", () => {
     for (let ring = 1; ring <= 4; ring++) {
       for (const { a, b } of lotCells(ring + 1)) {
