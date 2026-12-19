@@ -151,10 +151,15 @@ class Life {
         // island, they set off from the edge of that island's square.
         const isl = this.islandAt ? this.islandAt(goal[0], goal[1]) : null, ox = isl ? isl.ox : 0, oz = isl ? isl.oz : 0;
         const m = p.mesh.position;
-        if (isl && this.islandAt(m.x, m.z) !== isl) m.set(ox + SQUARE_R + 0.9, 0, oz + 0.7);
+        if (isl && this.islandAt(m.x, m.z) !== isl) {
+          const [sx, sz] = this.toWorld(isl, ox + SQUARE_R + 0.9, oz + 0.7);
+          m.set(sx, 0, sz);
+        }
         const lx = c => ox + (Math.round((c - ox) / LOT - 0.5) + 0.5) * LOT, lz = c => oz + (Math.round((c - oz) / LOT - 0.5) + 0.5) * LOT;
-        const zA = lz(m.z), xB = lx(goal[0]);
-        p.route = [[m.x, zA], [xB, zA], [xB, goal[1]], goal];
+        const [mx, mz] = isl ? this.toLocal(isl, m.x, m.z) : [m.x, m.z];
+        const [gx, gz] = isl ? this.toLocal(isl, goal[0], goal[1]) : goal;
+        const zA = lz(mz), xB = lx(gx);
+        p.route = [[mx, zA], [xB, zA], [xB, gz], [gx, gz]].map(([x, z]) => isl ? this.toWorld(isl, x, z) : [x, z]);
       }
     }
     for (const [id, p] of this.people) if (!keep.has(id)) { p.mesh.removeFromParent(); for (const g of p.mesh.userData.geos) g.dispose(); this.people.delete(id); }

@@ -47,17 +47,18 @@ function batchGeometry(sources: BatchSource[]) {
 export class PlotDetailBatch {
   readonly group = new THREE.Group();
 
-  /** `lift`: the height of the island the plots stand on, already in the meshes' world matrices. */
-  constructor(private readonly meshes: DetailMesh[], x: number, z: number, lift = 0) {
+  /** Bake source positions in the island lift's local coordinates before batching. */
+  constructor(private readonly meshes: DetailMesh[], x: number, z: number, lift: THREE.Group = new THREE.Group()) {
     this.group.name = "plot details";
     this.group.position.set(x, 0, z);
     this.group.visible = false;
+    lift.updateWorldMatrix(true, false);
+    const inverseLift = lift.matrixWorld.clone().invert();
     const batches = new Map<number, BatchSource[]>();
     for (const mesh of meshes) {
       // Sheets use manual matrices, including on the first frame after being attached.
       mesh.updateWorldMatrix(true, false, true);
-      const offset = new THREE.Vector3().setFromMatrixPosition(mesh.matrixWorld).sub(this.group.position);
-      offset.y -= lift;
+      const offset = new THREE.Vector3().setFromMatrixPosition(mesh.matrixWorld).applyMatrix4(inverseLift).sub(this.group.position);
       const sources = batches.get(mesh.renderOrder) ?? [];
       sources.push({ mesh, offset });
       batches.set(mesh.renderOrder, sources);

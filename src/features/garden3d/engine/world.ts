@@ -22,6 +22,7 @@ import { buildAtmosphere } from "./atmosphere";
 import { buildHubMotion, buildWorldTree, centrePlan } from "./hub";
 import { Critters, NavGrid } from "./critters";
 import { emptyLights, moveLights, streetLampPositions } from "./light-layout";
+import { islandAngle, liftOffset, localToWorld, worldToLocal } from "./island-transform";
 
 // ---- 48-world.js
 // =====================================================================================================
@@ -48,7 +49,7 @@ class Island {
     const rnd = new RNG('bob:' + tid);
     this.bobPeriod = 8 + rnd.f() * 6; this.bobPhase = rnd.f() * Math.PI * 2;
     this.critters = new Critters(this.lift);
-    this.ox = 0; this.oz = 0; this.oy = 0; this.half = 30; this.ring = 1; this.wild = 2; this.I = null;
+    this.ox = 0; this.oz = 0; this.oy = 0; this.angle = islandAngle(tid); this.half = 30; this.ring = 1; this.wild = 2; this.I = null;
     this.islets = null; this.isletKey = null;
     this.atmosphere = null; this.atmosphereKey = '';
     this.hub = null; this.hubKey = '';
@@ -63,7 +64,7 @@ class Island {
   }
   batchPlotDetails(useBatch) {
     if (useBatch && !this.plotBatch && this.plots.length && this.plots.every(p => p.detailsSettled())) {
-      this.plotBatch = new PlotDetailBatch(this.plots.flatMap(p => p.detailMeshes()), this.ox, this.oz, this.lift.position.y);
+      this.plotBatch = new PlotDetailBatch(this.plots.flatMap(p => p.detailMeshes()), this.ox, this.oz, this.lift);
       this.lift.add(this.plotBatch.group);
     }
     this.plotBatch?.setVisible(useBatch);
@@ -88,11 +89,16 @@ class Island {
   // how far it has bobbed from its height
   bob(t) { return this.tid === 'main' ? 0 : BOB * Math.sin(t * 2 * Math.PI / this.bobPeriod + this.bobPhase); }
   float(t) { this.lift.position.y = this.oy + this.bob(t); }
+  world(x, z) { return localToWorld(x, z, this.ox, this.oz, this.angle); }
+  local(x, z) { return worldToLocal(x, z, this.ox, this.oz, this.angle); }
   place(S) { S.group.position.set(this.ox, 0, this.oz); S.group.updateMatrix(); S.group.updateMatrixWorld(true); }
   sync(I, many, all = []) {
     this.I = I; this.ring = I.ring; this.wild = I.wild; this.half = I.half;
     const moved = this.ox !== I.ox || this.oz !== I.oz;
     this.ox = I.ox; this.oz = I.oz; this.oy = I.oy || 0;
+    [this.lift.position.x, this.lift.position.z] = liftOffset(this.ox, this.oz, this.angle);
+    this.lift.rotation.y = this.angle;
+    this.lift.updateMatrixWorld(true);
     this.float(this.garden.bobT);
     const key = I.ring + '|' + I.wild + '|' + (I.ground || '') + '|' + (I.cliff || '') + '|' + (I.river !== false) + '|' + I.theme + '|' + I.lots.map(l => `${l.a},${l.b}:${l.kind}${l.pond ? 'p' : ''}${l.feature || ''}`).join(';');
     let fresh = false;
@@ -108,7 +114,7 @@ class Island {
     }
     // empty decorative islets, kept clear of the bridge to main and of neighbouring islands
     const blocked = all.filter(o => o.tid !== I.tid && Math.hypot(o.ox - I.ox, o.oz - I.oz) < I.half + o.half + 70)
-      .map(o => [Math.atan2(o.oz - I.oz, o.ox - I.ox), (o.tid === 'main' ? 0.6 : 0.35) + Math.atan2(o.half, Math.hypot(o.ox - I.ox, o.oz - I.oz))]);
+      .map(o => [Math.atan2(o.oz - I.oz, o.ox - I.ox) + this.angle, (o.tid === 'main' ? 0.6 : 0.35) + Math.atan2(o.half, Math.hypot(o.ox - I.ox, o.oz - I.oz))]);
     const ik = I.tid + '|' + I.half + '|' + I.theme + '|' + blocked.map(b => b[0].toFixed(2)).join(',');
     if (ik !== this.isletKey) {
       this.islets?.dispose();
@@ -137,7 +143,7 @@ class Island {
     }
     // the hub's springs, orbiting lanterns and beacon, kept clear of the bridges
     if (centre.colours) {
-      const avoid = all.filter(o => o.tid !== I.tid).map(o => Math.atan2(o.oz - I.oz, o.ox - I.ox));
+      const avoid = all.filter(o => o.tid !== I.tid).map(o => Math.atan2(o.oz - I.oz, o.ox - I.ox) + this.angle);
       const hk = this.key + '|' + centre.key + '|' + avoid.map(a => a.toFixed(2)).join(',');
       if (hk !== this.hubKey) {
         this.hub?.dispose();
@@ -240,6 +246,8 @@ class Garden {
     this.life = new Life(this.root);
     this.life.islandAt = (x, z) => this.islandAt(x, z);
     this.life.heightAt = (x, z) => this.islandAt(x, z)?.lift.position.y ?? 0;
+    this.life.toLocal = (isl, x, z) => isl.local(x, z);
+    this.life.toWorld = (isl, x, z) => isl.world(x, z);
     this.intro = null;
     this.lastStage = 0;
     this.model = null;
@@ -284,14 +292,16 @@ class Garden {
       for (const b of plot.beds) {
         const cx = g.x + b.pos[0], cz = g.z + b.pos[1], h = BED_W / 2 + 0.55, rc = 0.6, e = h - rc;
         const pts = [];
-        for (const [ox, oz, k] of [[e, e, 0], [-e, e, 0.5], [-e, -e, 1], [e, -e, 1.5]]) for (let i = 0; i <= 5; i++) { const t = (k + i / 10) * Math.PI; pts.push(cx + ox + Math.cos(t) * rc, y + 0.05, cz + oz + Math.sin(t) * rc); }
+        const island = this.islands.get(plot.tid);
+        for (const [ox, oz, k] of [[e, e, 0], [-e, e, 0.5], [-e, -e, 1], [e, -e, 1.5]]) for (let i = 0; i <= 5; i++) { const t = (k + i / 10) * Math.PI; const [x, z] = island.world(cx + ox + Math.cos(t) * rc, cz + oz + Math.sin(t) * rc); pts.push(x, y + 0.05, z); }
         loop(pts, w, hex);
       }
     }
     // round an empty lot, inside its paths: room for someone new
     if (lot) {
       const h = LOT / 2 - PATH_W / 2 - 0.35, rc = 0.9, e = h - rc, pts = [];
-      for (const [ox, oz, k] of [[e, e, 0], [-e, e, 0.5], [-e, -e, 1], [e, -e, 1.5]]) for (let i = 0; i <= 5; i++) { const t = (k + i / 10) * Math.PI; pts.push(lot.x + ox + Math.cos(t) * rc, liftOf(lot.tid) + 0.06, lot.z + oz + Math.sin(t) * rc); }
+      const island = this.islands.get(lot.tid);
+      for (const [ox, oz, k] of [[e, e, 0], [-e, e, 0.5], [-e, -e, 1], [e, -e, 1.5]]) for (let i = 0; i <= 5; i++) { const t = (k + i / 10) * Math.PI; const [x, z] = island.world(lot.x + ox + Math.cos(t) * rc, lot.z + oz + Math.sin(t) * rc); pts.push(x, liftOf(lot.tid) + 0.06, z); }
       loop(pts, 0.12, '#d9623b');
     }
     // round a team's square, just outside its cobbles
@@ -332,7 +342,7 @@ class Garden {
       try { this.bridges = model.bridges.length ? buildBridges(model.bridges, this.islands) : null; this.bridges?.float(); } catch (e) { this.bridges = null; console.warn('bridges', e); }
       if (this.bridges) this.root.add(this.bridges.group);
     }
-    this.life.spots = [...this.islands.values()].flatMap(i => i.scenery.fairies.map(([x, z]) => [x + i.ox, z + i.oz, i.oy]));
+    this.life.spots = [...this.islands.values()].flatMap(i => i.scenery.fairies.map(([x, z]) => [...i.world(x + i.ox, z + i.oz), i.oy]));
     this.life.extent = this.extent();
     const byPlot = new Map();
     for (const f of model.flowers) { if (!byPlot.has(f.pid)) byPlot.set(f.pid, []); byPlot.get(f.pid).push(f); }
@@ -365,14 +375,15 @@ class Garden {
     }
     return out;
   }
-  islandAt(x, z) { for (const i of this.islands.values()) if (Math.abs(x - i.ox) <= i.half && Math.abs(z - i.oz) <= i.half) return i; return null; }
+  islandAt(x, z) { for (const i of this.islands.values()) { const [lx, lz] = i.local(x, z); if (Math.abs(lx - i.ox) <= i.half && Math.abs(lz - i.oz) <= i.half) return i; } return null; }
   // The island a view ray through the ground point g (y = 0) meets first, and where it meets its lawn: the
   // islands stand at different heights, so a raised one in front hides what is behind it.
   islandUnder(g) {
     let best = null;
     for (const i of this.islands.values()) {
       const y = i.lift.position.y, [x, z] = atHeight(g, y);
-      if ((!best || y > best.y) && Math.abs(x - i.ox) <= i.half && Math.abs(z - i.oz) <= i.half) best = { isl: i, x, y, z };
+      const [lx, lz] = i.local(x, z);
+      if ((!best || y > best.y) && Math.abs(lx - i.ox) <= i.half && Math.abs(lz - i.oz) <= i.half) best = { isl: i, x: lx, y, z: lz };
     }
     return best;
   }
@@ -431,12 +442,13 @@ class Garden {
         if (lot.kind === 'meadow') local.habitats.push([x, z, LOT * 0.37]);
         if (lot.feature === 'corral') local.habitats.push([x, z + 1.9, 3.5]);
       }
-      moveLights(lights, local, i.ox, i.oz, i.oy);
-      if (lit) moveLights(lights, i.scenery.lights, i.ox, i.oz, i.oy);
+      moveLights(lights, local, i.ox, i.oz, i.oy, i.angle);
+      if (lit) moveLights(lights, i.scenery.lights, i.ox, i.oz, i.oy, i.angle);
     }
     for (const plot of this.plots.values()) {
       const { x, z } = plot.group.position;
-      if (plot.keep) moveLights(lights, plot.keep.lights, x, z, plot.oy);
+      const i = this.islands.get(plot.tid);
+      if (plot.keep) moveLights(lights, plot.keep.lights, x, z, plot.oy, i?.angle ?? 0, i?.ox ?? x, i?.oz ?? z);
     }
     return lights;
   }
@@ -506,7 +518,8 @@ class Garden {
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     // an island's own square, and where it shows on the ground (y = 0) from its height
     for (const i of this.islands.values()) for (const [x, z] of [[i.ox, i.oz], atHeight({ x: i.ox, z: i.oz }, -i.oy)]) {
-      x0 = Math.min(x0, x - i.half); x1 = Math.max(x1, x + i.half); z0 = Math.min(z0, z - i.half); z1 = Math.max(z1, z + i.half);
+      const reach = i.half * (Math.abs(Math.cos(i.angle)) + Math.abs(Math.sin(i.angle)));
+      x0 = Math.min(x0, x - reach); x1 = Math.max(x1, x + reach); z0 = Math.min(z0, z - reach); z1 = Math.max(z1, z + reach);
     }
     return x0 === Infinity ? { minX: -30, maxX: 30, minZ: -30, maxZ: 30 } : { minX: x0, maxX: x1, minZ: z0, maxZ: z1 };
   }
@@ -515,7 +528,7 @@ class Garden {
     const isl = this.islands.get(tid) || this.islands.values().next().value;
     if (!isl) return [[-20, 0, -20], [20, 0, 20]];
     return [...isl.scenery.motion.points, [-isl.half + 8, 5, -isl.half + 8], [0, 7.5, 0]]
-      .map(([x, y, z]) => [x + isl.ox, y + isl.oy, z + isl.oz]);
+      .map(([x, y, z]) => { const [wx, wz] = isl.world(x + isl.ox, z + isl.oz); return [wx, y + isl.oy, wz]; });
   }
   wholePoints() {
     return [...this.islands.keys()].flatMap(tid => this.fitPoints(tid));
@@ -524,17 +537,18 @@ class Garden {
     const plot = this.plots.get(pid);
     if (!plot) return null;
     const g = plot.group.position, h = LOT / 2, y = plot.oy;
-    return [[g.x - h, y, g.z - h], [g.x + h, y, g.z - h], [g.x - h, y, g.z + h], [g.x + h, y, g.z + h], [g.x - h, y + 2.4, g.z - h]];
+    const island = this.islands.get(plot.tid);
+    return [[-h, -h, 0], [h, -h, 0], [-h, h, 0], [h, h, 0], [-h, -h, 2.4]].map(([dx, dz, dy]) => { const [x, z] = island.world(g.x + dx, g.z + dz); return [x, y + dy, z]; });
   }
   // where a person's name tag stands: just in front of their front-most plot
   tagAnchor(pid) {
     const plot = this.plots.get(pid);
     if (!plot) return null;
     const [x, z] = plot.front();
-    return new THREE.Vector3(x, plot.oy, z);
+    return new THREE.Vector3(x, this.islands.get(plot.tid)?.lift.position.y ?? plot.oy, z);
   }
   // where a team's sign stands: at the front of its square
-  centreAnchor(tid) { const i = this.islands.get(tid); return i ? new THREE.Vector3(i.ox + SQUARE_R * 0.74, i.oy, i.oz + SQUARE_R * 0.74) : null; }
+  centreAnchor(tid) { const i = this.islands.get(tid); if (!i) return null; const [x, z] = i.world(i.ox + SQUARE_R * 0.74, i.oz + SQUARE_R * 0.74); return new THREE.Vector3(x, i.lift.position.y, z); }
 
   // the flower under a screen point: the nearest head the point is inside, front-most first
   pickFlower(view, sx, sy) {

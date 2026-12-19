@@ -1,10 +1,11 @@
 import { LOT, PATH_W } from "../layout";
+import { localToWorld } from "./island-transform";
 
 export type LightPoint = [x: number, y: number, z: number];
 export type Glow = [...LightPoint, diameter: number, intensity?: number];
 export type Patch = [x: number, z: number, radius: number];
 export type Pool = [...LightPoint, width: number, depth: number, intensity: number, angle?: number];
-export type Pane = [...LightPoint, width: number, height: number];
+export type Pane = [...LightPoint, width: number, height: number, angle?: number];
 export type Fire = [...LightPoint, scale: number];
 /** `y`: the height of the ground there, on an island raised or lowered (see layoutIslands). */
 type GroundPoint = [x: number, z: number, scale?: number, y?: number];
@@ -52,15 +53,19 @@ export function streetLampPositions(
   return posts;
 }
 
-export function moveLights(target: NightLights, source: NightLights, ox: number, oz: number, oy = 0) {
-  target.posts.push(...source.posts.map(([x, z, scale, y = 0]): GroundPoint => [x + ox, z + oz, scale, y + oy]));
-  target.habitats.push(...source.habitats.map(([x, z, r, y = 0]): Habitat => [x + ox, z + oz, r, y + oy]));
+export function moveLights(target: NightLights, source: NightLights, ox: number, oz: number, oy = 0, angle = 0, pivotX = ox, pivotZ = oz) {
+  const world = (x: number, z: number) => localToWorld(x + ox, z + oz, pivotX, pivotZ, angle);
+  target.posts.push(...source.posts.map(([x, z, scale, y = 0]): GroundPoint => { const [wx, wz] = world(x, z); return [wx, wz, scale, y + oy]; }));
+  target.habitats.push(...source.habitats.map(([x, z, r, y = 0]): Habitat => { const [wx, wz] = world(x, z); return [wx, wz, r, y + oy]; }));
   for (const key of ["glows", "bulbs", "pools", "reflections", "panes", "fires"] as const) {
     for (const item of source[key]) {
       const moved = item.slice() as typeof item;
-      moved[0] += ox;
+      const [wx, wz] = world(moved[0], moved[2]);
+      moved[0] = wx;
       moved[1] += oy;
-      moved[2] += oz;
+      moved[2] = wz;
+      if ((key === "pools" || key === "reflections") && moved.length > 6) moved[6] = (moved[6] ?? 0) - angle;
+      if (key === "panes" && angle) moved[5] = (moved[5] ?? 0) - angle;
       // Each list keeps its own tuple shape when only the position changes.
       (target[key] as (typeof item)[]).push(moved);
     }

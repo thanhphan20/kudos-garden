@@ -62,8 +62,8 @@ class Bed {
     if (this.dig) S.setReveal(0, this.sweepCentre());
   }
   sweepCentre() {
-    const g = this.plot.group.position;
-    const [px, py] = toPic(g.x + this.pos[0], 0.3 + this.plot.oy, g.z + this.pos[1]);
+    const p = this.plot.group.localToWorld(new THREE.Vector3(this.pos[0], 0.3, this.pos[1]));
+    const [px, py] = toPic(p.x, p.y, p.z);
     return [px, py, BED_W * 1.1];
   }
 
@@ -201,14 +201,18 @@ class Plot {
 
   // every flower head in world space, for pointing at them and for the butterflies
   get heads() {
-    const out = [], g = this.group.position;
-    for (const b of this.beds) for (const h of b.heads) out.push({ id: h.id, p: [h.p[0] + g.x + b.pos[0], h.p[1] + this.oy, h.p[2] + g.z + b.pos[1]], r: h.r, stage: h.stage });
+    const out = [];
+    for (const b of this.beds) for (const h of b.heads) {
+      const p = this.group.localToWorld(new THREE.Vector3(h.p[0] + b.pos[0], h.p[1], h.p[2] + b.pos[1]));
+      out.push({ id: h.id, p: [p.x, p.y, p.z], r: h.r, stage: h.stage });
+    }
     return out;
   }
   // where the name sign stands, at the front of the patch
   front() {
-    const { sign } = lotLayout(this.beds.length), g = this.group.position;
-    return [g.x + sign.x, g.z + sign.z];
+    const { sign } = lotLayout(this.beds.length);
+    const p = this.group.localToWorld(new THREE.Vector3(sign.x, 0, sign.z));
+    return [p.x, p.z];
   }
 
   update(dt) {
@@ -245,7 +249,7 @@ class Plot {
     else { this.keep.setReveal(1); this.keepT = null; }
     this.keepKey0 = key;
   }
-  sweepCentre() { const g = this.group.position; const [px, py] = toPic(g.x, 0.3 + this.oy, g.z); return [px, py, 10]; }
+  sweepCentre() { const p = this.group.localToWorld(new THREE.Vector3(0, 0.3, 0)); const [px, py] = toPic(p.x, p.y, p.z); return [px, py, 10]; }
   dispose() { for (const b of this.beds) b.dispose(); this.beds = []; if (this.keep) this.keep.dispose(); this.group.removeFromParent(); }
 }
 

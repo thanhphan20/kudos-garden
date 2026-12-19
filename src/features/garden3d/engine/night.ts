@@ -235,7 +235,7 @@ export function createNight(scene: THREE.Scene) {
       for (const [x, y, z, w, d, k, angle = 0] of lights.pools) addSurface(x, y, z, w, d, k, angle, 0);
       for (const [x, y, z, k] of lights.fires) addSurface(x, y + 0.045, z, 6.3 * k, 6.3 * k, 0.51, 0, 1);
       for (const [x, y, z, w, d, k, angle = 0] of lights.reflections) addSurface(x, y, z, w, d, k, angle, 2);
-      for (const [x, y, z, w, h] of lights.panes) addSurface(x, y, z, w, h, 0.58, 0, 3);
+      for (const [x, y, z, w, h, angle = 0] of lights.panes) addSurface(x, y, z, w, h, 0.58, angle, 3);
       setInstances(surfaces, surfaceAt.length / 4, { iAt: [surfaceAt, 4], iStyle: [surfaceStyles, 4] });
       setInstances(posts, lights.posts.length, { iAt: [lights.posts.flatMap(([x, z, scale = 1, y = 0]) => [x, y + 0.015, z, scale]), 4] });
       setInstances(fires, lights.fires.length, { iAt: [lights.fires.flat(), 4] });

@@ -96,7 +96,7 @@ export class Population {
   }
 }
 
-function bee(pop: Population, rnd: RNG, home: Point, flowers: FlowerPlots, ox: number, oz: number, oy: number) {
+function bee(pop: Population, rnd: RNG, home: Point, flowers: FlowerPlots, ox: number, oz: number, oy: number, angle: number) {
   const body = pop.body("bee", beeBody);
   const wings = [-1, 1].map((side) => {
     const part = pop.part(body, `wing:${side}`, () => wing(side, true));
@@ -135,7 +135,8 @@ function bee(pop: Population, rnd: RNG, home: Point, flowers: FlowerPlots, ox: n
           duration = 2;
           return;
         }
-        fly(new THREE.Vector3(bloom[0] - ox, bloom[1] - oy + 0.23, bloom[2] - oz), "outbound");
+        const dx = bloom[0] - ox, dz = bloom[2] - oz, c = Math.cos(angle), s = Math.sin(angle);
+        fly(new THREE.Vector3(c * dx - s * dz, bloom[1] - oy + 0.23, s * dx + c * dz), "outbound");
       }
       if (phase === "outbound" || phase === "inbound") {
         const u = Math.min(1, elapsed / duration);
@@ -552,7 +553,7 @@ export class GardenAnimals {
           const water = habitat.ponds[habitatIndex];
           switch (species) {
             case "bees":
-              if (habitat.hives.length) bee(pop, rnd, habitat.hives[i % habitat.hives.length]!, flowers, ox, oz, oy);
+              if (habitat.hives.length) bee(pop, rnd, habitat.hives[i % habitat.hives.length]!, flowers, ox, oz, oy, source.lift?.rotation.y ?? 0);
               break;
             case "birds": {
               const perch =
@@ -605,11 +606,7 @@ export class GardenAnimals {
       const pop = site.population.get(species);
       const body = pop?.actors[0]?.body;
       if (body)
-        return new THREE.Vector3(
-          site.ox + body.position.x,
-          Math.max(0, body.position.y) + 0.15,
-          site.oz + body.position.z,
-        );
+        return body.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.15, 0));
     }
   }
 

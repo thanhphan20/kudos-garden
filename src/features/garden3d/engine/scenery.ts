@@ -755,7 +755,13 @@ function buildBridges(list, islands) {
     const S = new Sheet('bridge:' + b.a + b.b + theme, { capacity: 4096 });
     const dx = B.ox - A.ox, dz = B.oz - A.oz, L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L;
     // where each shore is, along the line between the islands
-    const shore = (I, sx, sz) => { let t = I.half * 0.5; while (t < I.half * 1.6 && I.scenery.inside(sx * t, sz * t, 0.3)) t += 0.25; return t - 0.9; };
+    const shore = (I, sx, sz) => {
+      const [lx, lz] = I.local(I.ox + sx, I.oz + sz);
+      const vx = lx - I.ox, vz = lz - I.oz;
+      let t = I.half * 0.5;
+      while (t < I.half * 1.6 && I.scenery.inside(vx * t, vz * t, 0.3)) t += 0.25;
+      return t - 0.9;
+    };
     const ta = shore(A, ux, uz), tb = shore(B, -ux, -uz);
     const P0 = [A.ox + ux * ta, A.oz + uz * ta], P1 = [B.ox - ux * tb, B.oz - uz * tb];
     const span = Math.hypot(P1[0] - P0[0], P1[1] - P0[1]), nx = -uz, nz = ux, ry = Math.atan2(-uz, ux);
