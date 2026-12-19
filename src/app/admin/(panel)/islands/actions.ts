@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdmin } from "@/features/admin/auth";
-import { THEME_IDS } from "@/features/garden3d/themes";
+import { THEME_IDS, THEMES } from "@/features/garden3d/themes";
 import { islandErrorMessage } from "@/features/kudos/island-picker";
 
 type Result = { ok: true } | { ok: false; error: string };
@@ -28,6 +28,19 @@ export async function saveIslandAction(input: { id: string; name: string; theme:
     .update({ name: parsed.data.name, theme: parsed.data.theme })
     .eq("id", parsed.data.id)
     .eq("workspace_id", workspace.id);
+  return done(error);
+}
+
+export async function createIslandAction(input: { name: string; theme: string }): Promise<Result> {
+  const { supabase, workspace } = await requireAdmin();
+  const parsed = z.object({ name, theme: z.enum(THEME_IDS) }).safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const { error } = await supabase.rpc("admin_create_island", {
+    p_workspace: workspace.id,
+    p_name: parsed.data.name,
+    p_theme: parsed.data.theme,
+    p_colour: THEMES[parsed.data.theme].colour,
+  });
   return done(error);
 }
 

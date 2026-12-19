@@ -1,6 +1,7 @@
 import { Panel } from "@/components/ui";
 import { requireAdmin } from "@/features/admin/auth";
-import { IslandRow } from "./IslandControls";
+import { MAX_ISLANDS } from "@/features/kudos/island-picker";
+import { IslandRow, NewIslandForm } from "./IslandControls";
 
 export default async function AdminIslandsPage() {
   const { supabase, workspace } = await requireAdmin();
@@ -37,6 +38,11 @@ export default async function AdminIslandsPage() {
               <IslandRow key={island.id} island={island} members={counts.get(island.id) ?? 0} />
             ))}
           </ul>
+          {islands.data.length < MAX_ISLANDS ? (
+            <NewIslandForm />
+          ) : (
+            <p className="pt-3 text-sm text-ink-2">This garden has the maximum of {MAX_ISLANDS} islands.</p>
+          )}
         </Panel>
       )}
     </div>
