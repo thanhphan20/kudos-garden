@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { rgb } from "../palette";
 import { ball, box, boxC, cone, cyl, merge, slabShape, tf } from "../kit";
 import { SQUARE_LAMPS } from "../../layout";
-import { boulder, grassClump } from "../scenery";
+import { boulder, grassClump, reed } from "../scenery";
 import { FACE, flowers, glow, line, lit, patch, pennant, ring } from "./kit-b-util";
 
 const H = Math.SQRT1_2;
@@ -166,4 +166,176 @@ function centre(T, { colour, thanks, g, rng }) {
   }
 }
 
-export const lighthouseKit = { scenes: BUILD, centre, dressing: false };
+// ---- more scenes, small props for cell corners, and big countryside features ----
+const hull = (S, x, y, z, ry, style = 'bay', L = 1) => {
+  S.addStatic(ball(0.62 * L, { x, y: y + 0.3, z, sx: 2.3, sy: 0.55, sz: 0.95, ry }, 12, 7), style);
+  S.addStatic(cyl(0.58 * L, 0.05, { x, y: y + 0.52, z, sx: 2.2, sz: 0.9, ry }, 12), 'wood');
+};
+const fish = (S, x, y, z) => S.addStatic(merge([ball(0.1, { x, y, z, sx: 1.8, sy: 0.7, ry: -FACE }, 7, 5), cone(0.07, 0.1, { x: x - 0.17 * H, y, z: z + 0.17 * H, rz: Math.PI / 2, ry: -FACE }, 4)]), 'mist');
+const crab = (S, x, z, s = 1) => S.addStatic(merge([ball(0.09 * s, { x, y: 0.07 * s, z, sx: 1.4, sy: 0.6 }, 7, 5), ball(0.035 * s, { x: x + 0.12 * s, y: 0.1 * s, z }, 5, 4), ball(0.035 * s, { x: x - 0.12 * s, y: 0.1 * s, z }, 5, 4)]), 'red');
+const bollard = (S, x, z, h = 0.4) => S.addStatic(merge([cyl(0.09, h, { x, z }, 7, 0.07), ball(0.1, { x, y: h, z }, 7, 5)]), 'graphite');
+
+Object.assign(BUILD, {
+  dryingRack({ S, P, at, block, rng }) {
+    patch(S, at, 'sand', 2.6, rng);
+    // two long racks of split fish, and a gutting table
+    for (const v of [-0.8, 0.5]) {
+      const [ax, az] = at(-1.5, v), [bx, bz] = at(1.5, v);
+      S.addStatic(merge([cyl(0.06, 1.7, { x: ax, z: az }, 5), cyl(0.06, 1.7, { x: bx, z: bz }, 5), box(3.2, 0.07, 0.07, { x: (ax + bx) / 2, y: 1.6, z: (az + bz) / 2, ry: FACE })]), 'wood');
+      for (let i = 0; i < 9; i++) { const [x, z] = at(-1.3 + i * 0.33, v); fish(S, x, 1.35 - (i % 2) * 0.05, z); S.addStatic(cyl(0.01, 0.2, { x, y: 1.4, z }, 3), 'graphite'); }
+      block(0, v, 1.7);
+    }
+    const [tx, tz] = at(0.2, 1.7);
+    S.addStatic(merge([box(1.2, 0.08, 0.6, { x: tx, y: 0.7, z: tz, ry: FACE }), cyl(0.05, 0.7, { x: tx - 0.4 * H, z: tz + 0.4 * H }, 5), cyl(0.05, 0.7, { x: tx + 0.4 * H, z: tz - 0.4 * H }, 5)]), 'plank');
+    block(0.2, 1.7, 0.7);
+    flowers(P, at, 4, 2.2, 2.7, BEACH, rng, 0.4);
+  },
+  boatRepair({ S, P, at, block, rng }) {
+    patch(S, at, 'sand', 2.6, rng);
+    // a hull right way up on log chocks, a ladder, a tar barrel and spare planks
+    const [bx, bz] = at(0, -0.2);
+    for (const d of [-0.8, 0.8]) { const [x, z] = at(d, -0.2); S.addStatic(cyl(0.14, 0.9, { x, y: 0.1, z, rz: Math.PI / 2, ry: -FACE }, 7), 'bark'); }
+    hull(S, bx, 0.25, bz, FACE, 'red', 1.35);
+    S.addStatic(box(2.6, 0.05, 0.12, { x: bx, y: 1.1, z: bz, ry: FACE }), 'plank');
+    const [sx, sz] = at(0.6, 1.0);
+    S.addStatic(merge([cyl(0.04, 1.6, { x: sx - 0.7, z: sz + 0.2, rz: 0.3 }, 5), cyl(0.04, 1.6, { x: sx - 0.7, z: sz - 0.2, rz: 0.3 }, 5), ...[0.4, 0.8, 1.2].map(y => box(0.06, 0.05, 0.5, { x: sx - 0.7 + y * 0.3, y, z: sz }))]), 'wood');
+    const [px, pz] = at(-1.5, 1.0);
+    S.addStatic(cyl(0.3, 0.7, { x: px, z: pz }, 10), 'graphite');
+    S.addStatic(cyl(0.31, 0.04, { x: px, y: 0.45, z: pz }, 10), 'kraft');
+    for (let i = 0; i < 3; i++) { const [x, z] = at(1.4 + i * 0.02, 1.1 + i * 0.12); S.addStatic(box(1.0, 0.06, 0.2, { x, y: 0.03 + i * 0.06, z, ry: FACE + i * 0.1 }), 'plank'); }
+    block(0, -0.2, 1.7); block(-1.5, 1.0, 0.4); block(1.4, 1.1, 0.6);
+    flowers(P, at, 4, 2.2, 2.7, BEACH, rng, 0.4);
+  },
+  hut({ S, P, at, block, rng }) {
+    patch(S, at, 'sand', 2.4, rng);
+    const [x, z] = at(-0.2, -0.3);
+    S.addStatic(box(1.9, 1.3, 1.6, { x, z, ry: FACE }), 'plank');
+    S.addStatic(cone(1.55, 0.95, { x, y: 1.3, z, ry: FACE + Math.PI / 4 }, 4), 'red');
+    S.addStatic(box(0.35, 0.9, 0.35, { x: x - 0.4, y: 1.7, z: z - 0.1, ry: FACE }), 'stone');
+    const [dx, dz] = at(-0.2, 0.55);
+    S.addStatic(box(0.55, 0.9, 0.05, { x: dx, z: dz, ry: FACE }), 'bay');
+    const [wx, wz] = at(0.75, 0.5);
+    S.addStatic(box(0.4, 0.4, 0.05, { x: wx, y: 0.6, z: wz, ry: FACE }), 'butter');
+    block(-0.2, -0.3, 1.2);
+    const [rx, rz] = at(1.4, -0.9);
+    S.addStatic(cyl(0.2, 0.35, { x: rx, z: rz }, 8, 0.16), 'kraft');
+    const [cx, cz] = at(1.3, 1.1);
+    crate(S, cx, 0, cz, FACE); block(1.3, 1.1, 0.4);
+    flowers(P, at, 5, 2.0, 2.6, BEACH, rng, 0.4);
+  },
+  rockPools({ S, P, at, block, rng }) {
+    // flat rocks round three little pools, with crabs and a starfish
+    for (const [u, v, r] of [[-0.8, -0.3, 0.8], [0.8, 0.5, 0.65], [-0.2, 1.1, 0.5]]) {
+      const [x, z] = at(u, v);
+      S.addStatic(slabShape(Array.from({ length: 14 }, (_, i) => [x + Math.cos(i / 14 * 6.283) * r * (0.9 + rng.f() * 0.2), z + Math.sin(i / 14 * 6.283) * r * (0.9 + rng.f() * 0.2)]), 0.03, 0.02), 'water', { order: [0.2, 0.5] });
+      for (let k = 0; k < 6; k++) { const t = k / 6 * 6.283 + u, [bx, bz] = at(u + Math.cos(t) * r * 1.1, v + Math.sin(t) * r * 1.1); boulder(S, bx, bz, 0.22 + rng.f() * 0.15, rng); }
+    }
+    for (const [u, v] of [[-1.5, 0.4], [1.5, -0.3], [0.2, 0.2]]) { const [x, z] = at(u, v); crab(S, x, z, 1); }
+    const [sx, sz] = at(0.9, 0.6);
+    S.addStatic(cone(0.16, 0.03, { x: sx, y: 0.04, z: sz }, 5), 'blush');
+    for (const [u, v] of [[-2.0, -0.6], [1.9, 1.0], [0.3, -1.6]]) { const [x, z] = at(u, v); boulder(S, x, z, 0.5 + rng.f() * 0.25, rng); block(u, v, 0.5); }
+    block(-0.8, -0.3, 0.7); block(0.8, 0.5, 0.6);
+    for (let i = 0; i < 5; i++) { const t = i / 5 * 6.28 + 0.4, [x, z] = at(Math.cos(t) * 2.5, Math.sin(t) * 2.3); grassClump(P, x, z, 0.4, rng); }
+  },
+  flagMast({ S, P, at, block, rng }) {
+    patch(S, at, 'cobble', 1.8, rng);
+    const [x, z] = at(0, 0);
+    S.addStatic(cyl(0.3, 0.3, { x, z }, 9), 'stone');
+    S.addStatic(cyl(0.09, 3.6, { x, y: 0.3, z }, 7, 0.06), 'wood');
+    S.addStatic(box(1.7, 0.07, 0.07, { x, y: 3.1, z, ry: FACE }), 'wood');
+    S.addStatic(box(1.1, 0.06, 0.06, { x, y: 2.4, z, ry: FACE }), 'wood');
+    const cols = ['#e0553b', '#fff4d8', '#3d6fb8', '#ffd640'];
+    for (let i = 0; i < 6; i++) pennant(S, x + (i - 2.5) * 0.28 * H, 3.07, z - (i - 2.5) * 0.28 * H, cols[i % 4], 0.13, 0.4);
+    for (let i = 0; i < 4; i++) pennant(S, x + (i - 1.5) * 0.25 * H, 2.37, z - (i - 1.5) * 0.25 * H, cols[(i + 2) % 4], 0.12, 0.34);
+    line(S, [x, 3.6, z, x + 1.5 * H, 0.1, z + 1.5 * H], 0.02, 3, 'soft'); line(S, [x, 3.6, z, x - 1.5 * H, 0.1, z - 1.5 * H], 0.02, 4, 'soft');
+    bollard(S, x + 1.5 * H, z + 1.5 * H); bollard(S, x - 1.5 * H, z - 1.5 * H);
+    block(0, 0, 0.5);
+    flowers(P, at, 6, 1.8, 2.5, BEACH, rng, 0.4);
+  },
+  pierStub(c) {
+    const { S, P, at, block, rng } = c;
+    patch(S, at, 'water', 2.7, rng, 0.2);
+    const planks = [], posts = [];
+    for (let i = 0; i < 10; i++) { const [x, z] = at(-1.4 + i * 0.3, 0.1); planks.push(box(0.26, 0.07, 1.3, { x, y: 0.45, z, ry: FACE })); }
+    for (const u of [-1.3, 0.0, 1.2]) for (const v of [-0.5, 0.7]) { const [x, z] = at(u, v); posts.push(cyl(0.07, 0.8, { x, z }, 6)); }
+    S.addStatic(merge(planks), 'wood'); S.addStatic(merge(posts), 'bark');
+    for (const u of [-1.3, 1.2]) { const [x, z] = at(u, 0.7); bollard(S, x, z, 0.45); }
+    const [lx, lz] = at(1.2, -0.5);
+    S.addStatic(cyl(0.05, 1.3, { x: lx, y: 0.45, z: lz }, 5), 'graphite');
+    S.addStatic(ball(0.13, { x: lx, y: 1.85, z: lz }, 7, 5), 'butter'); glow(c, lx, 1.85, lz, 1.0);
+    const [bx, bz] = at(-0.4, -1.4), [rx, rz] = at(-1.3, 0.7);
+    hull(S, bx, 0, bz, FACE + 0.15, 'sky');
+    line(S, [rx, 0.5, rz, bx, 0.4, bz], 0.02, 2, 'soft');
+    block(0, 0.1, 1.6); block(-0.4, -1.4, 1.0);
+    for (let i = 0; i < 5; i++) { const t = 2.4 + i * 0.5, [x, z] = at(Math.cos(t) * 2.6, Math.sin(t) * 2.3); reed(P, x, z, 1, rng); }
+  },
+});
+
+const PROPS = [
+  ({ S, at, block, rng }) => { const [x, z] = at(0, 0); buoy(S, x, 0, z, 0.3, rng.pick(['red', 'butter', 'sky']), 'card'); block(0, 0, 0.3); },
+  ({ S, at, block }) => { const [x, z] = at(0, 0); for (let i = 0; i < 4; i++) S.addStatic(ring(0.34 - i * 0.03, 0.06, { x, y: 0.06 + i * 0.1, z }, 5, 14), 'kraft'); block(0, 0, 0.35); },
+  ({ S, at, block }) => { const [x, z] = at(0, 0); S.addStatic(merge([box(0.7, 0.4, 0.5, { x, z, ry: FACE }), ball(0.25, { x, y: 0.4, z, sx: 1.4, sy: 0.7, sz: 1, ry: FACE }, 8, 5)]), 'kraft'); block(0, 0, 0.45); },
+  ({ S, at, block, rng }) => { const [x, z] = at(0, 0); crate(S, x, 0, z, FACE + rng.f() * 0.3); S.addStatic(box(0.4, 0.3, 0.35, { x: x + 0.05, y: 0.38, z, ry: FACE }), 'kraft'); block(0, 0, 0.45); },
+  ({ S, at, block }) => { const [x, z] = at(0, 0); S.addStatic(merge([cyl(0.025, 1.3, { x, z, rz: 0.4 }, 5), cyl(0.025, 1.3, { x: x + 0.12, z: z - 0.05, rz: 0.33 }, 5)]), 'wood'); S.addStatic(merge([box(0.14, 0.4, 0.04, { x: x + 0.62, y: 1.0, z, rz: 0.4 }), box(0.14, 0.4, 0.04, { x: x + 0.72, y: 0.95, z: z - 0.05, rz: 0.33 })]), 'oat'); block(0, 0, 0.3); },
+  ({ S, at, block }) => { const [x, z] = at(0, 0); S.addStatic(cyl(0.1, 0.8, { x, z }, 6, 0.08), 'wood'); gull(S, x, 0.82, z, 0.8); block(0, 0, 0.25); },
+  ({ S, at, block }) => { const [x, z] = at(0, 0); S.addStatic(merge([cyl(0.04, 0.8, { x, y: 0.1, z, rz: -0.25 }, 6), box(0.5, 0.05, 0.05, { x: x - 0.05, y: 0.7, z, ry: FACE }), tf(new THREE.TorusGeometry(0.28, 0.04, 5, 12, Math.PI), { x, y: 0.15, z, rz: Math.PI, ry: FACE })]), 'graphite'); block(0, 0, 0.3); },
+  ({ S, at, rng }) => { for (let i = 0; i < 6; i++) { const [x, z] = at((rng.f() - 0.5) * 1.2, (rng.f() - 0.5) * 1.2); S.addStatic(cone(0.1, 0.05, { x, y: 0.02, z }, 6), rng.pick(['blush', 'oat', 'card'])); } },
+  ({ S, at, block }) => { const [x, z] = at(0, 0); S.addStatic(cyl(0.3, 0.65, { x, z }, 10), 'wood'); S.addStatic(merge([cyl(0.315, 0.05, { x, y: 0.15, z }, 10), cyl(0.315, 0.05, { x, y: 0.5, z }, 10)]), 'graphite'); block(0, 0, 0.35); },
+  ({ S, at, block, rng }) => { const [x, z] = at(0, 0), [bx, bz] = at(0.4, 0.2); crab(S, x, z, 1.3); boulder(S, bx, bz, 0.25, rng); block(0.4, 0.2, 0.25); },
+];
+
+const FEATURES = {
+  harbour({ S, P, at, block, rng }) {
+    patch(S, at, 'water', 4.3, rng, 0.15);
+    // a stone quay along the front, three moored boats, crates and bollards
+    const [qx, qz] = at(0, 3.4);
+    S.addStatic(box(7.5, 0.5, 0.9, { x: qx, z: qz, ry: FACE }), 'stone');
+    for (let i = 0; i < 7; i++) { const [x, z] = at(-3 + i, 3.0); bollard(S, x, z, 0.35); }
+    for (const [u, v, st, a] of [[-2.0, -0.8, 'red', 0.1], [0.4, -1.8, 'sky', -0.2], [2.0, 0.6, 'butter', 0.3]]) { const [x, z] = at(u, v); hull(S, x, 0, z, FACE + a, st); S.addStatic(cyl(0.04, 1.9, { x, z }, 5), 'wood'); block(u, v, 1.0); }
+    for (const u of [-3, -1.8, 2.8]) { const [x, z] = at(u, 2.7); crate(S, x, 0.1, z, FACE); block(u, 2.7, 0.5); }
+    const [lx, lz] = at(3.3, 3.0);
+    S.addStatic(merge([cyl(0.08, 2.4, { x: lx, z: lz }, 6), ball(0.15, { x: lx, y: 2.5, z: lz }, 7, 5)]), 'graphite'); block(3.3, 3.0, 0.3);
+    for (const [u, v] of [[-3.6, 1.5], [3.6, -1.0]]) { const [x, z] = at(u, v); buoy(S, x, 0, z, 0.25, 'red', 'card'); }
+    for (let i = 0; i < 6; i++) { const t = i / 6 * 3 + 3.5, [x, z] = at(Math.cos(t) * 4.4, Math.sin(t) * 4.0); reed(P, x, z, 1, rng); }
+    block(0, 3.4, 3.8);
+  },
+  headland({ S, P, at, block, rng }) {
+    patch(S, at, 'lawn', 3.8, rng, 0.3);
+    for (let i = 0; i < 14; i++) { const t = i * 0.9, d = 0.5 + (i % 5) * 0.7, u = Math.cos(t) * d, v = Math.sin(t) * d * 0.8, [x, z] = at(u, v), r = 0.5 + rng.f() * 0.6; boulder(S, x, z, r, rng); block(u, v, r * 0.8); }
+    for (const [u, v, h] of [[-1.0, 0.2, 0.5], [1.2, -0.6, 0.0], [0.0, 1.3, 0.2], [-0.2, -1.2, 0.0]]) { const [x, z] = at(u, v); gull(S, x, 0.55 + h, z, 0.85); }
+    const [fx, fz] = at(0.3, -0.2);
+    S.addStatic(cyl(0.05, 2.2, { x: fx, y: 0.6, z: fz }, 5), 'wood');
+    pennant(S, fx, 2.7, fz, '#e0553b', 0.2, 0.35);
+    for (let i = 0; i < 14; i++) { const t = i / 14 * 6.28, [x, z] = at(Math.cos(t) * 3.9, Math.sin(t) * 3.5); grassClump(P, x, z, 0.5, rng); }
+    flowers(P, at, 6, 3.2, 4.2, BEACH, rng, 0.4);
+  },
+  netField({ S, P, at, block, rng }) {
+    patch(S, at, 'sand', 4.2, rng, 0.15);
+    for (const v of [-2.5, -0.9, 0.7, 2.3]) {
+      const [ax, az] = at(-3, v), [bx, bz] = at(3, v);
+      S.addStatic(merge([cyl(0.06, 1.6, { x: ax, z: az }, 5), cyl(0.06, 1.6, { x: bx, z: bz }, 5), cyl(0.06, 1.6, { x: (ax + bx) / 2, z: (az + bz) / 2 }, 5)]), 'wood');
+      for (let r = 0; r < 3; r++) { const pts = []; for (let i = 0; i <= 10; i++) { const t = i / 10; pts.push(ax + (bx - ax) * t, 1.5 - r * 0.28 - 0.15 * Math.sin(t * 6.283) * 0.5 - 0.15 * Math.sin(t * Math.PI), az + (bz - az) * t); } line(S, pts, 0.025, Math.round(v * 10) + r, 'soft'); }
+      for (let i = 0; i < 6; i++) { const [x, z] = at(-2.5 + i, v + 0.15); S.addStatic(ball(0.07, { x, y: 0.95, z }, 5, 4), i % 2 ? 'red' : 'butter'); }
+      block(0, v, 3.1);
+    }
+    const [x, z] = at(3.5, 3.4); crate(S, x, 0, z, FACE); block(3.5, 3.4, 0.5);
+    flowers(P, at, 5, 3.6, 4.5, BEACH, rng, 0.4);
+  },
+  shipwreck({ S, P, at, block, rng }) {
+    patch(S, at, 'sand', 4.2, rng, 0.2);
+    // ribs of a hull, half buried, a snapped mast, spilled barrels and a chest
+    const [cx, cz] = at(0, 0);
+    S.addStatic(box(5.5, 0.18, 0.2, { x: cx, y: 0.1, z: cz, ry: FACE }), 'bark');
+    for (let i = 0; i < 8; i++) { const u = -2.4 + i * 0.68, hgt = Math.max(0.5, 1.5 - Math.abs(u) * 0.35); for (const s of [-1, 1]) { const [px, pz] = at(u, s * (0.9 - Math.abs(u) * 0.08)); S.addStatic(cyl(0.08, hgt, { x: px, y: 0.05, z: pz }, 5), 'bark'); } }
+    S.addStatic(cyl(0.12, 2.8, { x: cx, y: 0.2, z: cz, rz: 0.55, ry: FACE }, 6, 0.08), 'wood');
+    for (const [u, v] of [[2.8, 1.8], [3.3, 2.4], [-3.2, 1.5]]) { const [x, z] = at(u, v); S.addStatic(cyl(0.3, 0.7, { x, z }, 9, 0.28), 'wood'); block(u, v, 0.35); }
+    const [kx, kz] = at(-1.8, 2.4);
+    S.addStatic(merge([box(0.7, 0.35, 0.45, { x: kx, z: kz, ry: FACE }), ball(0.23, { x: kx, y: 0.35, z: kz, sx: 1.5, sy: 0.7, ry: FACE }, 8, 5)]), 'wood');
+    S.addStatic(box(0.74, 0.07, 0.49, { x: kx, y: 0.18, z: kz, ry: FACE }), 'mustard'); block(-1.8, 2.4, 0.5);
+    block(0, 0, 3.0);
+    for (let i = 0; i < 6; i++) { const t = i + 0.5, [x, z] = at(Math.cos(t) * 3.9, Math.sin(t) * 3.6); grassClump(P, x, z, 0.4, rng); }
+  },
+};
+
+export const lighthouseKit = { scenes: BUILD, centre, dressing: false, props: PROPS, features: FEATURES };
+

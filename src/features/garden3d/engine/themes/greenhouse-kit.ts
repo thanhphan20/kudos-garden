@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { rgb } from "../palette";
 import { ball, box, boxC, cone, cyl, merge, slabShape, tf } from "../kit";
 import { SQUARE_LAMPS } from "../../layout";
-import { mixHex } from "../scenery";
+import { mixHex, tree, wildflower } from "../scenery";
 import { FACE, arch, flowers, line, lit, patch } from "./kit-b-util";
 
 const H = Math.SQRT1_2;
@@ -161,4 +161,166 @@ function centre(T, { colour, thanks, g, rng }) {
   }
 }
 
-export const greenhouseKit = { scenes: BUILD, centre };
+// ---- more scenes, small props for cell corners, and big countryside features ----
+const bush = (S, x, z, s = 1, style = 'leaf') => S.addStatic(ball(0.3 * s, { x, y: 0.28 * s, z, sy: 0.8 }, 8, 6), style);
+const cloche = (S, x, z, s = 1) => {
+  S.addStatic(ball(0.22 * s, { x, y: 0.05, z, sy: 1.1 }, 9, 6), 'glass');
+  S.addStatic(ball(0.04 * s, { x, y: 0.28 * s, z }, 5, 4), 'graphite');
+  S.addStatic(cone(0.06 * s, 0.14 * s, { x, y: 0.02, z }, 5), 'leaf');
+};
+const pumpkin = (S, x, z, s = 1, style = 'clay') => S.addStatic(merge([ball(0.28 * s, { x, y: 0.2 * s, z, sy: 0.7 }, 9, 6), cyl(0.03 * s, 0.1 * s, { x, y: 0.38 * s, z }, 4)]), style);
+const barrow = (S, x, z, ry) => {
+  S.addStatic(merge([box(0.9, 0.25, 0.55, { x, y: 0.3, z, ry }), cyl(0.15, 0.06, { x: x + 0.5 * H, y: 0.15, z: z - 0.5 * H, rx: Math.PI / 2, ry }, 8)]), 'jade');
+  S.addStatic(merge([cyl(0.02, 0.9, { x: x - 0.7 * H, y: 0.35, z: z + 0.7 * H, rz: 1.3, ry }, 4)]), 'wood');
+};
+
+Object.assign(BUILD, {
+  seedlings({ S, P, at, block, rng }) {
+    patch(S, at, 'track', 2.3, rng);
+    // a long trestle table of seed trays and a rack of pots under it
+    const [tx, tz] = at(0, -0.3);
+    S.addStatic(merge([box(3.0, 0.07, 1.0, { x: tx, y: 0.85, z: tz, ry: FACE }), ...[-1.3, 1.3].flatMap(d => [-0.4, 0.4].map(e => { const [x, z] = at(d, -0.3 + e); return cyl(0.04, 0.85, { x, z }, 5); }))]), 'plank');
+    for (let i = 0; i < 4; i++) {
+      const [x, z] = at(-1.1 + i * 0.75, -0.3);
+      S.addStatic(box(0.65, 0.1, 0.8, { x, y: 0.92, z, ry: FACE }), 'bedsoil');
+      const sp = []; for (let k = 0; k < 6; k++) { const [px, pz] = at(-1.1 + i * 0.75 + (k % 3 - 1) * 0.18, -0.3 + (k < 3 ? -0.2 : 0.2)); sp.push(cone(0.05, 0.2, { x: px, y: 1.0, z: pz }, 4)); }
+      S.addStatic(merge(sp), i % 2 ? 'leaf' : 'sage');
+    }
+    for (let i = 0; i < 5; i++) { const [x, z] = at(-1.0 + i * 0.5, 1.2 + (i % 2) * 0.15); pot(S, x, z, 1, 0, 'pot'); }
+    block(0, -0.3, 1.9); block(0, 1.2, 1.2);
+    flowers(P, at, 6, 2.0, 2.6, BLOOM, rng, 0.5);
+  },
+  compost({ S, P, at, block, rng }) {
+    patch(S, at, 'track', 2.2, rng);
+    // a three-bay slatted compost heap, a wheelbarrow and a fork
+    const [cx, cz] = at(-0.3, -0.6);
+    for (let i = 0; i < 3; i++) {
+      const [x, z] = at(-1.2 + i * 0.9, -0.6);
+      S.addStatic(box(0.85, 0.7, 0.8, { x, z, ry: FACE }), 'plank');
+      S.addStatic(ball(0.4, { x, y: 0.62 - i * 0.1, z, sy: 0.55 }, 8, 6), i === 0 ? 'bedsoil' : i === 1 ? 'clay' : 'olive');
+    }
+    block(-0.3, -0.6, 1.5);
+    const [bx, bz] = at(0.8, 1.0); barrow(S, bx, bz, FACE); block(0.8, 1.0, 0.7);
+    const [fx, fz] = at(-1.2, 0.8);
+    S.addStatic(merge([cyl(0.025, 1.2, { x: fx, y: 0.1, z: fz, rz: 0.15 }, 5), box(0.3, 0.04, 0.04, { x: fx + 0.1, y: 0.12, z: fz, ry: FACE })]), 'wood');
+    for (let i = 0; i < 5; i++) { const [x, z] = at(1.5 + (i % 2) * 0.2, -0.5 + i * 0.25); S.addStatic(ball(0.06, { x, y: 0.06, z }, 5, 4), 'red'); }
+    flowers(P, at, 5, 2.0, 2.6, BLOOM, rng, 0.5);
+  },
+  herbSpiral({ S, P, at, block, rng }) {
+    // a snail of stone rings that climbs, green with herbs at every turn
+    const [x, z] = at(0, 0);
+    for (let i = 0; i < 4; i++) {
+      S.addStatic(cyl(1.4 - i * 0.3, 0.28, { x, y: i * 0.27, z }, 14), 'stone');
+      S.addStatic(cyl(1.3 - i * 0.3, 0.05, { x, y: i * 0.27 + 0.26, z }, 14), 'bedsoil');
+      for (let k = 0; k < 7 - i; k++) { const a = k / (7 - i) * 6.283 + i; bush(S, x + Math.cos(a) * (1.0 - i * 0.25), z + Math.sin(a) * (1.0 - i * 0.25) * H * 1.4, 0.5, i % 2 ? 'sage' : 'leaf'); }
+    }
+    for (const [u, v] of [[1.9, 0.9], [-1.8, 1.2]]) { const [px, pz] = at(u, v); pot(S, px, pz, 1.1, 0, 'pot'); bush(S, px, pz, 0.35); block(u, v, 0.3); }
+    block(0, 0, 1.5);
+    flowers(P, at, 6, 1.9, 2.6, BLOOM, rng, 0.5);
+  },
+  pumpkins({ S, P, at, block, rng }) {
+    patch(S, at, 'track', 2.5, rng);
+    // a patch of vines and fat pumpkins, a scarecrow in the middle
+    for (let i = 0; i < 9; i++) { const u = -1.6 + (i % 3) * 1.4 + (rng.f() - 0.5) * 0.4, v = -1.2 + Math.floor(i / 3) * 1.1, [x, z] = at(u, v); pumpkin(S, x, z, 0.8 + rng.f() * 0.7, i % 4 === 0 ? 'butter' : 'clay'); S.addStatic(ball(0.4, { x: x - 0.3, y: 0.08, z: z + 0.3, sy: 0.25 }, 7, 5), 'leaf'); block(u, v, 0.4); }
+    const [sx, sz] = at(0.2, 0.2);
+    S.addStatic(merge([cyl(0.04, 1.9, { x: sx, z: sz }, 5), box(1.2, 0.05, 0.05, { x: sx, y: 1.4, z: sz, ry: FACE })]), 'wood');
+    S.addStatic(merge([ball(0.17, { x: sx, y: 1.85, z: sz }, 7, 5), cone(0.32, 0.18, { x: sx, y: 1.95, z: sz }, 8)]), 'oat');
+    S.addStatic(box(0.35, 0.5, 0.2, { x: sx, y: 1.0, z: sz, ry: FACE }), 'sky');
+    block(0.2, 0.2, 0.3);
+  },
+  beans({ S, P, at, block, rng }) {
+    patch(S, at, 'track', 2.3, rng);
+    // two tall wigwams of poles with scarlet runner flowers, and a row of lettuces
+    for (const [u, v] of [[-0.9, -0.3], [0.9, -0.3]]) {
+      const [x, z] = at(u, v), parts = [], leaves = [];
+      for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.4; parts.push(cyl(0.025, 2.2, { x: x + Math.cos(a) * 0.5, z: z + Math.sin(a) * 0.5, rz: -Math.cos(a) * 0.22, rx: Math.sin(a) * 0.22 }, 4)); }
+      for (let k = 0; k < 8; k++) { const a = k * 0.9, y = 0.3 + k * 0.22; leaves.push(ball(0.12, { x: x + Math.cos(a) * (0.5 - k * 0.04), y, z: z + Math.sin(a) * (0.5 - k * 0.04), sy: 1.4 }, 6, 4)); }
+      S.addStatic(merge(parts), 'wood'); S.addStatic(merge(leaves), 'leaf');
+      for (let k = 0; k < 4; k++) S.addStatic(ball(0.05, { x: x + Math.cos(k * 1.9) * 0.4, y: 0.7 + k * 0.35, z: z + Math.sin(k * 1.9) * 0.4 }, 5, 4), 'red');
+      block(u, v, 0.8);
+    }
+    for (let i = 0; i < 7; i++) { const [x, z] = at(-1.5 + i * 0.5, 1.3); S.addStatic(ball(0.17, { x, y: 0.12, z, sy: 0.6 }, 7, 5), i % 2 ? 'sage' : 'leaf'); }
+    block(0, 1.3, 1.0);
+    flowers(P, at, 6, 2.0, 2.6, BLOOM, rng, 0.5);
+  },
+  cloches({ S, P, at, block, rng }) {
+    patch(S, at, 'track', 2.3, rng);
+    // rows of glass bell-jars over young plants, with a hand fork and a seed packet on a stick
+    for (const v of [-0.9, 0.2, 1.2]) for (let i = 0; i < 6; i++) { const [x, z] = at(-1.4 + i * 0.55, v + (i % 2) * 0.1); cloche(S, x, z, 1.1); }
+    block(0, 0.2, 2.0);
+    const [sx, sz] = at(1.9, -1.1);
+    S.addStatic(merge([cyl(0.02, 0.6, { x: sx, z: sz }, 4), box(0.15, 0.2, 0.02, { x: sx, y: 0.55, z: sz, ry: FACE })]), 'wood');
+    flowers(P, at, 6, 2.1, 2.6, BLOOM, rng, 0.5);
+  },
+});
+
+const PROPS = [
+  ({ S, at, block }) => { for (const [u, v, y] of [[0, 0, 0], [0.3, 0.1, 0], [0.15, 0.05, 0.28]]) { const [x, z] = at(u * 0.6, v * 0.6); pot(S, x, z, 1.1, y, 'pot'); } block(0, 0, 0.4); },
+  ({ S, at, block }) => { const [x, z] = at(0, 0); can(S, x, z); block(0, 0, 0.25); },
+  ({ S, at, block }) => { const [x, z] = at(0, 0); S.addStatic(merge([box(0.35, 0.5, 0.18, { x, y: 0.02, z, ry: FACE, rz: 0.05 }), ball(0.1, { x, y: 0.52, z, sx: 1.6, sy: 0.4 }, 6, 4)]), 'kraft'); S.addStatic(box(0.2, 0.12, 0.02, { x: x + 0.05, y: 0.3, z: z + 0.1, ry: FACE }), 'card'); block(0, 0, 0.25); },
+  ({ S, at, block, rng }) => { const [x, z] = at(0, 0); S.addStatic(merge([cyl(0.02, 1.0, { x: x - 0.2 * H, z: z + 0.2 * H }, 4), cyl(0.02, 1.0, { x: x + 0.2 * H, z: z - 0.2 * H }, 4), ...[0.3, 0.55, 0.8].map(y => box(0.4, 0.02, 0.02, { x, y, z, ry: FACE }))]), 'wood'); for (let k = 0; k < 4; k++) S.addStatic(ball(0.06, { x: x + (k - 1.5) * 0.1 * H, y: 0.3 + k * 0.18, z: z - (k - 1.5) * 0.1 * H }, 5, 4), 'blush'); block(0, 0, 0.3); },
+  ({ S, P, at, block, rng }) => { const [x, z] = at(0, 0); S.addStatic(cyl(0.24, 0.4, { x, z }, 9, 0.18), 'sky'); for (let k = 0; k < 5; k++) { const [px, pz] = at((k - 2) * 0.07, (k % 2) * 0.1); wildflower(P, px, pz, 0.6 + (k % 3) * 0.1, BLOOM[k % 5], rng); } block(0, 0, 0.3); },
+  ({ S, at, block }) => { const [x, z] = at(0, 0); S.addStatic(merge([ball(0.15, { x, y: 0.3, z, sy: 0.9 }, 8, 6), cone(0.2, 0.4, { x, y: 0.42, z }, 6), cyl(0.12, 0.3, { x, z, }, 8)]), 'jade'); S.addStatic(merge([ball(0.14, { x, y: 0.52, z: z + 0.04 }, 7, 5), cone(0.14, 0.4, { x, y: 0.55, z }, 6)]), 'red'); S.addStatic(ball(0.05, { x: x + 0.1 * H, y: 0.52, z: z + 0.1 * H }, 4, 3), 'blush'); block(0, 0, 0.25); },
+  ({ S, at }) => { const [x, z] = at(0, 0); cloche(S, x, z, 1.4); },
+  ({ S, P, at, block }) => { const [x, z] = at(0, 0); pot(S, x, z, 1.3, 0, 'pot'); for (let k = 0; k < 6; k++) { const a = k * 1.05; S.addStatic(cone(0.05, 0.3, { x: x + Math.cos(a) * 0.08, y: 0.4, z: z + Math.sin(a) * 0.08, rz: Math.cos(a) * 0.4, rx: Math.sin(a) * 0.4 }, 4), k % 2 ? 'sage' : 'leaf'); } block(0, 0, 0.25); },
+  ({ S, at, block }) => { const [x, z] = at(0, 0); barrow(S, x, z, FACE); block(0, 0, 0.5); },
+  ({ S, at, rng }) => { for (let k = 0; k < 5; k++) { const [x, z] = at(-0.5 + k * 0.25, (k % 2) * 0.12); S.addStatic(cone(0.06, 0.22, { x, y: 0, z }, 5), 'leaf'); } },
+];
+
+const FEATURES = {
+  glasshouse({ S, P, at, block, rng }) {
+    patch(S, at, 'track', 4.2, rng, 0.15);
+    // a long glasshouse: brick plinth, glass walls, a ridge roof, plants and a lantern visible inside
+    const [x, z] = at(0, -0.4), L = 6.4, W = 2.8;
+    S.addStatic(box(L, 0.4, W, { x, z, ry: FACE }), 'stone');
+    S.addStatic(box(L - 0.1, 1.5, W - 0.1, { x, y: 0.4, z, ry: FACE }), 'glass');
+    const fr = [];
+    for (let i = 0; i <= 8; i++) { const [px, pz] = at(-L / 2 + i * L / 8, -0.4); fr.push(box(0.08, 1.5, W + 0.05, { x: px, y: 0.4, z: pz, ry: FACE })); }
+    S.addStatic(merge(fr), 'card');
+    S.addStatic(cone(W * 0.95, 1.1, { x, y: 1.9, z, ry: FACE + Math.PI / 4, sx: L / W * 0.7 }, 4), 'glass');
+    S.addStatic(box(L * 0.92, 0.07, 0.1, { x, y: 2.95, z, ry: FACE }), 'card');
+    for (let i = 0; i < 7; i++) { const [px, pz] = at(-2.7 + i * 0.9, -0.4 + (i % 2 ? 0.5 : -0.5)); S.addStatic(ball(0.28, { x: px, y: 0.8, z: pz, sy: 1.3 }, 8, 6), i % 3 ? 'leaf' : 'sage'); S.addStatic(ball(0.08, { x: px + 0.1, y: 1.0, z: pz }, 5, 4), 'red'); }
+    block(0, -0.4, 3.6);
+    for (let i = 0; i < 5; i++) { const [px, pz] = at(-2.5 + i * 1.2, 1.9); pot(S, px, pz, 1.2, 0, 'pot'); bush(S, px, pz, 0.4); block(-2.5 + i * 1.2, 1.9, 0.3); }
+    flowers(P, at, 8, 3.4, 4.4, BLOOM, rng, 0.5);
+  },
+  allotments({ S, P, at, block, rng }) {
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 2; c++) {
+      const u = -2.2 + c * 3.2 - (r % 2) * 0.3, v = -2.8 + r * 2.5, [x, z] = at(u, v);
+      bedFrame(S, x, z, 2.8, 1.1, FACE); block(u, v, 1.5);
+      const crop = [], dots = [];
+      for (let i = 0; i < 6; i++) { const [px, pz] = at(u - 1.1 + i * 0.44, v); (r === 0 ? crop : dots).push(r === 0 ? ball(0.2, { x: px, y: 0.65, z: pz, sy: 0.85 }, 7, 5) : cone(0.09, 0.4, { x: px, y: 0.55, z: pz }, 5)); }
+      S.addStatic(merge(r === 0 ? crop : dots), r === 0 ? (c ? 'olive' : 'sage') : r === 1 ? 'leaf' : 'clay');
+    }
+    const [sx, sz] = at(3.3, 0.8);
+    S.addStatic(merge([box(1.1, 1.1, 0.9, { x: sx, z: sz, ry: FACE }), cone(0.9, 0.5, { x: sx, y: 1.1, z: sz, ry: FACE + Math.PI / 4, sx: 1.2 }, 4)]), 'plank');
+    block(3.3, 0.8, 0.9);
+    const [bx, bz] = at(-3.3, 1.8); barrow(S, bx, bz, FACE); block(-3.3, 1.8, 0.6);
+    flowers(P, at, 8, 3.7, 4.6, BLOOM, rng, 0.5);
+  },
+  sunflowerField({ S, P, at, block, rng }) {
+    patch(S, at, 'lawn', 4.0, rng, 0.25);
+    for (let i = 0; i < 26; i++) {
+      const t = i * 2.4, d = 0.5 + (i % 7) * 0.58, u = Math.cos(t) * d, v = Math.sin(t) * d * 0.9, [x, z] = at(u, v), h = 1.7 + rng.f() * 0.9;
+      S.addStatic(cyl(0.04, h, { x, z }, 5, 0.035), 'moss');
+      S.addStatic(merge([cyl(0.28, 0.06, { x, y: h, z, rx: 0.5, ry: -FACE }, 10), ...Array.from({ length: 8 }, (_, k) => ball(0.09, { x: x + Math.cos(k * 0.785) * 0.28, y: h + Math.sin(k * 0.785) * 0.28 * 0.8, z: z + Math.cos(k * 0.785) * 0.0 + Math.sin(k * 0.785) * 0.1, sx: 1.2 }, 5, 4))]), 'butter');
+      S.addStatic(ball(0.12, { x, y: h, z, sz: 0.5 }, 6, 4), 'bark');
+      block(u, v, 0.2);
+    }
+    flowers(P, at, 8, 3.3, 4.4, BLOOM, rng, 0.6);
+  },
+  dwarfOrchard({ S, P, at, block, rng }) {
+    patch(S, at, 'lawn', 4.2, rng, 0.2);
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) {
+      const u = -3 + c * 2 + (r % 2) * 0.8, v = -2.5 + r * 2.4, [x, z] = at(u, v);
+      tree(S, 'fruit', x, z, 0.55, rng); block(u, v, 0.35);
+      const [gx, gz] = at(u + 0.5, v + 0.6); S.addStatic(ball(0.1, { x: gx, y: 0.1, z: gz }, 6, 4), r % 2 ? 'red' : 'butter');
+    }
+    const [cx, cz] = at(3.6, 3.2); S.addStatic(merge([box(0.9, 0.5, 0.7, { x: cx, z: cz, ry: FACE })]), 'kraft'); block(3.6, 3.2, 0.5);
+    for (let i = 0; i < 4; i++) { const [x, z] = at(-3.2 + i * 0.35, 3.3); pot(S, x, z, 0.9, 0, 'pot'); }
+    flowers(P, at, 8, 3.4, 4.4, BLOOM, rng, 0.5);
+  },
+};
+
+export const greenhouseKit = { scenes: BUILD, centre, props: PROPS, features: FEATURES };
+

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-// Each of the lighthouse, greenhouse, lake and fairy kits: 4+ scenes and a centre, all drawing into a real sheet.
+// Each of the lighthouse, greenhouse, lake and fairy kits: 9+ scenes, props, features and a centre, all drawing into a real sheet.
 describe.each(["lighthouse", "greenhouse", "lake", "fairy"] as const)("%s kit", (id) => {
   const load = async () => {
     vi.stubGlobal("window", {});
