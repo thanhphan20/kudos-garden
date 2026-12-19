@@ -96,7 +96,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     label: "Đảo nhiệt đới",
     emoji: "🏝️",
     colour: "#4d9a7c",
-    sides: [["rocks", "pond"], ["pond", "rocks"], ["rocks", "pond"], ["pond", "rocks"]],
+    sides: [["jungle", "cove"], ["bananaGrove", "lavaField"], ["cove", "bananaGrove"], ["lavaField", "jungle"]],
     ground: "#efd98f",
     cliff: ["#efe0b5", "#dccb98", "#e6d6a6", "#c9b583", "#b39f72", "#9a8862"],
   },
