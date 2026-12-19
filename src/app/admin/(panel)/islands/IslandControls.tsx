@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { Button } from "@/components/ui";
 import { RecordSelect } from "@/features/admin/RecordPage";
 import { THEME_IDS, THEMES } from "@/features/garden3d/themes";
-import { deleteIslandAction, moveMemberAction, saveIslandAction } from "./actions";
+import { createIslandAction, deleteIslandAction, moveMemberAction, saveIslandAction } from "./actions";
 
 type Result = { ok: true } | { ok: false; error: string };
 
@@ -19,6 +19,48 @@ function useRun() {
     });
   };
   return { error, pending, run };
+}
+
+export function NewIslandForm() {
+  const [name, setName] = useState("");
+  const [theme, setTheme] = useState<string>(THEME_IDS[0]);
+  const { error, pending, run } = useRun();
+  return (
+    <form
+      className="flex flex-wrap items-end gap-3 pt-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        run(async () => {
+          const result = await createIslandAction({ name, theme });
+          if (result.ok) setName("");
+          return result;
+        });
+      }}
+    >
+      <label className="grid min-w-40 flex-1 gap-1 text-sm font-semibold">
+        New island name
+        <input className="field" value={name} maxLength={40} required onChange={(e) => setName(e.target.value)} />
+      </label>
+      <label className="grid gap-1 text-sm font-semibold">
+        Theme
+        <RecordSelect value={theme} onChange={(e) => setTheme(e.target.value)}>
+          {THEME_IDS.map((id) => (
+            <option key={id} value={id}>
+              {THEMES[id].emoji} {THEMES[id].label}
+            </option>
+          ))}
+        </RecordSelect>
+      </label>
+      <Button type="submit" disabled={pending || !name.trim()}>
+        Create island
+      </Button>
+      {error && (
+        <p role="alert" className="err w-full">
+          {error}
+        </p>
+      )}
+    </form>
+  );
 }
 
 export function IslandRow({
