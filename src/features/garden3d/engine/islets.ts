@@ -9,7 +9,7 @@ import { RNG } from "./rng";
 import { Sheet } from "./sheet";
 import { boulder, mushroom, tree } from "./scenery";
 import { THEMES } from "../themes";
-import { planIslets } from "./islets-plan";
+import { planIslets, type Islet } from "./islets-plan";
 
 // what each theme puts on a islet: [kind, size] picks, chosen by seed
 const DECOR = {
@@ -36,8 +36,8 @@ function decorate(S, kind, s, rng) {
   else tree(S, kind, 0, 0, 0.55 * s, rng);
 }
 
-export function buildIslets(tid, half, theme, blocked) {
-  const plan = planIslets(tid, half, blocked);
+export function buildIslets(tid, half, theme, blocked, overridePlan: Islet[] | null = null) {
+  const plan = overridePlan ?? planIslets(tid, half, blocked);
   if (!plan.length) return null;
   const rng = new RNG('islets-decor:' + tid);
   const turf = rgb(THEMES[theme]?.ground || '#94af6c'), earth = rgb('#98736c');
@@ -65,8 +65,13 @@ export function buildIslets(tid, half, theme, blocked) {
   // one slow bob per island, phased by tid (ponytail: per-islet phase would need a sheet per islet)
   const phase = new RNG('bob' + tid).f() * 6.28;
   return {
-    group,
+    group, positions: plan.map(p => [p.x, p.y, p.z, p.w]),
     update(t, calm) { bob.position.y = calm ? 0 : 0.3 * Math.sin(t * 0.55 + phase); bob.updateMatrixWorld(true); },
     dispose() { S.dispose(); geometry.dispose(); material.dispose(); mesh.dispose(); group.removeFromParent(); },
   };
+}
+
+/** The free floating cluster shares the same instanced ground and decorative Sheet as attached islets. */
+export function buildLostIslets(plan: Islet[], key: string) {
+  return buildIslets('lost:' + key, 0, 'meadow', [], plan);
 }
