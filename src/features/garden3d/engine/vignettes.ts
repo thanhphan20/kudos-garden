@@ -164,6 +164,7 @@ const grown = (S, x, z, k) => {
     addStatic: (geo, style, opts) => S.addStatic(geo.translate(-x, 0, -z).scale(k, k, k).translate(x, 0, z), style, opts),
     stroke: (tool, pts, o) => S.stroke(tool, points(pts), { ...o, width: o.width * k }),
     addWire: (pts, style, opts) => S.addWire(pts.map(points), style, opts),
+    tris: (pts, colour, surf) => S.tris(points(pts), colour, surf),
   };
 };
 

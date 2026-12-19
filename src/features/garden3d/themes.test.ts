@@ -51,6 +51,21 @@ describe("island themes", () => {
     }
   });
 
+  it.each(THEME_IDS)("builds scenery for the %s island", async (id) => {
+    vi.stubGlobal("window", { matchMedia: () => ({ matches: false }) });
+    const { buildScenery } = await import("./engine/scenery");
+    const lots = lotCells(2).map(({ a, b, ring }) => ring === 0
+      ? { a, b, kind: "plaza" }
+      : ring === 1
+        ? { a, b, kind: "meadow" }
+        : { a, b, kind: "wild", feature: wildFeature(a, b, 2, id, `test:${id}`) });
+    const scenery = buildScenery(1, 2, lots, `test:${id}`, null, null, true, id);
+    const motion = (scenery as unknown as { motion: { dispose(): void } }).motion;
+    expect(motion).toBeDefined();
+    for (const name of ["main", "plants", "trees"] as const) scenery[name].dispose();
+    motion.dispose();
+  });
+
   it("deals out every feature of a long side, never the same twice in a row", () => {
     const sides = THEMES.zen.sides;
     try {
