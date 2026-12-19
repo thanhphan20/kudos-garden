@@ -10,6 +10,10 @@
  *   Push [x, y, z, r] into T.glows for anything that shines after dark.
  */
 import type { ThemeId } from "../../themes";
+import { OASIS_KIT } from "./oasis-kit";
+import { SNOW_KIT } from "./snow-kit";
+import { TROPICAL_KIT } from "./tropical-kit";
+import { ZEN_KIT } from "./zen-kit";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type SceneBuilder = (ctx: any) => void;
@@ -23,4 +27,9 @@ export type Kit = {
   dressing?: boolean;
 };
 
-export const KITS: Partial<Record<ThemeId, Kit>> = {};
+export const KITS: Partial<Record<ThemeId, Kit>> = {
+  zen: ZEN_KIT,
+  snow: SNOW_KIT,
+  tropical: TROPICAL_KIT,
+  oasis: OASIS_KIT,
+};
