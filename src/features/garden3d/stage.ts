@@ -64,7 +64,7 @@ type GardenHandle = {
     ox: number; oz: number; oy: number;
     lift: THREE.Group;
     scenery: Scenery & { motion: { dispose(): void }; river: RiverPlan };
-    nav: Nav; centre?: { solidMesh?: THREE.Mesh } | null;
+    nav: Nav; centre?: { group: THREE.Group; solidMesh?: THREE.Mesh; setHoverOpacity?: (alpha: number) => void } | null;
   }>;
   life: { headsByPlot: Map<string, Point[]> };
   plots: Map<string, { heads: Omit<Head, "pid">[] }>;
@@ -164,6 +164,8 @@ export function createStage(
   let selected: string | null = null;
   let version = 0;
   const hover = { x: 0, y: 0, inside: false, flower: null as Head | null };
+  let treeOpacity = 1;
+  let treeTarget = 1;
   const published = { key: "", at: 0, timer: 0 };
   const shadow = { key: "", at: 0 };
 
@@ -347,14 +349,31 @@ export function createStage(
     return raycaster.intersectObject(banner.pick, false).length ? banner.href : null;
   }
 
+  function setTreeHover(over: boolean) {
+    const target = over ? 0.16 : 1;
+    if (target === treeTarget) return;
+    treeTarget = target;
+    invalidate();
+  }
+
+  function overWorldTree(x: number, y: number) {
+    const tree = garden.islands.get("main")?.centre;
+    if (!tree?.group.visible || !tree.solidMesh?.visible) return false;
+    pointer.set(x / view.w * 2 - 1, 1 - y / view.h * 2);
+    raycaster.setFromCamera(pointer, view.camera);
+    return raycaster.intersectObject(tree.solidMesh, false).length > 0;
+  }
+
   function point(checkBanner = false) {
     if (checkBanner && bannerLinkAt(hover.x, hover.y)) {
+      setTreeHover(false);
       garden.hover = null;
       setHovered(null);
       canvas.style.cursor = "pointer";
       invalidate();
       return;
     }
+    setTreeHover(overWorldTree(hover.x, hover.y));
     const flower = garden.pickFlower(view, hover.x, hover.y);
     const plot = flower?.pid ?? garden.pickPlot(view, hover.x, hover.y);
     // The plant under the pointer gives a little shiver as it arrives.
@@ -368,9 +387,11 @@ export function createStage(
   view.onHover = (x, y) => {
     Object.assign(hover, { x, y, inside: true });
     if (synced && !view.dragging) point(true);
+    else if (view.dragging) setTreeHover(false);
   };
   view.onLeave = () => {
     hover.inside = false;
+    setTreeHover(false);
     garden.hover = null;
     setHovered(null);
     invalidate();
@@ -415,6 +436,11 @@ export function createStage(
 
     const moving = view.update(dt);
     garden.update(dt, state.time, Date.now(), view);
+    if (treeOpacity !== treeTarget) {
+      treeOpacity += (treeTarget - treeOpacity) * (state.calm ? 1 : Math.min(1, gap / 160));
+      if (Math.abs(treeTarget - treeOpacity) < 0.01) treeOpacity = treeTarget;
+    }
+    garden.islands.get("main")?.centre?.setHoverOpacity?.(treeOpacity);
     animals.update(dt, view, !state.calm, !garden.intro || garden.intro.t > 1);
     uniforms.uHideMarks.value = view.ppm < 6 ? 1 : 0;
     if (view.ppm < SIGN_MIN_PPM) view.camera.layers.disable(SIGN_LAYER);
@@ -433,7 +459,7 @@ export function createStage(
 
     // Render on demand: keep going only while something is still changing.
     const busy = !state.calm || !!fade || uniforms.uWind.value !== want || moving || !!view.fly || !!view.zoomGoal ||
-      (!view.dragging && view.vel.lengthSq() > 1e-5) || garden.busy() || garden.sliding;
+      (!view.dragging && view.vel.lengthSq() > 1e-5) || garden.busy() || garden.sliding || treeOpacity !== treeTarget;
     // view.apply() may already have asked for the next frame: never queue two.
     if (!frame) {
       if (busy) frame = requestAnimationFrame(loop);

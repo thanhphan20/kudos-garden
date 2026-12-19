@@ -110,7 +110,37 @@ export function buildWorldTree(colours: string[], seed = "main") {
         i % 2 ? rgb(colours[(i >> 1) % colours.length]) : rgb("#fff4d8"));
     }
   }
-  return T.finish();
+  T.finish();
+  // Only this sheet fades on hover. Its materials belong to the swaying tree, so the rest of the garden
+  // keeps the opaque gouache and darkening pencil it already uses.
+  const ink = new Set(T.strokeMeshes.map((mesh) => mesh.material));
+  const materials = T.meshes.map((mesh) => mesh.material);
+  const original = materials.map((material) => ({
+    transparent: material.transparent, depthWrite: material.depthWrite, blending: material.blending,
+  }));
+  const opacity = { value: 1 };
+  materials.forEach((material) => {
+    material.uniforms.uTreeOpacity = opacity;
+    const end = material.fragmentShader.lastIndexOf("}");
+    const fade = ink.has(material)
+      ? "if (uTreeOpacity < 0.999) gl_FragColor = vec4(vColor * uGrade, cover * uTreeOpacity);\n"
+      : "gl_FragColor.a *= uTreeOpacity;\n";
+    material.fragmentShader = "uniform float uTreeOpacity;\n" + material.fragmentShader.slice(0, end) + fade + material.fragmentShader.slice(end);
+    material.needsUpdate = true;
+  });
+  T.setHoverOpacity = (alpha) => {
+    if (opacity.value === alpha) return;
+    const wasFaded = opacity.value < 0.999, faded = alpha < 0.999;
+    opacity.value = alpha;
+    if (wasFaded === faded) return;
+    materials.forEach((material, i) => {
+      material.transparent = faded || original[i].transparent;
+      material.depthWrite = faded ? false : original[i].depthWrite;
+      material.blending = faded && ink.has(material) ? THREE.NormalBlending : original[i].blending;
+      material.needsUpdate = true;
+    });
+  };
+  return T;
 }
 
 // where on a side of the coast a spring falls: as far as it can be from the bridges and the river's ends
@@ -142,11 +172,11 @@ export function buildHubMotion(river, colours: string[], avoid: number[]) {
   });
   const add = (mesh, order: number) => { mesh.layers.set(STROKE_LAYER); mesh.renderOrder = order; group.add(mesh); return mesh; };
 
-  // springs gushing from under the lawn on the three sides the river doesn't fall from, in the river's paint
-  const ends = [Math.atan2(exit.z, exit.x), Math.atan2(river.points[0].z, river.points[0].x)];
-  const fallSide = Math.round(ends[0] / (Math.PI / 2));
+  // A wet hub has the river's fall on one side; a dry hub needs a spring on all four sides.
+  const ends = river.dry ? [] : [Math.atan2(exit.z, exit.x), Math.atan2(river.points[0].z, river.points[0].x)];
+  const fallSide = river.dry ? 0 : Math.round(ends[0] / (Math.PI / 2));
   const falls = [];
-  for (let q = 1; q <= 3; q++) {
+  for (let q = river.dry ? 0 : 1; q <= 3; q++) {
     const angle = (fallSide + q) * Math.PI / 2, s0 = springSpot(angle, half, [...avoid, ...ends]);
     const n = [Math.cos(angle), Math.sin(angle)], l = [-n[1], n[0]], w = 1.05 + (q % 2) * 0.25;
     falls.push(ribbon(32, (t, side) => {
