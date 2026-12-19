@@ -24,7 +24,7 @@ export type Theme = {
   emoji: string;
   colour: string;
   /** Pairs of countryside features for the four sides of the ring (see wildFeature). */
-  sides: [string, string][];
+  sides: string[][];
   /** A hex tint for the island's grass; null leaves the grass as it is. */
   ground: string | null;
   /** Six cliff strata colours, top to bottom; null keeps the earth-brown cliff. */

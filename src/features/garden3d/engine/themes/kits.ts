@@ -8,6 +8,10 @@
  * A centre builder draws into the square's own sheet T at the origin (the square's middle), within SQUARE_R of it:
  *   centre(T, { colour, thanks, g, rng }) — `thanks` is this month's count, `g` grows 0.92 → 1.2 with it.
  *   Push [x, y, z, r] into T.glows for anything that shines after dark.
+ * A prop builder is a scene builder for one small thing (a lantern, a crate, a snowball pile): drawn within 1 m of
+ *   (x, z) at scale 1. Props dress the free corners of lawn cells and countryside lots instead of the farm dressing.
+ * A feature builder fills a whole countryside lot (like the farm's woods, pond or orchard): the same context as a
+ *   scene, drawn within `room` (about 5 m) of (x, z). Its name goes in the theme's `sides` in ../../themes.
  */
 import type { ThemeId } from "../../themes";
 import { lighthouseKit } from "./lighthouse-kit";
@@ -32,6 +36,10 @@ export type Kit = {
   centre?: CentreBuilder;
   /** false drops the farm dressing (stepping stones, fence run, bushes) round each scene. */
   dressing?: boolean;
+  /** Small themed props scattered in the free corners of cells, in place of the farm dressing. */
+  props?: SceneBuilder[];
+  /** Countryside lot features by name, referenced from the theme's `sides`. */
+  features?: Record<string, SceneBuilder>;
 };
 
 export const KITS: Partial<Record<ThemeId, Kit>> = {
