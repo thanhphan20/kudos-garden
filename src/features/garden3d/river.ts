@@ -83,10 +83,16 @@ export function planRiver(ring: number, wild = ring + WILD) {
   const pool = at(-half + 3.2);
   const exit = points.at(-1)!;
   return {
-    half, corridor, points, bridges, at, onBridge, deckHeight, blocked, trackEnd, exit,
+    dry: false, half, corridor, points, bridges, at, onBridge, deckHeight, blocked, trackEnd, exit,
     mill: { x: millX, z: at(millX).z - at(millX).width - 1.36, r: 1.4 },
     habitat: { x: pool.x, z: pool.z, a: 1.65, b: 0.92, dy: WATER_Y - 0.06 },
   };
 }
 
 export type RiverPlan = ReturnType<typeof planRiver>;
+
+/** An island with no river: no water, no bridges, the corridor path left in place. */
+export const dryRiver = (plan: RiverPlan): RiverPlan => ({
+  ...plan, dry: true, corridor: NaN, points: [], bridges: [],
+  onBridge: () => false, deckHeight: () => 0, blocked: () => false,
+});

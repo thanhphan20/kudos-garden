@@ -29,6 +29,8 @@ export type Theme = {
   ground: string | null;
   /** Six cliff strata colours, top to bottom; null keeps the earth-brown cliff. */
   cliff: string[] | null;
+  /** Only these islands have a river cutting across them. */
+  river?: true;
 };
 
 export const THEMES: Record<ThemeId, Theme> = {
@@ -39,6 +41,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     sides: [["hives", "flowers"], ["shed", "well"], ["fairy", "woods"], ["pond", "rocks"]],
     ground: null,
     cliff: null,
+    river: true,
   },
   orchard: {
     label: "Vườn cây ăn trái",
@@ -63,6 +66,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     sides: [["pond", "rocks"], ["rocks", "pond"], ["pond", "flowers"], ["pond", "picnic"]],
     ground: "#8fc0a0",
     cliff: null,
+    river: true,
   },
   meadow: {
     label: "Đồng hoa",

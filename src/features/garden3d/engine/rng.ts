@@ -11,7 +11,7 @@ function hashStr(s) {
 }
 
 class RNG {
-  constructor(seed = 1) {
+  constructor(seed: number | string = 1) {
     this.a = (typeof seed === 'string' ? hashStr(seed) : seed) >>> 0;
   }
   f() {

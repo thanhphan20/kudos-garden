@@ -188,7 +188,7 @@ function buildDecor(seed, wild, unlocked, river, theme = 'farm') {
       group.add(mill.sheets[0].group, mill.rotor);
     }
   }
-  if (has('watermill')) {
+  if (has('watermill') && !river.dry) {
     watermill = buildWatermill(seed, river.mill);
     sheets.push(...watermill.sheets);
     group.add(watermill.sheets[0].group, watermill.rotor);

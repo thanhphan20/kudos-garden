@@ -17,7 +17,7 @@ import { ACCENTS, SIDE_SCALES, VIGNETTE_BASE_R, VIGNETTE_R, vignetteFor, wildVig
 import { buildDressing, buildVignette } from "./vignettes";
 import { emptyLights } from "./light-layout";
 import { buildPorchLight, buildWindow } from "./props";
-import { planRiver, TRACK_W, WATER_Y } from "../river";
+import { dryRiver, planRiver, TRACK_W, WATER_Y } from "../river";
 import { SQUARE_LAMPS, SQUARE_R } from "../layout";
 import { cliffDepth, cutTurf, drawCliffs, drawRiver, floatingRocks, riverMotion } from "./river-island";
 
@@ -263,13 +263,13 @@ function picnic(S, x, z, rng) {
 }
 
 // lots: [{ a, b, kind: 'plaza' | 'plot' | 'meadow' | 'wild', pond, feature }]
-function buildScenery(ring, wild, lots, seed = 'garden', ground = null, cliff = null) {
+function buildScenery(ring, wild, lots, seed = 'garden', ground = null, cliff = null, water = true) {
   const S = new Sheet('island:' + ring + ':' + wild + ':' + seed, { capacity: 65536 });
   const P = new Sheet('plants:' + ring + ':' + wild + ':' + seed, { capacity: 8192, sway: { base: 0, amp: 2.4 } });
   const Tr = new Sheet('trees:' + ring + ':' + wild + ':' + seed, { capacity: 32768, sway: { base: 0, amp: 0.32 } });
   const rng = S.rng;
   const half = (wild + 0.5) * LOT + 2.0, rr = Math.min(9.5, LOT * 0.85);
-  const river = planRiver(ring, wild);
+  const wet = planRiver(ring, wild), river = water ? wet : dryRiver(wet);
   const banner = bannerLawn(half);
   const onBannerLawn = (x, z, r) => x + r >= banner.left && x - r <= banner.right
     && z + r >= banner.back && z - r <= banner.front;
@@ -301,7 +301,7 @@ function buildScenery(ring, wild, lots, seed = 'garden', ground = null, cliff = 
     const c = (k - 0.5) * LOT;
     if (c !== river.corridor) paths.push(box(2 * span + PATH_W, 0.03, PATH_W, { z: c }));
     const bridge = river.bridges[k + ring];
-    for (const [from, to] of [[-span - P2, bridge.start + 0.08], [bridge.end - 0.08, span + P2]]) {
+    for (const [from, to] of bridge ? [[-span - P2, bridge.start + 0.08], [bridge.end - 0.08, span + P2]] : [[-span - P2, span + P2]]) {
       paths.push(box(PATH_W, 0.03, to - from, { x: c, z: (from + to) / 2 }));
     }
     if (wild > ring) {
@@ -327,7 +327,7 @@ function buildScenery(ring, wild, lots, seed = 'garden', ground = null, cliff = 
     }
   }
   // Ground kept for the river and the mills the garden may earn.
-  const reserved = countrysideReserved(seed, wild).map(c => [c.x, c.z, c.r]);
+  const reserved = countrysideReserved(seed, wild, water).map(c => [c.x, c.z, c.r]);
   for (const lot of lots) {
     const [x, z] = lotCentre(lot.a, lot.b);
     const r = new RNG('lot:' + lot.a + ',' + lot.b);
@@ -485,7 +485,7 @@ function buildScenery(ring, wild, lots, seed = 'garden', ground = null, cliff = 
       trees(2, ['pine', 'poplar']); grass(10); meadowFlowers(4, ['#ffffff', '#ffd640']);
     }
   }
-  const banks = drawRiver(S, river, (x, y, z, r) => {
+  const banks = river.dry ? { frogPads: [], foam: [], rocks: [] } : drawRiver(S, river, (x, y, z, r) => {
     grassClump(P, x, z, r.range(0.48, 0.78), r, y);
     if (r.chance(0.8)) {
       for (const dx of [-0.19, 0, 0.20]) reed(P, x + dx, z, r.range(0.75, 1.25), r, y);
@@ -497,12 +497,12 @@ function buildScenery(ring, wild, lots, seed = 'garden', ground = null, cliff = 
       const angle = Math.atan2(river.at(x + 0.5).z - river.at(x - 0.5).z, 1);
       return [x, WATER_Y + 0.029, z, 2.75, width * 1.38, 0.66, angle];
     });
-  const fall = riverMotion(river, banks), rocks = floatingRocks(half, fall.phase);
+  const fall = riverMotion(river, banks), rocks = floatingRocks(half, fall.phase, seed);
   fall.group.add(rocks.group);
   out.motion = {
     group: fall.group,
     points: [...pts.map(([x, z]) => [x, 0, z]), [0.14 * half, -cliffDepth(half) - 4, 0.17 * half],
-      [river.exit.x + 4.5, -fall.depth, river.exit.z], ...rocks.places.map(([x, y, z, s]) => [x + Math.sign(x) * s, y - 2 * s, z + s])],
+      ...(river.dry ? [] : [[river.exit.x + 4.5, -fall.depth, river.exit.z]]), ...rocks.places.map(([x, y, z, s]) => [x + Math.sign(x) * s, y - 2 * s, z + s])],
     update(dt) { fall.phase.value += dt; },
     dispose() {
       fall.group.traverse(mesh => {

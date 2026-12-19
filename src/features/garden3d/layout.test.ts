@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { BED_W, GAP, LOT, assignSlots, layoutGarden, layoutIslands } from "./layout";
+import {
+  BED_W,
+  GAP,
+  LOT,
+  assignSlots,
+  layoutGarden,
+  layoutIslands,
+} from "./layout";
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `member-${i}`);
-const flowers = (n: number, big = false) => Array.from({ length: n }, (_, i) => ({ id: `k${i}`, big }));
+const flowers = (n: number, big = false) =>
+  Array.from({ length: n }, (_, i) => ({ id: `k${i}`, big }));
 
 describe("layoutGarden", () => {
   it("is deterministic and keeps the input order", () => {
@@ -12,7 +20,9 @@ describe("layoutGarden", () => {
 
   it("keeps every plot where it is when people are added", () => {
     for (const n of [1, 8, 9, 24, 25, 48]) {
-      expect(layoutGarden(ids(n + 1)).plots.slice(0, n)).toEqual(layoutGarden(ids(n)).plots);
+      expect(layoutGarden(ids(n + 1)).plots.slice(0, n)).toEqual(
+        layoutGarden(ids(n)).plots,
+      );
     }
   });
 
@@ -23,7 +33,9 @@ describe("layoutGarden", () => {
       expect(radius).toBeGreaterThanOrEqual(last);
       last = radius;
     }
-    expect(layoutGarden(ids(9)).radius).toBeGreaterThan(layoutGarden(ids(8)).radius);
+    expect(layoutGarden(ids(9)).radius).toBeGreaterThan(
+      layoutGarden(ids(8)).radius,
+    );
   });
 
   it("gives everyone a lot of their own, off the plaza and on the island", () => {
@@ -32,27 +44,39 @@ describe("layoutGarden", () => {
     for (const p of plots) {
       expect([p.a, p.b]).not.toEqual([0, 0]);
       expect([p.x, p.z]).toEqual([p.a * LOT, p.b * LOT]);
-      expect(Math.max(Math.abs(p.x), Math.abs(p.z)) + BED_W).toBeLessThan(radius);
+      expect(Math.max(Math.abs(p.x), Math.abs(p.z)) + BED_W).toBeLessThan(
+        radius,
+      );
     }
   });
 });
 
 describe("assignSlots", () => {
   it("is determined by the owner and keeps planted flowers still", () => {
-    expect(assignSlots("me", flowers(10))).toEqual(assignSlots("me", flowers(10)));
-    expect(assignSlots("me", flowers(11)).slice(0, 10)).toEqual(assignSlots("me", flowers(10)));
+    expect(assignSlots("me", flowers(10))).toEqual(
+      assignSlots("me", flowers(10)),
+    );
+    expect(assignSlots("me", flowers(11)).slice(0, 10)).toEqual(
+      assignSlots("me", flowers(10)),
+    );
   });
 
   it("never stacks two flowers, and digs a new bed only when the first is full", () => {
     const slots = assignSlots("me", flowers(40))!;
-    expect(new Set(slots.map((s) => `${s!.bed}:${s!.qx},${s!.qy}`)).size).toBe(40);
+    expect(new Set(slots.map((s) => `${s!.bed}:${s!.qx},${s!.qy}`)).size).toBe(
+      40,
+    );
     expect(slots.filter((s) => s!.bed === 0)).toHaveLength(36);
     expect(slots.filter((s) => s!.bed === 1)).toHaveLength(4);
   });
 
   it("gives a sunflower four small places and runs out after four beds", () => {
-    expect(assignSlots("me", flowers(10, true)).filter((s) => s?.bed === 0)).toHaveLength(9);
-    expect(assignSlots("me", flowers(150)).filter((s) => s === null)).toHaveLength(6);
+    expect(
+      assignSlots("me", flowers(10, true)).filter((s) => s?.bed === 0),
+    ).toHaveLength(9);
+    expect(
+      assignSlots("me", flowers(150)).filter((s) => s === null),
+    ).toHaveLength(6);
   });
 });
 
@@ -65,14 +89,38 @@ describe("layoutIslands", () => {
   });
 
   it("keeps every pair of islands a gap apart, whatever their sizes", () => {
-    for (const halves of [[30, 10], [10, 40, 10, 10], Array(8).fill(20), [60, 12, 12, 12, 30, 5, 5, 5]]) {
-      const at = layoutIslands(halves);
-      for (let i = 0; i < halves.length; i++) {
-        for (let j = i + 1; j < halves.length; j++) {
-          expect(gap(at[i]!, at[j]!)).toBeGreaterThanOrEqual(halves[i]! + halves[j]! + GAP - 1e-6);
+    for (const halves of [
+      [30, 10],
+      [10, 40, 10, 10],
+      Array(8).fill(20),
+      [60, 12, 12, 12, 30, 5, 5, 5],
+    ])
+      for (const seeds of [
+        [],
+        halves.map((_, i) => `island-${i}`),
+        halves.map((_, i) => `x${i * 7}`),
+      ]) {
+        const at = layoutIslands(halves, seeds);
+        for (let i = 0; i < halves.length; i++) {
+          for (let j = i + 1; j < halves.length; j++) {
+            expect(gap(at[i]!, at[j]!)).toBeGreaterThanOrEqual(
+              halves[i]! + halves[j]! + GAP - 1e-6,
+            );
+          }
         }
       }
-    }
+  });
+
+  it("lets seeded islands stray from the even ring, the same way every time", () => {
+    const halves = Array(7).fill(20),
+      seeds = halves.map((_, i) => `team-${i}`);
+    const even = layoutIslands(halves),
+      strayed = layoutIslands(halves, seeds);
+    expect(strayed).toEqual(layoutIslands(halves, seeds));
+    expect(strayed[0]).toEqual({ ox: 0, oz: 0 });
+    const reach = strayed.slice(1).map((p) => Math.hypot(p.ox, p.oz));
+    expect(Math.max(...reach) / Math.min(...reach)).toBeGreaterThan(1.1);
+    expect(strayed).not.toEqual(even);
   });
 
   it("puts the main island at the origin and the first of the ring behind it", () => {

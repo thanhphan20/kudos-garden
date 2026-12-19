@@ -1,5 +1,5 @@
 /** Pure, deterministic placement, moved from the prototype (30-plot.js, 50-garden.js). No three.js. */
-import { hashStr } from "./engine/rng";
+import { hashStr, RNG } from "./engine/rng";
 
 /** Every bed is 3 x 3 tiles of 1.5 m; a person can have up to four beds on their lot. */
 export const BED_N = 3;
@@ -128,20 +128,30 @@ export function assignSlots(owner: string, flowers: readonly { big: boolean }[])
 /** The clear gap, in metres, between two islands' ground slabs. */
 export const GAP = 12;
 
+/** How far each island may stray from an even ring: ±25% in distance, ±12° in angle. */
+const STRAY_R = 0.25;
+const STRAY_ANGLE = (12 * Math.PI) / 180;
+const unit = (salt: string, seed: string) => new RNG(salt + seed).f();
+
 /**
- * Where each island stands. The first (the main one) is at the origin; the others sit evenly round a ring
- * round it, starting behind it (negative z), so the lawn with the banner in front stays clear. The ring is the
- * smallest that keeps every pair of slabs (squares of half-side `half`, as islandHalf gives) GAP apart.
+ * Where each island stands. The first (the main one) is at the origin; the others sit round a ring round it,
+ * starting behind it (negative z), so the lawn with the banner in front stays clear. Each island with a
+ * `seed` strays a little from the even ring, always the same way for the same seed, so the cluster looks
+ * natural. The ring is the smallest that keeps every pair of slabs (squares of half-side `half`, as
+ * islandHalf gives) GAP apart.
  */
-export function layoutIslands(halves: readonly number[]): { ox: number; oz: number }[] {
+export function layoutIslands(halves: readonly number[], seeds: readonly string[] = []): { ox: number; oz: number }[] {
   const others = halves.length - 1;
   if (others <= 0) return halves.map(() => ({ ox: 0, oz: 0 }));
-  // unit directions of the others, and the origin for the main island
-  const dir = (k: number) => {
-    const t = (2 * Math.PI * k) / others;
-    return [Math.sin(t), -Math.cos(t)] as const;
+  // the direction and reach of each of the others, and the origin for the main island
+  const point = (i: number) => {
+    if (i === 0) return [0, 0] as const;
+    const seed = seeds[i];
+    const stray = (salt: string) => (seed === undefined ? 0 : unit(salt, seed) * 2 - 1);
+    const t = (2 * Math.PI * (i - 1)) / others + stray("angle:") * STRAY_ANGLE;
+    const reach = 1 + stray("reach:") * STRAY_R;
+    return [Math.sin(t) * reach, -Math.cos(t) * reach] as const;
   };
-  const point = (i: number) => (i === 0 ? ([0, 0] as const) : dir(i - 1));
   // every pair is scaled by the same radius, so the needed radius is the largest ratio
   let radius = 0;
   for (let i = 0; i < halves.length; i++) {

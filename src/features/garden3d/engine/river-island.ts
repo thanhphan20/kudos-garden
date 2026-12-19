@@ -46,18 +46,20 @@ function ribbon(rows: number, sample: Sample, columns = 1) {
 // ground: a hex colour for this island's grass, or null for the usual lawn (its tufts are kept either way)
 export function cutTurf(sheet: Sheet, coast: Coast, river: RiverPlan, ground: string | null = null) {
   const bank = (side: number): Coast => river.points.map(({ x, z, width }) => [x, z + side * (width + BANK_MARGIN)]);
-  const north = [...bank(-1), ...coast.slice(18).reverse()];
-  const south = [...bank(1).reverse(), ...coast.slice(0, 18).reverse()];
+  const lawns = river.dry ? [[...coast].reverse()] : [
+    [...bank(-1), ...coast.slice(18).reverse()],
+    [...bank(1).reverse(), ...coast.slice(0, 18).reverse()],
+  ];
   let lawnStyle = "meadow";
   if (ground) {
     lawnStyle = "ground:" + ground;
     const meadow = (STYLES as Record<string, unknown>).meadow as typeof STYLES.grass;
     registerStyles({ [lawnStyle]: { ...meadow, solid: { ...meadow.solid, color: ground } } });
   }
-  for (const lawn of [north, south]) {
+  for (const lawn of lawns) {
     sheet.addStatic(slabShape(lawn, -turfDepth, turfDepth), [lawnStyle, "cutEarth"], { order: [0, 0.3], creaseDeg: 50 });
   }
-  for (const direction of [-1, 1]) {
+  for (const direction of river.dry ? [] : [-1, 1]) {
     const { x, z, width } = direction < 0 ? river.points[0]! : river.exit;
     const edge = [-width - BANK_MARGIN, -width, width, width + BANK_MARGIN];
     const cap = ribbon(3, (t, u) => {
@@ -121,7 +123,7 @@ export function drawCliffs(sheet: Sheet, coast: Coast, river: RiverPlan, colors:
       const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 4.5);
       for (let k = 0; k < n; k++) {
         const t = (k + 0.45) / n, x = THREE.MathUtils.lerp(ax, bx, t), z = THREE.MathUtils.lerp(az, bz, t);
-        if (Math.abs(x - exit.x) < 1 && Math.abs(z - exit.z) < exit.width + 1.3) continue;
+        if (!river.dry && Math.abs(x - exit.x) < 1 && Math.abs(z - exit.z) < exit.width + 1.3) continue;
         const vine = rng.chance(0.5), length = rng.range(2.2, 6.3), bend = rng.range(-1.1, 1.1);
         const edge = new THREE.Vector2(bz - az, ax - bx).normalize();
         const path: Point[] = Array.from({ length: 8 }, (_, j) => {
@@ -280,6 +282,7 @@ export function riverMotion(river: RiverPlan, { foam, rocks }: Pick<ReturnType<t
   const { exit, half } = river;
   const depth = cliffDepth(half) + 13;
   const phase = { value: 1.5 };
+  if (river.dry) return { group, depth, phase };
   function brush(geometry: THREE.BufferGeometry, body: string, capacity = 0, vertex = vertexShader) {
     const material = new THREE.ShaderMaterial({
       uniforms: { uGrade: U.uGrade, uTooth: U.uTooth, uSky: U.uSky, phase, lengthInMetres: { value: 2 * half },
@@ -444,7 +447,7 @@ export function riverMotion(river: RiverPlan, { foam, rocks }: Pick<ReturnType<t
   return { group, depth, phase };
 }
 
-export function floatingRocks(half: number, phase: THREE.IUniform<number>) {
+export function floatingRocks(half: number, phase: THREE.IUniform<number>, seed = "garden") {
   const group = new THREE.Group();
   const terrain = new THREE.CylinderGeometry(1.17, 0.13, 1.9, 7, 2, false).toNonIndexed();
   terrain.translate(0, -0.96, 0);
@@ -475,13 +478,12 @@ export function floatingRocks(half: number, phase: THREE.IUniform<number>) {
     `),
     fragmentShader: GOUACHE_FRAG,
   });
-  const places: [number, number, number, number][] = [
-    [-half - 4.2, -7, half * 0.32, 2.1],
-    [-half - 8.5, -12, half * 0.4, 1.05],
-    [-half * 0.23, -8, half + 6.5, 1.6],
-    [half + 7.4, -9, half * 0.13, 1.85],
-    [half + 10.8, -14, half * 0.19, 0.82],
-  ];
+  // 2–6 rocks scattered round the rim by seed, so no two islands share a skyline.
+  const rng = new RNG('rocks:' + seed);
+  const places: [number, number, number, number][] = Array.from({ length: 2 + rng.int(5) }, () => {
+    const a = rng.f() * Math.PI * 2, d = half + rng.range(4, 11);
+    return [Math.cos(a) * d, -rng.range(6, 14), Math.sin(a) * d, rng.range(0.8, 2.1)];
+  });
   const mesh = new THREE.InstancedMesh(geometry, material, places.length);
   // Bobbing changes only the visible pass. Enlarge the bounds by the full amplitude.
   mesh.layers.set(STROKE_LAYER);

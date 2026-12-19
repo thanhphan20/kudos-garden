@@ -726,7 +726,7 @@ class Critters {
         herd('cow', COW);
       }
     }
-    [...sc.ponds, ...(sc.river ? [sc.river.habitat] : [])].forEach((p) => {
+    [...sc.ponds, ...(sc.river && !sc.river.dry ? [sc.river.habitat] : [])].forEach((p) => {
       const d = new Ducks(p, rnd, p.a > 3, parts);
       d.update(0, false);
       this.ducks.push(d);

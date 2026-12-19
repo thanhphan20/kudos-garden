@@ -126,11 +126,10 @@ export function windmillSpot(seed: string, wild: number): Circle {
 }
 
 /** Keep space for the banks and both mills. */
-export function countrysideReserved(seed: string, wild: number): Circle[] {
+export function countrysideReserved(seed: string, wild: number, water = true): Circle[] {
   const river = planRiver(wild - WILD, wild);
   return [
-    ...river.points.map(({ x, z, width }) => ({ x, z, r: width + BANK_MARGIN + 0.35 })),
-    { ...river.mill, r: 2 },
+    ...(water ? [...river.points.map(({ x, z, width }) => ({ x, z, r: width + BANK_MARGIN + 0.35 })), { ...river.mill, r: 2 }] : []),
     { ...windmillSpot(seed, wild), r: 3 },
   ];
 }

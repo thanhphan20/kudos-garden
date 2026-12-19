@@ -68,7 +68,7 @@ export function flowerSpec(json: unknown): PlantSpec | null {
 /** Four beds of 36; no more than this can ever be planted. */
 const CAPACITY = MAX_PLOTS * 36;
 /** The team when there are no islands yet (the dev demo, old callers): one island, the farm. */
-const TEAM = { tid: "main", name: "Our team", colour: "#d9623b", theme: "farm" as ThemeId, ground: null as string | null, cliff: null as string[] | null };
+const TEAM = { tid: "main", name: "Our team", colour: "#d9623b", theme: "farm" as ThemeId, ground: null as string | null, cliff: null as string[] | null, river: true };
 
 /**
  * What a lot of countryside holds. The farm keeps its fixed corners and mid-sides (the small farm, see
@@ -90,7 +90,7 @@ export function wildFeature(a: number, b: number, ring: number, theme: ThemeId) 
   return own;
 }
 
-type Team = { tid: string; name: string; colour: string; theme: ThemeId; ground: string | null; cliff: string[] | null; members: GardenMember[] };
+type Team = { tid: string; name: string; colour: string; theme: ThemeId; ground: string | null; cliff: string[] | null; river: boolean; members: GardenMember[] };
 
 /**
  * The islands to draw, main first. The first island made is the main one (tid "main"); each other island
@@ -108,6 +108,7 @@ function teamsOf(members: readonly GardenMember[], islands: readonly GardenIslan
       theme,
       ground: THEMES[theme].ground,
       cliff: THEMES[theme].cliff,
+      river: !!THEMES[theme].river,
       members: [],
     };
   });
@@ -210,6 +211,7 @@ function buildTeam(team: Team, received: Map<string, ReceivedFlower[]>, month: s
     theme: team.theme,
     ground: team.ground,
     cliff: team.cliff,
+    river: team.river,
     virtual: true,
     since: 0,
     members: members.map((m) => m.id),
@@ -248,7 +250,10 @@ export function buildModel(
   const month = new Date(now).toISOString().slice(0, 7);
   const teams = teamsOf(members, islands);
   const built = teams.map((team) => buildTeam(team, received, month));
-  const offsets = layoutIslands(built.map(({ island }) => island.half));
+  const offsets = layoutIslands(
+    built.map(({ island }) => island.half),
+    built.map(({ island }) => island.tid),
+  );
   const drawn = built.map(({ island }, i) => Object.assign(island, offsets[i]!));
 
   // A hub: each other island has one bridge to the main one, as sturdy as all its thank-yous with other islands

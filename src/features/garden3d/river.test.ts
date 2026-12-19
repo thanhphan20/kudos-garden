@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { LOT, PATH_W, SQUARE_LAMPS, SQUARE_R } from "./layout";
 import { buildModel } from "./model";
 import { bedRects, countrysideReserved, FIELD_HALF, isField, lotLayout, toolSpots } from "./placement";
-import { BANK_MARGIN, BRIDGE_HALF_WIDTH, planRiver } from "./river";
+import { BANK_MARGIN, BRIDGE_HALF_WIDTH, dryRiver, planRiver } from "./river";
 import { NavGrid } from "./engine/critters";
 
 // The critter module reads motion preferences when imported. The grid itself
@@ -102,5 +102,18 @@ describe.each([1, 12, 30, 60])("river with %i members", (count) => {
     expect(BRIDGE_HALF_WIDTH).toBeGreaterThan(PATH_W / 2 + 0.25);
     expect(nav.route(0, route.corridor - LOT, 0, route.corridor + LOT, [0, 3, 1], 2)).not.toBeNull();
     expect(nav.sight(0, route.corridor - 2, 0, route.corridor + 2)).toBe(false);
+  });
+});
+
+describe("rivers per theme", () => {
+  it("only farm and lake islands have a river, and a dry plan blocks nothing", () => {
+    const isl = (id: string, theme: string, n: number) => ({ id, name: id, theme, colour: "#d9623b", created_at: `2026-01-0${n}` });
+    const ms = ["main", "snow", "lake"].map((island_id, i) => ({ ...members(3)[i]!, island_id }));
+    const model = buildModel(ms, [], 0, [isl("main", "farm", 1), isl("snow", "snow", 2), isl("lake", "lake", 3)] as never);
+    expect(model.islands.map((i) => i.river)).toEqual([true, false, true]);
+    const dry = dryRiver(planRiver(10));
+    expect(dry.dry).toBe(true);
+    expect(dry.points).toEqual([]);
+    expect(dry.blocked(0, 0, 5)).toBe(false);
   });
 });
