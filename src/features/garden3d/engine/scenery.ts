@@ -356,7 +356,7 @@ function buildScenery(ring, wild, lots, seed = 'garden', ground = null, cliff = 
     }
   }
   cutTurf(S, pts, river, ground);
-  drawCliffs(S, pts, river, cliff);
+  drawCliffs(S, pts, river, cliff, seed, theme);
   const inside = (x, z, m) => {
     const qx = Math.abs(x) - (half - rr), qz = Math.abs(z) - (half - rr);
     if (qx <= 0 || qz <= 0) return Math.abs(x) <= half - m && Math.abs(z) <= half - m;
@@ -596,7 +596,7 @@ function buildScenery(ring, wild, lots, seed = 'garden', ground = null, cliff = 
       const angle = Math.atan2(river.at(x + 0.5).z - river.at(x - 0.5).z, 1);
       return [x, WATER_Y + 0.029, z, 2.75, width * 1.38, 0.66, angle];
     });
-  const fall = riverMotion(river, banks), rocks = floatingRocks(half, fall.phase, seed);
+  const fall = riverMotion(river, banks, seed), rocks = floatingRocks(half, fall.phase, seed);
   fall.group.add(rocks.group);
   out.motion = {
     group: fall.group,

@@ -22,6 +22,39 @@ const strata = (colors: readonly string[]) => colors.map((color) => colored(colo
 }));
 const cliffStyles = strata(cliffColors);
 
+type HangingRoot = { path: Point[]; vine: boolean; seed: number };
+
+/** Positions on the two cliff faces visible from the garden camera. */
+export function planHangingRoots(coast: Coast, river: RiverPlan, seed: string, theme: string): HangingRoot[] {
+  const rng = new RNG(hashStr(`underside:${seed}:${theme}`));
+  const lush = ["fairy", "tropical", "greenhouse", "lake", "zen"].includes(theme);
+  const sparse = ["snow", "oasis", "lighthouse"].includes(theme);
+  const roots: HangingRoot[] = [];
+  for (const [from, to] of [[0, 9], [27, 36]]) {
+    for (let i = from; i < to; i++) {
+      const j = (i + 1) % coast.length;
+      const [ax, az] = coast[i]!, [bx, bz] = coast[j]!;
+      const count = Math.ceil(Math.hypot(bx - ax, bz - az) / (lush ? 3.9 : 5.1));
+      for (let k = 0; k < count; k++) {
+        if (rng.f() < (sparse ? 0.55 : lush ? 0.08 : 0.28)) continue;
+        const t = (k + rng.range(0.25, 0.75)) / count;
+        const x = THREE.MathUtils.lerp(ax, bx, t), z = THREE.MathUtils.lerp(az, bz, t);
+        if (!river.dry && Math.abs(x - river.exit.x) < 1.8 && Math.abs(z - river.exit.z) < river.exit.width + 1.7) continue;
+        const vine = !sparse && rng.chance(lush ? 0.78 : 0.43);
+        const length = rng.range(lush ? 3.8 : 2.3, lush ? 9.5 : 7.3);
+        const bend = rng.range(-1.2, 1.2);
+        const edge = new THREE.Vector2(bz - az, ax - bx).normalize();
+        const path: Point[] = Array.from({ length: 9 }, (_, step) => {
+          const f = step / 8, drift = Math.sin(f * 4.7 + t) * bend;
+          return [x + edge.x * 0.25 - edge.y * drift, -0.22 - f * length, z + edge.y * 0.25 + edge.x * drift];
+        });
+        roots.push({ path, vine, seed: i * 100 + k });
+      }
+    }
+  }
+  return roots;
+}
+
 // Triangulated strips share their row endpoints, including the curved fall lip.
 export function ribbon(rows: number, sample: Sample, columns = 1) {
   const positions: number[] = [], uv: number[] = [], indices: number[] = [];
@@ -76,9 +109,9 @@ export function cliffDepth(half: number) {
 }
 
 /** `colors` are a theme's six strata, top to bottom; null keeps the earth-brown cliff. */
-export function drawCliffs(sheet: Sheet, coast: Coast, river: RiverPlan, colors: readonly string[] | null = null) {
+export function drawCliffs(sheet: Sheet, coast: Coast, river: RiverPlan, colors: readonly string[] | null = null, seed = "garden", theme = "farm") {
   const styles = colors ? strata(colors) : cliffStyles;
-  const { half, exit } = river;
+  const { half } = river;
   const depth = cliffDepth(half);
   const rng = new RNG(hashStr("strata:" + half));
   const rim = coast.flatMap(([x, z], i): Coast => {
@@ -115,32 +148,21 @@ export function drawCliffs(sheet: Sheet, coast: Coast, river: RiverPlan, colors:
   sheet.addStatic(band(bottom, bottom.map(() => [0.14 * half, -depth - 3, 0.17 * half])), styles.at(-1), { creaseDeg: 38 });
 
   const stones: THREE.BufferGeometry[] = [], crystals: THREE.BufferGeometry[] = [];
-  // Roots and ivy hang over the two faces visible from the garden camera.
-  for (const [from, to] of [[0, 9], [27, 36]]) {
-    for (let i = from!; i < to!; i++) {
-      const j = (i + 1) % coast.length;
-      const [ax, az] = coast[i]!, [bx, bz] = coast[j]!;
-      const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 4.5);
-      for (let k = 0; k < n; k++) {
-        const t = (k + 0.45) / n, x = THREE.MathUtils.lerp(ax, bx, t), z = THREE.MathUtils.lerp(az, bz, t);
-        if (!river.dry && Math.abs(x - exit.x) < 1 && Math.abs(z - exit.z) < exit.width + 1.3) continue;
-        const vine = rng.chance(0.5), length = rng.range(2.2, 6.3), bend = rng.range(-1.1, 1.1);
-        const edge = new THREE.Vector2(bz - az, ax - bx).normalize();
-        const path: Point[] = Array.from({ length: 8 }, (_, j) => {
-          const f = j / 7, drift = Math.sin(f * 5 + t) * bend;
-          return [x + edge.x * 0.18 - edge.y * drift, -0.22 - f * length, z + edge.y * 0.18 + edge.x * drift];
-        });
-        sheet.stroke(vine ? "crayon" : "pencil", path.flat(), {
-          width: vine ? 0.19 : 0.13, color: rgb(vine ? "#597d4c" : "#735447"),
-          pressure: 0.89, seed: i * 100 + k, taper: 0.9, order0: 0.5, order1: 0.78,
-        });
-        if (vine) for (const [j, [px, py, pz]] of path.entries()) {
-          if (!j) continue;
-          const side = j % 2 ? 1 : -1;
-          sheet.stroke("crayon", [px, py, pz, px - edge.y * side * 0.38, py - 0.3, pz + edge.x * side * 0.38],
-            { width: 0.23, color: rgb(j % 3 ? "#779957" : "#a0b170"), pressure: 0.86, seed: j + k, taper: 1, order0: 0.6, order1: 0.88 });
-        }
-      }
+  // The hanging roots share the cliff sheet, so culling and disposal follow the island.
+  for (const { path, vine, seed: rootSeed } of planHangingRoots(coast, river, seed, theme)) {
+    const stem = theme === "snow" ? "#82949b" : theme === "oasis" ? "#847059" : vine ? "#597d4c" : "#735447";
+    sheet.stroke(vine ? "crayon" : "pencil", path.flat(), {
+      width: vine ? 0.19 : 0.13, color: rgb(stem), pressure: 0.89,
+      seed: rootSeed, taper: 0.9, order0: 0.5, order1: 0.78,
+    });
+    if (vine) for (const [j, [px, py, pz]] of path.entries()) {
+      if (!j) continue;
+      const [prevX, , prevZ] = path[j - 1]!;
+      const dx = px - prevX, dz = pz - prevZ, distance = Math.hypot(dx, dz) || 1;
+      const side = j % 2 ? 1 : -1;
+      sheet.stroke("crayon", [px, py, pz, px - dz / distance * side * 0.4, py - 0.3, pz + dx / distance * side * 0.4],
+        { width: 0.23, color: rgb(j % 3 ? "#779957" : "#a0b170"), pressure: 0.86,
+          seed: rootSeed + j, taper: 1, order0: 0.6, order1: 0.88 });
     }
   }
   for (const fraction of [0.04, 0.12, 0.19, 0.27, 0.63, 0.77, 0.86, 0.96]) {
@@ -292,7 +314,20 @@ export const FALL_FRAG = /* glsl */`
     gl_FragColor = vec4(ink * uGrade, (0.86 + ribbons * 0.14) * edges * fade);
   }`;
 
-export function riverMotion(river: RiverPlan, { foam, rocks }: Pick<ReturnType<typeof drawRiver>, "foam" | "rocks">) {
+/** Smaller side streams peel off the water's exit and fade into the cloud layer. */
+export function planUndersideFalls(river: RiverPlan, seed: string) {
+  if (river.dry) return [];
+  const rng = new RNG(hashStr(`underside-falls:${seed}`));
+  return [-1, 1].map(side => ({
+    side,
+    offset: side * (river.exit.width + rng.range(0.65, 1.3)),
+    width: rng.range(0.42, 0.83),
+    drift: rng.range(0.7, 1.6),
+    reach: rng.range(0.76, 0.98),
+  }));
+}
+
+export function riverMotion(river: RiverPlan, { foam, rocks }: Pick<ReturnType<typeof drawRiver>, "foam" | "rocks">, seed = "garden") {
   const group = new THREE.Group();
   const { exit, half } = river;
   const depth = cliffDepth(half) + 13;
@@ -357,6 +392,14 @@ export function riverMotion(river: RiverPlan, { foam, rocks }: Pick<ReturnType<t
   const fall = brush(ribbon(32, waterfallPoint, 4), FALL_FRAG);
   // Paint the fall over cliff hatching and under the night highlights.
   fall.renderOrder = 16;
+  for (const trickle of planUndersideFalls(river, seed)) {
+    const sideFall = brush(ribbon(20, (t, u) => [
+      exit.x + 0.4 + trickle.drift * t + 0.18 * Math.sin(t * 7),
+      WATER_Y - 0.03 - depth * trickle.reach * t ** 1.55,
+      exit.z + trickle.offset + (u - 0.5) * trickle.width * (1 + 0.3 * t) + trickle.side * t * 0.5,
+    ], 2), FALL_FRAG);
+    sideFall.renderOrder = 16;
+  }
 
   const foamMesh = brush(new THREE.PlaneGeometry().rotateX(-Math.PI / 2), /* glsl */`
   void main() {
