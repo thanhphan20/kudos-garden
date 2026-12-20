@@ -7,8 +7,8 @@ import { colored } from "./styles";
 const snow = colored("chalk", "bay", { plain: true, solid: { fill: 0.99, lit: 0.98, deep: 0.12 }, line: { width: 0.045, pressure: 0.58, over: 0, again: 0.08 } });
 const mountain = colored("#eef4f9", "#b9d0e6", { plain: true, solid: { fill: 0.99, lit: 0.98, deep: 0.2 }, line: { width: 0.045, pressure: 0.58, over: 0, again: 0.08 } });
 const drift = { ...snow, line: null };
-const ice = colored("#d6ebf7", "#7397c0", { plain: true, solid: { fill: 0.9, lit: 1, deep: 0.2 } });
-const deepIce = colored("#a9cfe9", "#5f7fa8", { plain: true });
+const ice = colored("#8fcaf0", "#3f78b8", { plain: true, solid: { fill: 0.9, lit: 1, deep: 0.2 } });
+const deepIce = colored("#6fb0e0", "#3a679a", { plain: true });
 
 const snowPeak: RimDraw = (S, _Tr, { x, z, r, h, rot }) => {
   // A rounded snow mountain: a wide shaded foot, a lit shoulder and a white cap.
@@ -23,7 +23,7 @@ const iceSpike: RimDraw = (S, _Tr, { x, z, r, h, rot }, rng) => {
     cyl(rad, ht * 0.7, { x: px, z: pz, rz: lean, ry: turn }, 6),
     cone(rad, ht * 0.3 + rad, { x: px - Math.sin(lean) * ht * 0.7 * Math.cos(turn), y: Math.cos(lean) * ht * 0.7, z: pz + Math.sin(lean) * ht * 0.7 * Math.sin(turn), rz: lean, ry: turn }, 6),
   ];
-  S.addStatic(merge(shard(x, z, r * 0.5, h, 0, rot)), ice);
+  S.addStatic(merge(shard(x, z, r * 0.7, h, 0, rot)), ice);
   const small = [];
   for (let i = 0; i < 3; i++) {
     const a = rot + i * 2.1 + rng.f() * 0.5;
