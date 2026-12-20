@@ -73,11 +73,12 @@ The user picked approach 1.
 - **Gaps:** directions where nothing tall may stand:
   - each bridge direction (reuse the `blocked` angle list `Island.sync` already builds for islets) — the rim there
     is low, flat ground under the bridge;
-  - both river exits. *(Builder-check call, mine:)* the outer cliff stays one closed outline — no notch through
-    it. A **dry** bed continues across the rim as a shallow channel in the bed's colour that fades out before the new
-    edge. A **wet** river ends in a still pool set into the rim at the old edge; the existing waterfall is hidden
-    under the rim ground/pool (if it still shows, skip drawing it when the island has a rim). River code itself is
-    not changed.
+  - both river exits. **Revised 2026-12-20 (user):** the river must still reach the island's edge and fall off it,
+    as before the rim. A **wet** river continues across the rim as a water channel (rim ground cut for it, banks
+    like the lawn's) to the new outer edge, and the waterfall, side streams and rainbow fall from the new edge
+    down the new outer cliff. A **dry** bed continues across the rim at full width, opaque, to where the theme's
+    ground ends (the outer edge, or the waterline on the tropical rim). The earlier "pool / fading channel" call is
+    dropped: it hid the main island's waterfall and drew translucent beige wedges.
 - **Height budget** *(builder-check call, mine)*: tallest peaks ≈ 18 m (snow), mesas ≈ 10 m, tropical rocks ≈ 4 m,
   placeholder hills ≈ 3 m. Height falls off **gradually** (smooth cone) toward gap directions, not a hard cut.
   Acceptance is visual: on the default camera, with the main island and its neighbours in view, no rim terrain

@@ -17,7 +17,7 @@
 - Max heights (m): snowPeak 18, iceSpike 12, mesa 10, dune 6, rock 4, hill 3, pine/palm/cactus are props (no cap beyond their size).
 - Tall terrain at the back: "back" is into the picture, local −x and −z (`VIEW_F`). `backness(x, z, outer) = clamp(0.5 - (x + z) / (2 * Math.SQRT2 * outer) , 0, 1)` scaled to 0 (front) … 1 (back).
 - Heights fall off smoothly (smoothstep, not a hard cut) to ≤ 1 m toward gap directions (bridges/neighbours, river exits).
-- Outer cliff is one closed outline (no notch). Dry river bed continues as a fading channel; wet river ends in a still pool in the rim.
+- Outer cliff is one closed outline (no notch). River continues across the rim to the new edge (wet: water channel + waterfall from the new edge; dry: opaque bed) — see spec, revised 2026-12-20.
 - Nothing lives on the rim: no nav, perches, flowers.
 - Workers: at most 1 headless browser, close it after use. Do not change files outside your task's list.
 - Every task ends green on: `pnpm vitest run src/features/garden3d` and `pnpm typecheck`.
