@@ -23,8 +23,8 @@ const FORM_HEIGHT: Record<RimKind, number> = {
 };
 
 const FORM_RADIUS: Record<RimKind, [min: number, max: number]> = {
-  snowPeak: [3.5, 6],
-  iceSpike: [1, 2.5],
+  snowPeak: [3, 5.5],
+  iceSpike: [1.6, 3],
   pine: [0.7, 1.4],
   drift: [1.4, 3.4],
   rock: [0.7, 1.8],
@@ -65,9 +65,11 @@ function chooseKind(theme: string, back: number, pick: number): RimKind | null {
   switch (theme) {
     case "snow":
       if (back <= 0.5) return "drift";
-      if (pick < 0.55) return "snowPeak";
-      if (pick < 0.8) return "iceSpike";
-      return pick < 0.9 ? "pine" : "drift";
+      if (pick < 0.4) return "snowPeak";
+      if (pick < 0.66) return "iceSpike";
+      if (pick < 0.76) return "pine";
+      // The rest is a saddle between mountains.
+      return pick < 0.88 ? "drift" : null;
     case "tropical":
       if (back <= 0.5 || pick >= 0.3) return null;
       return pick < 0.1 ? "palm" : "rock";
@@ -107,7 +109,9 @@ export function planRim(tid: string, inner: number, rr: number, theme: string, g
       if (kind === null) continue;
       const r = rng.range(...FORM_RADIUS[kind]);
       const rot = rng.f() * Math.PI * 2;
-      const h = FORM_HEIGHT[kind] * (0.35 + 0.65 * back) * gapFalloff(Math.atan2(z, x), gaps);
+      // Snow peaks vary: a few tall summits among low shoulders.
+      const vary = kind === "snowPeak" ? (rng.f() < 0.3 ? 1 : 0.3 + 0.35 * rng.f()) : 1;
+      const h = FORM_HEIGHT[kind] * vary * (0.35 + 0.65 * back) * gapFalloff(Math.atan2(z, x), gaps);
       if (h > 0 && inBelt(x, z, inner, rr, r * 0.5)) forms.push({ kind, x, z, r, h, rot });
     }
   }
