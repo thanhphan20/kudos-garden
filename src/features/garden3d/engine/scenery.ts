@@ -23,7 +23,7 @@ import { KITS } from "./themes/kits";
 import { emptyLights } from "./light-layout";
 import { buildPorchLight, buildWindow } from "./props";
 import { dryRiver, planRiver, TRACK_W, WATER_Y } from "../river";
-import { SQUARE_LAMPS, SQUARE_R } from "../layout";
+import { rimOf, SQUARE_LAMPS, SQUARE_R } from "../layout";
 import { cliffDepth, coastOf, cutTurf, drawCliffs, drawRiver, floatingRocks, riverMotion, riverToRim } from "./river-island";
 
 // ---- 35-scenery.js
@@ -588,7 +588,7 @@ function buildScenery(ring, wild, lots, seed = 'garden', ground = null, cliff = 
       const angle = Math.atan2(river.at(x + 0.5).z - river.at(x - 0.5).z, 1);
       return [x, WATER_Y + 0.029, z, 2.75, width * 1.38, 0.66, angle];
     });
-  const rimRiver = riverToRim(river);
+  const rimRiver = rimOf(seed) ? riverToRim(river) : river;
   const fall = riverMotion(rimRiver, banks, seed), rocks = floatingRocks(half, fall.phase, seed);
   fall.group.add(rocks.group);
   out.motion = {

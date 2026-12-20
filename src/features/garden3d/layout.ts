@@ -9,6 +9,8 @@ export const BED_W = BED_N * TILE;
 export const LOT = 13.4;
 /** Width of the rim terrain belt around each island's lawn: one lot. */
 export const RIM = LOT;
+/** The main island keeps its old edge (the user found a rim round it too empty); every other island has one. */
+export const rimOf = (tid: string) => (tid === "main" ? 0 : RIM);
 
 export const PATH_W = 1.5;
 export const SQUARE_R = 5.7;

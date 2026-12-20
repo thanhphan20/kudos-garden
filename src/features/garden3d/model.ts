@@ -5,7 +5,7 @@
 import { FlowerSchema, type Flower } from "../../lib/ai/flower";
 import type { GardenIsland, GardenKudos, GardenMember } from "../garden2d/data";
 import { CENTRE_HEX, CENTRES, CROPS, FLOWER_HEX, KINDS, PETALS } from "./crayons";
-import { assignSlots, islandHalf, layoutIslands, lotCells, RIM, ringFor, MAX_PLOTS, WILD } from "./layout";
+import { assignSlots, islandHalf, layoutIslands, lotCells, rimOf, ringFor, MAX_PLOTS, WILD } from "./layout";
 import { hashStr } from "./engine/rng";
 import { corralLot } from "./placement";
 import { THEMES, themeOf, type ThemeId } from "./themes";
@@ -226,7 +226,7 @@ function buildTeam(team: Team, received: Map<string, ReceivedFlower[]>, month: s
     ox: 0,
     oz: 0,
     oy: 0,
-    half: islandHalf(ring) + RIM,
+    half: islandHalf(ring) + rimOf(team.tid),
   };
   return { island, plots, flowers };
 }

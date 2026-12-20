@@ -10,6 +10,7 @@ import { clamp, state } from "./kit";
 import { _pv, toPic } from "./sheet";
 import { stageOf } from "./flowers";
 import { BED_SPOTS, BED_W, BED_Y, LOT, MAX_PLOTS, PATH_W, Plot, lotCentre } from "./plot";
+import { rimOf } from "../layout";
 import { PlotDetailBatch } from "./plot-detail";
 import { countrysideReserved, FIELD_HALF, isField, lotLayout, toolSpots } from "../placement";
 import { GARDEN_DECOR } from "../unlocks";
@@ -128,18 +129,23 @@ class Island {
     }
     if (this.islets) this.place(this.islets);
     const { half: inner, rr, river } = this.scenery;
-    const entry = river.points[0] ?? river.at(-river.half);
-    const exitGaps = [entry, river.exit].map(p => [Math.atan2(p.z, p.x), Math.atan2(p.width + 2, inner)]);
-    const gaps = [...blocked, ...exitGaps];
-    const rimKey = I.tid + '|' + I.half + '|' + I.theme + '|' + gaps.map(g => g.map(value => value.toFixed(2)).join(',')).join(';');
-    if (rimKey !== this.rimKey) {
-      const rim = buildRim(I.tid, inner, rr, I.theme, gaps, river, I.ground, I.cliff);
-      this.rim?.dispose();
-      this.rim = rim;
-      this.lift.add(rim.group);
-      this.rimKey = rimKey;
+    // the main island has no rim (see rimOf)
+    if (!rimOf(I.tid)) {
+      this.rim?.dispose(); this.rim = null; this.rimKey = '';
+    } else {
+      const entry = river.points[0] ?? river.at(-river.half);
+      const exitGaps = [entry, river.exit].map(p => [Math.atan2(p.z, p.x), Math.atan2(p.width + 2, inner)]);
+      const gaps = [...blocked, ...exitGaps];
+      const rimKey = I.tid + '|' + I.half + '|' + I.theme + '|' + gaps.map(g => g.map(value => value.toFixed(2)).join(',')).join(';');
+      if (rimKey !== this.rimKey) {
+        const rim = buildRim(I.tid, inner, rr, I.theme, gaps, river, I.ground, I.cliff);
+        this.rim?.dispose();
+        this.rim = rim;
+        this.lift.add(rim.group);
+        this.rimKey = rimKey;
+      }
+      this.place(this.rim);
     }
-    this.place(this.rim);
     const atmosphereKey = I.tid + '|' + I.half + '|' + I.theme;
     if (atmosphereKey !== this.atmosphereKey) {
       this.atmosphere?.dispose();

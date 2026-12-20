@@ -3,7 +3,7 @@ import { randomFlower, type Flower } from "../../lib/ai/flower";
 import type { GardenKudos, GardenMember } from "../garden2d/data";
 import { BIG_KINDS, CENTRE_HEX, FLOWER_HEX, KINDS } from "./crayons";
 import type { GardenIsland } from "../garden2d/data";
-import { islandHalf, RIM } from "./layout";
+import { islandHalf, RIM, rimOf } from "./layout";
 import { buildModel, flowerSpec } from "./model";
 import { THEME_IDS } from "./themes";
 
@@ -75,9 +75,12 @@ describe("buildModel", () => {
     expect(model.islands[0]!.lots.filter((l) => l.kind === "plot")).toHaveLength(2);
   });
 
-  it("widens the island by the rim", () => {
+  it("keeps the main island at its old edge and widens the others by the rim", () => {
     const i = model.islands[0]!;
-    expect(i.half).toBe(islandHalf(i.ring) + RIM);
+    expect(i.tid).toBe("main");
+    expect(i.half).toBe(islandHalf(i.ring));
+    expect(rimOf("main")).toBe(0);
+    expect(rimOf("team-a")).toBe(RIM);
   });
 
   it("skips invalid flowers and flowers for people who have no plot", () => {
