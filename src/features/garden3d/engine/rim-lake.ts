@@ -5,10 +5,13 @@ import { ball, cone, cyl, merge } from "./kit";
 import type { RimDraw, RimTheme } from "./rim";
 import { waterRingGround } from "./rim-water";
 import { reed, tree } from "./scenery";
+import { colored } from "./styles";
 
 const meadow = styleOf("meadow");
 const lawn = THEMES.lake.ground ?? "#8fc0a0";
 const turf = { solid: { ...meadow.solid, color: lawn } };
+
+const padGreen = colored("#4f9a45", "#2c6a2e", { plain: true });
 
 const hill: RimDraw = (S, _Tr, { x, z, r, h, rot }) => {
   S.addStatic(ball(r, { x, z, sx: 0.65, sy: h / r * 0.6, sz: 0.5, ry: rot }, 14, 8), turf);
@@ -22,9 +25,9 @@ const willow: RimDraw = (S, Tr, form, rng) => {
 };
 
 const reeds: RimDraw = (S, _Tr, { x, z, r, h, rot }, rng) => {
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 11; i++) {
     const angle = rot + i * 2.4;
-    const spread = r * rng.range(0.12, 0.45);
+    const spread = r * rng.range(0.12, 0.6);
     reed(S, x + Math.cos(angle) * spread, z + Math.sin(angle) * spread, h * rng.range(0.55, 1), rng, WATER_Y - 0.04);
   }
 };
@@ -34,7 +37,7 @@ const lilyPads: RimDraw = (S, _Tr, { x, z, r, h, rot }, rng) => {
   const pads = [];
   for (let i = 0; i < 3; i++) {
     const angle = rot + i * Math.PI * 2 / 3;
-    const radius = r * rng.range(0.19, 0.28);
+    const radius = r * rng.range(0.28, 0.38);
     pads.push(cyl(radius, 0.025, {
       x: x + Math.cos(angle) * r * 0.33,
       y,
@@ -43,7 +46,7 @@ const lilyPads: RimDraw = (S, _Tr, { x, z, r, h, rot }, rng) => {
       ry: -angle,
     }, 10));
   }
-  S.addStatic(merge(pads), "olive");
+  S.addStatic(merge(pads), padGreen);
 
   if (rng.chance(0.55)) {
     const cx = x + Math.cos(rot) * r * 0.33;
@@ -57,7 +60,7 @@ const lilyPads: RimDraw = (S, _Tr, { x, z, r, h, rot }, rng) => {
 
 export const LAKE_RIM: RimTheme = {
   ground: waterRingGround({
-    lawn, sand: "#cfe0c0", shallows: "#9fd6e0", deep: "#5aa6c8", foam: "#ffffff",
+    lawn, sand: "#cfe0c0", shallows: "#78c0da", deep: "#3f86b8", foam: "#ffffff",
   }),
   draw: { willow, reeds, lilyPads, hill },
 };

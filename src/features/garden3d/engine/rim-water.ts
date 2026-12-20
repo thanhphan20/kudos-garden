@@ -13,6 +13,8 @@ export type WaterRing = { lawn: string; sand: string; shallows: string; deep: st
 
 const { lerp } = MathUtils;
 export const FLAT_BEACH = 0.42;
+/** The rim's first ribbon runs `TUCK` (a share of its width) under the lawn and sits `LAWN_LIFT` above it, hiding the lawn edge's pencil line. */
+export const TUCK = 0.03, LAWN_LIFT = 0.15;
 const bankStyle = colored("#d4b58a", "#a28265", {
   fill: { angle: 18, spacing: 0.19, dash: 0.32, gap: 0.22, skip: 0.3, pressure: 0.42 },
 });
@@ -50,7 +52,7 @@ export function waterRingGround(colours: WaterRing): RimGround {
       const sandBands = 6;
       for (let i = 0; i < sandBands; i++) {
         const from = i / sandBands, to = (i + 1) / sandBands;
-        sheet.addStatic(strip(inside, outside, rows, FLAT_BEACH * from, FLAT_BEACH * to, 0, 0), {
+        sheet.addStatic(strip(inside, outside, rows, FLAT_BEACH * from - (i ? 0 : TUCK), FLAT_BEACH * to, i ? 0 : LAWN_LIFT, 0), {
           solid: { ...meadow.solid, color: mixHex(lawn, sandColor, from) },
         });
       }

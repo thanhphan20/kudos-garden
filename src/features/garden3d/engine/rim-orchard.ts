@@ -4,7 +4,7 @@ import { tree } from "./scenery";
 import { colored } from "./styles";
 
 // Same palette as themes/orchard-kit.ts: red/mustard fruit, bark, leafy green, plus autumn orange at the back.
-const turf = colored("#8cc24c", "#4a8a32");
+const turf = colored("#5f9a35", "#2f5f22");
 const autumn = colored("#e8913a", "#a8541e");
 const autumnDeep = colored("#d4682a", "#a8541e");
 const bark = colored("#8a5a3a", "#4a2e1c");

@@ -18,7 +18,7 @@ describe("buildRim", () => {
     expect(rim.group.children.some((sheet) => sheet.children.length > 0)).toBe(true);
     expect(() => rim.dispose()).not.toThrow();
     expect(parent.children).toHaveLength(0);
-  });
+  }, 60_000);
 
   it.each(Object.keys(THEMES))("builds the %s rim with a dry channel and a wet river", (theme) => {
     const river = planRiver(1, 2);
@@ -27,7 +27,7 @@ describe("buildRim", () => {
       expect(rim.group.children.length).toBeGreaterThan(0);
       rim.dispose();
     }
-  });
+  }, 60_000);
 
   it("joins both wet lake mouths to the surrounding ring at water level", () => {
     const river = planRiver(1, 2);

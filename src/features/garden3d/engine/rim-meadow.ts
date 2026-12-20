@@ -4,8 +4,8 @@ import { tree } from "./scenery";
 import { colored } from "./styles";
 
 // Same greens as the meadow ground (themes.ts: #c6d77a); blooms from scenery's WILD_HEX.
-const grass = colored("#9fbb58", "#7c9150", { plain: true, solid: { fill: 0.99, lit: 0.98, deep: 0.2 } });
-const grassLight = colored("#b4cc68", "#7c9150", { plain: true, solid: { fill: 0.99, lit: 0.98, deep: 0.2 } });
+const grass = colored("#7ea43f", "#4f6e2c", { plain: true, solid: { fill: 0.99, lit: 0.98, deep: 0.2 } });
+const grassLight = colored("#9ac04e", "#4f6e2c", { plain: true, solid: { fill: 0.99, lit: 0.98, deep: 0.2 } });
 const blooms = ["#ffd640", "#b590ec", "#ffffff"].map((c) => colored(c, "#8a7a3a", { plain: true }));
 
 const flowerHill: RimDraw = (S, _Tr, { x, z, r, h, rot }, rng) => {

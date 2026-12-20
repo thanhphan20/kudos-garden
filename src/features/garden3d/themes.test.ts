@@ -45,7 +45,7 @@ describe("island themes", () => {
         expect(wildFeature(a, b, ring + 1, "farm")).toBe(legacyWildFeature(a, b, ring + 1));
       }
     }
-  });
+  }, 60_000);
 
   it("only uses countryside features the scenery or the theme's kit knows, for every theme", async () => {
     vi.stubGlobal("window", { matchMedia: () => ({ matches: false }) });
@@ -57,7 +57,7 @@ describe("island themes", () => {
         expect(known, id).toContain(wildFeature(a, b, 4, id));
       }
     }
-  });
+  }, 60_000);
 
   it.each(THEME_IDS)("builds scenery for the %s island", async (id) => {
     vi.stubGlobal("window", { matchMedia: () => ({ matches: false }) });

@@ -16,7 +16,7 @@ import { ORCHARD_RIM } from "./rim-orchard";
 import { planRim, WATER_SHORE, type RimForm, type RimGap, type RimKind } from "./rim-plan";
 import { SNOW_RIM } from "./rim-snow";
 import { TROPICAL_RIM } from "./rim-tropical";
-import { FLAT_BEACH, splitCoast } from "./rim-water";
+import { FLAT_BEACH, LAWN_LIFT, splitCoast, TUCK } from "./rim-water";
 import { ZEN_RIM } from "./rim-zen";
 import { coastOf, drawCliffs, drawRiverBank, ribbon, riverToRim } from "./river-island";
 import { RNG } from "./rng";
@@ -37,12 +37,13 @@ const themes = new Map<string, RimTheme>([
   ["zen", ZEN_RIM], ["lighthouse", LIGHTHOUSE_RIM], ["greenhouse", GREENHOUSE_RIM],
 ]);
 
-function coastRibbon(inner: Coast, outer: Coast, innerY: number, outerY: number, closed = false) {
+/** `tuck` runs the ribbon this far (as a share of its width) under the lawn, hiding the lawn edge's pencil line. */
+function coastRibbon(inner: Coast, outer: Coast, innerY: number, outerY: number, closed = false, tuck = 0) {
   const rows = closed ? inner.length : inner.length - 1;
   return ribbon(rows, (t, u) => {
     const i = Math.round(t * rows) % inner.length;
     const [x, z] = outer[i]!, [ix, iz] = inner[i]!;
-    return [lerp(x, ix, u), lerp(outerY, innerY, u), lerp(z, iz, u)];
+    return [lerp(x, ix, u * (1 + tuck)), lerp(outerY, innerY, u), lerp(z, iz, u * (1 + tuck))];
   });
 }
 
@@ -84,7 +85,7 @@ export function buildRim(
     const shores = splitCoast(outside, outerRiver.half, west, east, margin);
     for (const side of [0, 1] as const) {
       const shore = shores[side];
-      S.addStatic(coastRibbon(lawns[side], shore, 0, 0), turf, { order: [0, 0.3] });
+      S.addStatic(coastRibbon(lawns[side], shore, LAWN_LIFT, 0, false, TUCK), turf, { order: [0, 0.3] });
       S.addStatic(coastRibbon(shore, shore, 0, -0.74), "cutEarth");
     }
   }

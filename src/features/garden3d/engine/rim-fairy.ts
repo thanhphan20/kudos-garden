@@ -33,8 +33,9 @@ const giantMushroom: RimDraw = (S, _Tr, form, rng) => {
   // Use the fairy kit's tapered card stem and red/blush cap, sized separately to fit the belt.
   const stemBase = moundHeight * 0.85;
   const capY = h * 0.79;
-  const capRadius = r * 0.47;
-  const capRise = h * 0.2;
+  // A wide, flat dome: the rise stays well under the radius so it never reads as an upright oval.
+  const capRadius = r * 0.8;
+  const capRise = Math.min(h * 0.2, capRadius * 0.45);
   S.addStatic(cyl(r * 0.15, capY - stemBase, { x, y: stemBase, z, ry: rot }, 9, r * 0.105), "card");
   S.addStatic(ball(capRadius, { x, y: capY, z, sy: capRise / capRadius, ry: rot }, 20, 12), rng.chance(0.5) ? "red" : "blush");
 

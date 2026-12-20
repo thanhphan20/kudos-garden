@@ -50,13 +50,13 @@ const FORM_HEIGHT: Record<RimKind, number> = {
   drift: 1.4,
   palm: 4,
   cactus: 3,
-  hedge: 1.6,
-  hayBale: 1.2,
+  hedge: 2.2,
+  hayBale: 1.8,
   fruitTree: 3.2,
   autumnTree: 3.8,
   crystal: 2.7,
   willow: 5.5,
-  reeds: 1.2,
+  reeds: 1.9,
   lilyPads: 0.2,
   loneTree: 6,
   bamboo: 4.2,
@@ -75,8 +75,8 @@ const FORM_RADIUS: Record<SampledKind, [min: number, max: number]> = {
   cactus: [0.6, 1.2],
   hill: [2, 4],
   fieldHill: [2.6, 4.8],
-  hedge: [1.2, 2.5],
-  hayBale: [0.65, 1.2],
+  hedge: [1.4, 2.6],
+  hayBale: [0.9, 1.5],
   orchardHill: [2.6, 4.8],
   fruitTree: [0.9, 1.5],
   autumnTree: [1.2, 2],
@@ -84,8 +84,8 @@ const FORM_RADIUS: Record<SampledKind, [min: number, max: number]> = {
   giantMushroom: [1.6, 3.2],
   crystal: [0.7, 1.6],
   willow: [1.5, 2.7],
-  reeds: [0.6, 1.3],
-  lilyPads: [0.7, 1.4],
+  reeds: [0.9, 1.7],
+  lilyPads: [1.0, 1.9],
   flowerHill: [2.5, 4.5],
   granitePeak: [2.8, 5],
   karst: [1.5, 3.4],
@@ -93,7 +93,7 @@ const FORM_RADIUS: Record<SampledKind, [min: number, max: number]> = {
   headland: [2.6, 4.8],
   seaStack: [0.7, 1.6],
   terrace: [2.5, 4.6],
-  cropRows: [1.4, 2.8],
+  cropRows: [1.2, 2.2],
 };
 
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
@@ -200,6 +200,8 @@ export function planRim(tid: string, inner: number, rr: number, theme: string, g
       let z = localX * sin + localZ * cos;
       const kind = chooseKind(theme, backness(x, z, outer), rng.f());
       if (kind === null) continue;
+      // Sea stacks come in small clusters with open water between, not in a row.
+      if (kind === "seaStack" && (i + q * 5) % 12 > 2) continue;
       const r = rng.range(...FORM_RADIUS[kind]);
       const rot = rng.f() * Math.PI * 2;
       if (water) {
@@ -213,10 +215,18 @@ export function planRim(tid: string, inner: number, rr: number, theme: string, g
       }
       // Snow peaks vary: a few tall summits among low shoulders.
       const vary = kind === "snowPeak" ? (rng.f() < 0.3 ? 1 : 0.3 + 0.35 * rng.f()) : 1;
-      const h = FORM_HEIGHT[kind] * vary * (0.35 + 0.65 * backness(x, z, outer)) * gapFalloff(Math.atan2(z, x), gaps);
+      // Meadow and orchard hills mix tall and low, and keep some height at the front.
+      const soft = kind === "flowerHill" || kind === "orchardHill";
+      const tall = soft ? (0.45 + 0.55 * backness(x, z, outer)) * (0.6 + 0.4 * rng.f()) : 0.35 + 0.65 * backness(x, z, outer);
+      const h = FORM_HEIGHT[kind] * vary * tall * gapFalloff(Math.atan2(z, x), gaps);
       if (h > 0 && inBelt(x, z, inner, rr, r * 0.5)) forms.push({ kind, x, z, r, h, rot });
     }
   }
+  // Crop plots never overlap a neighbouring form.
+  const clear = theme === "greenhouse"
+    ? forms.filter((f) => f.kind !== "cropRows" || forms.every((o) => o === f || Math.hypot(o.x - f.x, o.z - f.z) > f.r * 0.8 + o.r * 0.9))
+    : forms;
+  forms.splice(0, forms.length, ...clear);
   if (theme === "meadow" && forms.length > 0) {
     // Plant a single tree on the tallest hill clear of the crossings.
     const tallest = forms.reduce((best, form) => form.h > best.h ? form : best);

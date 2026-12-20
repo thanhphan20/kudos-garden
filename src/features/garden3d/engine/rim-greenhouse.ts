@@ -21,9 +21,11 @@ const terrace: RimDraw = (S, _Tr, { x, z, r, h, rot }) => {
 };
 
 // A tilled plot of straight ridges, long axis along rot.
-const cropRows: RimDraw = (S, _Tr, { x, z, r, rot }) => {
-  const n = 5, len = r * 2, gap = (r * 1.6) / n;
-  S.addStatic(box(len * 1.1, 0.1, r * 1.9, { x, y: 0, z, ry: -rot }), soil);
+const cropRows: RimDraw = (S, _Tr, { x, z, r }) => {
+  // Long axis follows the belt, so plots stay inside it round the corners.
+  const rot = Math.atan2(z, x) + Math.PI / 2;
+  const n = 5, len = r * 1.7, gap = (r * 1.3) / n;
+  S.addStatic(box(len * 1.1, 0.1, r * 1.5, { x, y: 0, z, ry: -rot }), soil);
   const ridges = Array.from({ length: n }, (_, i) => {
     const d = (i - (n - 1) / 2) * gap;
     return box(len, 0.28, gap * 0.45, {
