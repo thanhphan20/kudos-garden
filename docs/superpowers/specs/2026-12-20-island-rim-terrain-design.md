@@ -11,7 +11,7 @@ oasis — by **expanding each island with a new belt of terrain around its edge*
 
 ## Goals
 
-- Every island gets a new outer **rim belt** around the existing slab; the island grows by the belt's width.
+- Every island except the main (central) one gets a new outer **rim belt** around the existing slab; the island grows by the belt's width. **Revised 2026-12-20 (user):** the main island keeps its old edge, river and waterfall (`rimOf(tid)` in layout.ts).
 - Three themes get their own terrain (mockup: `.superpowers/brainstorm/337-1797779262/content/terrain-edges.html`):
   - **snow** — rounded snow mountains with pointed blue ice spikes among them, a few snowy pines, low drifts in front.
   - **tropical** — sand sloping down into a ring of shallow turquoise water around the island's edge, a white
