@@ -24,7 +24,7 @@ import { emptyLights } from "./light-layout";
 import { buildPorchLight, buildWindow } from "./props";
 import { dryRiver, planRiver, TRACK_W, WATER_Y } from "../river";
 import { SQUARE_LAMPS, SQUARE_R } from "../layout";
-import { cliffDepth, coastOf, cutTurf, drawCliffs, drawRiver, floatingRocks, riverMotion } from "./river-island";
+import { cliffDepth, coastOf, cutTurf, drawCliffs, drawRiver, floatingRocks, riverMotion, riverToRim } from "./river-island";
 
 // ---- 35-scenery.js
 // =====================================================================================================
@@ -588,12 +588,13 @@ function buildScenery(ring, wild, lots, seed = 'garden', ground = null, cliff = 
       const angle = Math.atan2(river.at(x + 0.5).z - river.at(x - 0.5).z, 1);
       return [x, WATER_Y + 0.029, z, 2.75, width * 1.38, 0.66, angle];
     });
-  const fall = riverMotion(river, banks, seed), rocks = floatingRocks(half, fall.phase, seed);
+  const rimRiver = riverToRim(river);
+  const fall = riverMotion(rimRiver, banks, seed), rocks = floatingRocks(half, fall.phase, seed);
   fall.group.add(rocks.group);
   out.motion = {
     group: fall.group,
     points: [...pts.map(([x, z]) => [x, 0, z]), [0.14 * half, -cliffDepth(half) - 4, 0.17 * half],
-      ...(river.dry ? [] : [[river.exit.x + 4.5, -fall.depth, river.exit.z]]), ...rocks.places.map(([x, y, z, s]) => [x + Math.sign(x) * s, y - 2 * s, z + s])],
+      ...(river.dry ? [] : [[rimRiver.exit.x + 4.5, -fall.depth, rimRiver.exit.z]]), ...rocks.places.map(([x, y, z, s]) => [x + Math.sign(x) * s, y - 2 * s, z + s])],
     update(dt) { fall.phase.value += dt; },
     dispose() {
       fall.group.traverse(mesh => {

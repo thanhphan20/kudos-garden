@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { RIM } from "../layout";
 import { BANK_MARGIN, BRIDGE_HALF_WIDTH, BRIDGE_PLANK, BRIDGE_RISE, WATER_Y, bridgeDeck, type RiverPlan, type RiverPoint } from "../river";
 import { ball, boxC, cyl, hash2, merge, slabShape } from "./kit";
 import { GOUACHE_FRAG, GOUACHE_VERT, gouacheUniforms, STROKE_LAYER } from "./look";
@@ -25,6 +26,24 @@ export function coastOf(half: number, rr: number): [number, number][] {
   return pts;
 }
 type Sample = (t: number, side: number) => Point;
+
+/** Extend the rendered water and falls to the rim without changing the inland river plan. */
+export function riverToRim(river: RiverPlan, inner = river.half): RiverPlan {
+  const half = inner + RIM;
+  const exit = { ...river.exit, x: half };
+  if (river.dry) return { ...river, half, exit };
+  const entry = river.points[0]!;
+  // Keep the flow shader's longitudinal spacing consistent with the inland samples.
+  const extension = (mouth: RiverPoint, edge: number) => {
+    const count = Math.ceil(Math.abs(edge - mouth.x) / 0.65);
+    return Array.from({ length: count }, (_, i) => ({
+      ...mouth, x: THREE.MathUtils.lerp(mouth.x, edge, (i + 1) / count),
+    }));
+  };
+  const points = [...extension(entry, -half).reverse(), ...river.points, ...extension(river.exit, half)];
+  return { ...river, half, points, exit };
+}
+
 const turfDepth = 0.74;
 const bankY = (t: number) => THREE.MathUtils.lerp(WATER_Y - 0.045, 0, t);
 const bankStyle = colored("#d4b58a", "#a28265", {
@@ -88,6 +107,18 @@ export function ribbon(rows: number, sample: Sample, columns = 1) {
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   return geometry;
+}
+
+const riverBankPoint = (p: RiverPoint, side: number, t: number, shoal: number): Point => [
+  p.x, bankY(t), p.z + side * (p.width + THREE.MathUtils.lerp(-0.09 - shoal * 0.33, BANK_MARGIN, t)),
+];
+
+export function drawRiverBank(sheet: Sheet, points: RiverPoint[], side: number, shoalAt = (_x: number) => 0) {
+  const bank = ribbon(points.length - 1, (t, u) => {
+    const p = points[Math.round(t * (points.length - 1))]!;
+    return riverBankPoint(p, side, side > 0 ? u : 1 - u, shoalAt(p.x));
+  });
+  sheet.addStatic(bank, bankStyle, { order: [0.08, 0.4] });
 }
 
 // ground: a hex colour for this island's grass, or null for the usual lawn (its tufts are kept either way)
@@ -227,14 +258,7 @@ export function drawRiver(
       const curvature = 2 * river.at(x).z - river.at(x - 1.6).z - river.at(x + 1.6).z;
       return bridgeClear(x) && millClear(x) ? THREE.MathUtils.smoothstep(side * curvature, 0.035, 0.18) : 0;
     };
-    const bankPoint = (p: RiverPoint, t: number, shoal: number): Point => [p.x, bankY(t),
-      p.z + side * (p.width + THREE.MathUtils.lerp(-0.09 - shoal * 0.33, BANK_MARGIN, t))];
-    const bank = ribbon(points.length - 1, (t, u) => {
-      const p = points[Math.round(t * (points.length - 1))]!;
-      const k = side > 0 ? u : 1 - u;
-      return bankPoint(p, k, beach(p.x));
-    });
-    sheet.addStatic(bank, bankStyle, { order: [0.08, 0.4] });
+    drawRiverBank(sheet, points, side, beach);
     for (let i = side < 0 ? 4 : 6; i < points.length - 4; i += 3) {
       const p = points[i]!;
       if (!bridgeClear(p.x) || !millClear(p.x)) continue;
@@ -243,11 +267,11 @@ export function drawRiver(
       for (let k = 0; k < pebbleCount; k++) {
         const x = p.x + rng.range(-0.45, 0.45);
         const t = rng.range(0.33, 0.72);
-        const [, y, z] = bankPoint(river.at(x), t, beach(x));
+        const [, y, z] = riverBankPoint(river.at(x), side, t, beach(x));
         rocks.push({ x, y, z, radius: shoal > 0.45 ? rng.range(0.045, 0.135) : rng.range(0.13, 0.29) });
       }
       if (shoal < 0.65 && rng.chance(0.63)) {
-        const [x, y, z] = bankPoint(p, 0.57, shoal);
+        const [x, y, z] = riverBankPoint(p, side, 0.57, shoal);
         plant(x, y, z, rng);
       }
       if (rng.chance(0.32)) {
@@ -393,6 +417,10 @@ export function riverMotion(river: RiverPlan, { foam, rocks }: Pick<ReturnType<t
   }`);
   flow.material.transparent = false;
   flow.material.depthWrite = true;
+  // Keep the animated water above the rim's static water when the island is focused.
+  flow.material.polygonOffset = true;
+  flow.material.polygonOffsetFactor = -1;
+  flow.material.polygonOffsetUnits = -1;
 
   const waterfallPoint: Sample = (t, side) => {
     const spread = 1 + 0.34 * t;
