@@ -2,6 +2,7 @@ import { Group, Raycaster, Vector3 } from "three";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { RIM } from "../layout";
 import { dryRiver, planRiver, WATER_Y } from "../river";
+import { THEMES } from "../themes";
 import { buildRim } from "./rim";
 import { riverToRim } from "./river-island";
 
@@ -19,11 +20,34 @@ describe("buildRim", () => {
     expect(parent.children).toHaveLength(0);
   });
 
-  it("builds with a dry channel or a wet river", () => {
+  it.each(Object.keys(THEMES))("builds the %s rim with a dry channel and a wet river", (theme) => {
     const river = planRiver(1, 2);
-    for (const plan of [dryRiver(river), { ...river, dry: false }]) {
-      const rim = buildRim("t", 34.5, 9.5, "farm", [], plan, null, null);
+    for (const plan of [dryRiver(river), river]) {
+      const rim = buildRim("t", river.half, 9.5, theme, [], plan, null, null);
       expect(rim.group.children.length).toBeGreaterThan(0);
+      rim.dispose();
+    }
+  });
+
+  it("joins both wet lake mouths to the surrounding ring at water level", () => {
+    const river = planRiver(1, 2);
+    const rim = buildRim("t", river.half, 9.5, "lake", [], river, null, null);
+    try {
+      const down = new Vector3(0, -1, 0);
+      const surfaceY = (x: number, z: number) => {
+        const ray = new Raycaster(new Vector3(x, 10, z), down);
+        return ray.intersectObject(rim.group, true)[0]?.point.y;
+      };
+      for (const { x, z, width } of [river.points[0]!, river.exit]) {
+        const across = (fraction: number) => x + Math.sign(x) * RIM * fraction;
+        for (const fraction of [0.02, 0.42, 0.64, 0.65, 0.66, 0.98]) {
+          expect(surfaceY(across(fraction), z)).toBeCloseTo(WATER_Y);
+        }
+        expect(surfaceY(across(0.2), z + width + 1)).toBeCloseTo(0);
+        expect(surfaceY(across(0.54), z + width + 1)).toBeCloseTo(WATER_Y * (0.54 - 0.42) / (0.65 - 0.42));
+        expect(surfaceY(across(0.7), z + width + 1)).toBeCloseTo(WATER_Y);
+      }
+    } finally {
       rim.dispose();
     }
   });
