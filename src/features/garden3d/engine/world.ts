@@ -19,6 +19,7 @@ import { SQUARE_R, buildBridges, buildCentre, buildScenery } from "./scenery";
 import { Life } from "./life";
 import { buildIslets, buildLostIslets } from "./islets";
 import { planLostIslets } from "./islets-plan";
+import { buildRim } from "./rim";
 import { buildAtmosphere } from "./atmosphere";
 import { buildHubMotion, buildWorldTree, centrePlan } from "./hub";
 import { Critters, NavGrid } from "./critters";
@@ -52,6 +53,7 @@ class Island {
     this.critters = new Critters(this.lift);
     this.ox = 0; this.oz = 0; this.oy = 0; this.angle = islandAngle(tid); this.half = 30; this.ring = 1; this.wild = 2; this.I = null;
     this.islets = null; this.isletKey = null;
+    this.rim = null; this.rimKey = '';
     this.atmosphere = null; this.atmosphereKey = '';
     this.hub = null; this.hubKey = '';
     this.live = true;
@@ -85,6 +87,7 @@ class Island {
     if (this.centre) this.centre.group.visible = focused || (onScreen && this.tid === 'main');
     if (this.hub) this.hub.group.visible = onScreen;
     if (this.islets) this.islets.group.visible = onScreen;
+    if (this.rim) this.rim.group.visible = onScreen;
     if (this.atmosphere) this.atmosphere.group.visible = onScreen;
   }
   // how far it has bobbed from its height
@@ -124,6 +127,19 @@ class Island {
       this.isletKey = ik;
     }
     if (this.islets) this.place(this.islets);
+    const { half: inner, rr, river } = this.scenery;
+    const entry = river.points[0] ?? river.at(-river.half);
+    const exitGaps = [entry, river.exit].map(p => [Math.atan2(p.z, p.x), Math.atan2(p.width + 2, inner)]);
+    const gaps = [...blocked, ...exitGaps];
+    const rimKey = I.tid + '|' + I.half + '|' + I.theme + '|' + gaps.map(g => g.map(value => value.toFixed(2)).join(',')).join(';');
+    if (rimKey !== this.rimKey) {
+      const rim = buildRim(I.tid, inner, rr, I.theme, gaps, river, I.ground, I.cliff);
+      this.rim?.dispose();
+      this.rim = rim;
+      this.lift.add(rim.group);
+      this.rimKey = rimKey;
+    }
+    this.place(this.rim);
     const atmosphereKey = I.tid + '|' + I.half + '|' + I.theme;
     if (atmosphereKey !== this.atmosphereKey) {
       this.atmosphere?.dispose();
@@ -228,6 +244,7 @@ class Island {
     if (this.decor) this.decor.dispose();
     this.scenery?.motion.dispose();
     this.islets?.dispose();
+    this.rim?.dispose();
     this.atmosphere?.dispose();
     this.hub?.dispose();
     this.critters.dispose();
