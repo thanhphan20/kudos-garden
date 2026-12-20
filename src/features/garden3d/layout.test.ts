@@ -5,6 +5,7 @@ import {
   ISLAND_HIGH,
   ISLAND_LOW,
   LOT,
+  RIM,
   assignSlots,
   layoutGarden,
   layoutIslands,
@@ -153,4 +154,8 @@ describe("layoutIslands", () => {
     // another seed moves an island up or down
     expect(layoutIslands(halves, seeds.map((s) => s + "!")).map((p) => p.oy)).not.toEqual(at.map((p) => p.oy));
   });
+});
+
+describe("RIM", () => {
+  it("RIM is one lot", () => expect(RIM).toBe(LOT));
 });

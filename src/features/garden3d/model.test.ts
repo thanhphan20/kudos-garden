@@ -3,6 +3,7 @@ import { randomFlower, type Flower } from "../../lib/ai/flower";
 import type { GardenKudos, GardenMember } from "../garden2d/data";
 import { BIG_KINDS, CENTRE_HEX, FLOWER_HEX, KINDS } from "./crayons";
 import type { GardenIsland } from "../garden2d/data";
+import { islandHalf, RIM } from "./layout";
 import { buildModel, flowerSpec } from "./model";
 import { THEME_IDS } from "./themes";
 
@@ -72,6 +73,11 @@ describe("buildModel", () => {
     const shown = buildModel(members.map((m) => ({ ...m, hidden: false })), rows, 0);
     expect(model.plots[1]).toMatchObject({ a: shown.plots[2]!.a, b: shown.plots[2]!.b });
     expect(model.islands[0]!.lots.filter((l) => l.kind === "plot")).toHaveLength(2);
+  });
+
+  it("widens the island by the rim", () => {
+    const i = model.islands[0]!;
+    expect(i.half).toBe(islandHalf(i.ring) + RIM);
   });
 
   it("skips invalid flowers and flowers for people who have no plot", () => {

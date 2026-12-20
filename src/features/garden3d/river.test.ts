@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { LOT, PATH_W, SQUARE_LAMPS, SQUARE_R } from "./layout";
+import { LOT, PATH_W, RIM, SQUARE_LAMPS, SQUARE_R } from "./layout";
 import { buildModel } from "./model";
 import { bedRects, countrysideReserved, FIELD_HALF, isField, lotLayout, toolSpots } from "./placement";
 import { BANK_MARGIN, BRIDGE_HALF_WIDTH, dryRiver, planRiver } from "./river";
@@ -20,11 +20,11 @@ describe.each([1, 12, 30, 60])("river with %i members", (count) => {
 
   it("flows continuously from the west face to the east face", () => {
     expect(route.points).toEqual(planRiver(island.ring, island.wild).points);
-    expect(route.points[0]!.x).toBe(-island.half);
-    expect(route.exit.x).toBe(island.half);
+    expect(route.points[0]!.x).toBe(-(island.half - RIM));
+    expect(route.exit.x).toBe((island.half - RIM));
     for (const point of route.points) {
       // Check the rounded perimeter, with the full span of the banks.
-      const corner = island.half - 9.5;
+      const corner = (island.half - RIM) - 9.5;
       const dx = Math.max(0, Math.abs(point.x) - corner);
       const dz = Math.max(0, Math.abs(point.z) + point.width + BANK_MARGIN - corner);
       expect(Math.hypot(dx, dz)).toBeLessThanOrEqual(9.5 + 1e-6);

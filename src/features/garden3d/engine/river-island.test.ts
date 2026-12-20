@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { dryRiver, planRiver } from "../river";
-import { planHangingRoots, planUndersideFalls, riverMotion } from "./river-island";
+import { coastOf, planHangingRoots, planUndersideFalls, riverMotion } from "./river-island";
 
 vi.hoisted(() => vi.stubGlobal("window", {}));
 afterAll(() => vi.unstubAllGlobals());
@@ -49,5 +49,14 @@ describe("island underside", () => {
       if (child instanceof Object && "geometry" in child) (child as { geometry: { dispose: () => void } }).geometry.dispose();
       if (child instanceof Object && "material" in child) (child as { material: { dispose: () => void } }).material.dispose();
     });
+  });
+});
+
+describe("coastOf", () => {
+  it("is a 36-point rounded square inside the half-width", () => {
+    const c = coastOf(34.5, 9.5);
+    expect(c).toHaveLength(36);
+    for (const [x, z] of c) expect(Math.max(Math.abs(x), Math.abs(z))).toBeLessThanOrEqual(35);
+    expect(coastOf(34.5, 9.5)).toEqual(c);
   });
 });

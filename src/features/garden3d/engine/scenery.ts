@@ -24,7 +24,7 @@ import { emptyLights } from "./light-layout";
 import { buildPorchLight, buildWindow } from "./props";
 import { dryRiver, planRiver, TRACK_W, WATER_Y } from "../river";
 import { SQUARE_LAMPS, SQUARE_R } from "../layout";
-import { cliffDepth, cutTurf, drawCliffs, drawRiver, floatingRocks, riverMotion } from "./river-island";
+import { cliffDepth, coastOf, cutTurf, drawCliffs, drawRiver, floatingRocks, riverMotion } from "./river-island";
 
 // ---- 35-scenery.js
 // =====================================================================================================
@@ -346,15 +346,7 @@ function buildScenery(ring, wild, lots, seed = 'garden', ground = null, cliff = 
   const out = { circles: [], ponds: [], fairies: [], lights, half, rr, river };
   const block = (x, z, r) => out.circles.push([x, z, r]);
   // Rounded turf cut through by the river, over the tapered strata.
-  const pts = [];
-  for (let q = 0; q < 4; q++) {
-    const cx = (q === 0 || q === 3 ? 1 : -1) * (half - rr), cz = (q < 2 ? 1 : -1) * (half - rr);
-    for (let i = 0; i <= 8; i++) {
-      const t = q * Math.PI / 2 + i / 8 * Math.PI / 2;
-      const wob = i === 0 || i === 8 ? 1 : 1 + (hash2(q, i, 5) - 0.5) * 0.05;
-      pts.push([cx + Math.cos(t) * rr * wob, cz + Math.sin(t) * rr * wob]);
-    }
-  }
+  const pts = coastOf(half, rr);
   cutTurf(S, pts, river, ground);
   drawCliffs(S, pts, river, cliff, seed, theme);
   const inside = (x, z, m) => {

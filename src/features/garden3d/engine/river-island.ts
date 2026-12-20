@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { BANK_MARGIN, BRIDGE_HALF_WIDTH, BRIDGE_PLANK, BRIDGE_RISE, WATER_Y, bridgeDeck, type RiverPlan, type RiverPoint } from "../river";
-import { ball, boxC, cyl, merge, slabShape } from "./kit";
+import { ball, boxC, cyl, hash2, merge, slabShape } from "./kit";
 import { GOUACHE_FRAG, GOUACHE_VERT, gouacheUniforms, STROKE_LAYER } from "./look";
 import { rgb } from "./palette";
 import { hashStr, RNG } from "./rng";
@@ -10,6 +10,20 @@ import { colored, registerStyles, STYLES } from "./styles";
 import type { Point } from "./animals/placement";
 
 type Coast = [number, number][];
+
+/** The 36-point rounded-square island coast, with a faint seeded wobble. */
+export function coastOf(half: number, rr: number): [number, number][] {
+  const pts: [number, number][] = [];
+  for (let q = 0; q < 4; q++) {
+    const cx = (q === 0 || q === 3 ? 1 : -1) * (half - rr), cz = (q < 2 ? 1 : -1) * (half - rr);
+    for (let i = 0; i <= 8; i++) {
+      const t = q * Math.PI / 2 + i / 8 * Math.PI / 2;
+      const wob = i === 0 || i === 8 ? 1 : 1 + (hash2(q, i, 5) - 0.5) * 0.05;
+      pts.push([cx + Math.cos(t) * rr * wob, cz + Math.sin(t) * rr * wob]);
+    }
+  }
+  return pts;
+}
 type Sample = (t: number, side: number) => Point;
 const turfDepth = 0.74;
 const bankY = (t: number) => THREE.MathUtils.lerp(WATER_Y - 0.045, 0, t);
