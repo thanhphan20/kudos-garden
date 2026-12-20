@@ -8,7 +8,7 @@ import { OASIS_RIM } from "./rim-oasis";
 import { planRim, type RimForm, type RimGap, type RimKind } from "./rim-plan";
 import { SNOW_RIM } from "./rim-snow";
 import { TROPICAL_RIM } from "./rim-tropical";
-import { coastOf, drawCliffs, ribbon } from "./river-island";
+import { coastOf, drawCliffs, drawRiverBank, ribbon, riverToRim } from "./river-island";
 import { RNG } from "./rng";
 import { boulder, tree } from "./scenery";
 import { Sheet } from "./sheet";
@@ -19,59 +19,33 @@ export type RimGround = (S: Sheet, inner: [number, number][], outer: [number, nu
 export type RimTheme = { draw: Partial<Record<RimKind, RimDraw>>; ground?: RimGround };
 
 type Coast = [number, number][];
-const { lerp, smoothstep } = THREE.MathUtils;
+const { lerp } = THREE.MathUtils;
 const themes = new Map<string, RimTheme>([["snow", SNOW_RIM], ["tropical", TROPICAL_RIM], ["oasis", OASIS_RIM]]);
 
-function closedRibbon(inner: Coast, outer: Coast, innerY: number, outerY: number) {
-  return ribbon(inner.length, (t, u) => {
-    const i = Math.round(t * inner.length) % inner.length;
+function coastRibbon(inner: Coast, outer: Coast, innerY: number, outerY: number, closed = false) {
+  const rows = closed ? inner.length : inner.length - 1;
+  return ribbon(rows, (t, u) => {
+    const i = Math.round(t * rows) % inner.length;
     const [x, z] = outer[i]!, [ix, iz] = inner[i]!;
     return [lerp(x, ix, u), lerp(outerY, innerY, u), lerp(z, iz, u)];
   });
 }
 
-function shoreline(points: Coast) {
-  return points.map(([x, z]) => new THREE.Vector2(x, -z));
+/** Split the coast at the mouths on its straight west and east edges. */
+function splitCoast(coast: Coast, half: number, west: RiverPoint, east: RiverPoint, margin: number): [Coast, Coast] {
+  return [
+    [[-half, west.z - west.width - margin], ...coast.slice(18), [half, east.z - east.width - margin]],
+    [[half, east.z + east.width + margin], ...coast.slice(0, 18), [-half, west.z + west.width + margin]],
+  ];
 }
 
-function drawPool(S: Sheet, exit: RiverPoint, half: number): Coast {
-  const direction = Math.sign(exit.x);
-  const radius = exit.width + 1.5;
-  const offset = Math.sqrt(radius ** 2 - exit.width ** 2);
-  // Clip the disc at the old coast so its chord matches the river mouth.
-  const arc = (width: number): Coast => {
-    const angle = Math.PI - Math.atan2(width, offset);
-    const r = Math.hypot(width, offset);
-    return Array.from({ length: 25 }, (_, i) => {
-      const a = lerp(-angle, angle, i / 24);
-      return [direction * (half + offset + Math.cos(a) * r), exit.z + direction * Math.sin(a) * r];
-    });
-  };
-  const water = arc(exit.width);
-  const bank = arc(exit.width + BANK_MARGIN);
-  S.addStatic(new THREE.ShapeGeometry(new THREE.Shape(shoreline(water)))
-    .rotateX(-Math.PI / 2).translate(0, WATER_Y, 0), STYLES.water);
-  S.addStatic(ribbon(bank.length - 1, (t, u) => {
-    const i = Math.round(t * (bank.length - 1));
-    const [x, z] = bank[i]!, [wx, wz] = water[i]!;
-    return [lerp(x, wx, u), WATER_Y * u, lerp(z, wz, u)];
-  }), { solid: { ...STYLES.cutEarth.solid, color: "#d4b58a" } });
-  return bank;
-}
-
-function drawChannel(S: Sheet, exit: RiverPoint, half: number, ground: typeof STYLES.grass.solid, bed: string) {
-  const direction = Math.sign(exit.x);
-  const grass = new THREE.Color(ground.color), earth = new THREE.Color(bed);
-  const sections = 12;
-  for (let i = 0; i < sections; i++) {
-    const fade = smoothstep((i + 0.5) / sections, 0, 1);
-    const color = "#" + earth.clone().lerp(grass, fade).getHexString();
-    S.addStatic(ribbon(1, (t, u) => {
-      const progress = (i + t) / sections;
-      const width = exit.width * (1 - smoothstep(progress, 0.25, 1));
-      return [direction * (half + RIM * 0.88 * progress), 0.012, exit.z + direction * (2 * u - 1) * width];
-    }), { solid: { ...ground, color } });
-  }
+function channelStrip(start: RiverPoint, end: RiverPoint, fromY: number, toY: number) {
+  const direction = Math.sign(end.x - start.x);
+  return ribbon(1, (t, u) => [
+    lerp(start.x, end.x, t),
+    lerp(fromY, toY, t),
+    start.z + direction * (2 * u - 1) * start.width,
+  ]);
 }
 
 export function buildRim(
@@ -88,27 +62,48 @@ export function buildRim(
   const meadow = styleOf("meadow") as typeof STYLES.grass;
   const turf = { ...meadow, solid: { ...meadow.solid, color: ground ?? meadow.solid.color } };
   const entry = river.points[0] ?? river.at(-river.half);
+  const outerRiver = riverToRim(river, inner);
+  const exits = [entry, river.exit].map((p) => ({ ...p, x: Math.sign(p.x) * inner }));
 
-  if (rimTheme?.ground) {
+  if (river.dry && rimTheme?.ground) {
     rimTheme.ground(S, inside, outside, rng);
-  } else if (river.dry) {
-    S.addStatic(closedRibbon(inside, outside, 0, 0), turf, { order: [0, 0.3] });
+    S.addStatic(coastRibbon(outside, outside, WATER_Y, -0.74, true), "cutEarth");
   } else {
-    const west = drawPool(S, entry, inner);
-    const east = drawPool(S, river.exit, inner);
-    // The river mouths sit on the straight segments between corner arcs.
-    const shore = [...inside.slice(0, 18), ...west, ...inside.slice(18), ...east];
-    const shape = new THREE.Shape(shoreline(outside));
-    shape.holes.push(new THREE.Path(shoreline(shore)));
-    S.addStatic(new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2), turf, { order: [0, 0.3] });
+    const margin = river.dry ? 0 : BANK_MARGIN;
+    const west = exits[0]!, east = exits[1]!;
+    const lawns = splitCoast(inside, inner, west, east, margin);
+    const shores = splitCoast(outside, outerRiver.half, west, east, margin);
+    for (const side of [0, 1] as const) {
+      const shore = shores[side];
+      S.addStatic(coastRibbon(lawns[side], shore, 0, 0), turf, { order: [0, 0.3] });
+      S.addStatic(coastRibbon(shore, shore, 0, -0.74), "cutEarth");
+    }
   }
-  // Join the turf surface to the top stratum of drawCliffs.
-  S.addStatic(closedRibbon(outside, outside, rimTheme?.ground ? WATER_Y : 0, -0.74), "cutEarth");
-  drawCliffs(S, outside, { ...river, half: inner + RIM, dry: true }, cliff, tid, theme);
+  drawCliffs(S, outside, outerRiver, cliff, tid, theme);
 
-  if (river.dry) {
-    const bed = THEMES[theme as ThemeId]?.path?.[1] ?? "#dcc9a0";
-    for (const exit of [entry, river.exit]) drawChannel(S, exit, inner, turf.solid, bed);
+  const bed = { solid: { ...turf.solid, color: THEMES[theme as ThemeId]?.path?.[1] ?? "#dcc9a0", fill: 1 } };
+  for (const exit of exits) {
+    const direction = Math.sign(exit.x);
+    const end = { ...exit, x: direction * outerRiver.half };
+    if (!river.dry) {
+      S.addStatic(channelStrip(exit, end, WATER_Y, WATER_Y), { solid: STYLES.water.solid });
+      const points = direction < 0 ? [end, exit] : [exit, end];
+      for (const side of [-1, 1]) drawRiverBank(S, points, side);
+    } else if (rimTheme?.ground) {
+      // Match the flat sand and the waterline in rim-tropical.ts.
+      const slope = { ...exit, x: exit.x + direction * RIM * 0.42 };
+      const shore = { ...exit, x: exit.x + direction * RIM * 0.65 };
+      S.addStatic(channelStrip(exit, slope, 0.008, 0.008), bed);
+      S.addStatic(channelStrip(slope, shore, 0.008, WATER_Y + 0.008), bed);
+    } else {
+      S.addStatic(channelStrip(exit, end, 0, 0), bed);
+    }
+    if (!rimTheme?.ground || !river.dry) {
+      const halfWidth = exit.width + (river.dry ? 0 : BANK_MARGIN);
+      S.addStatic(ribbon(1, (t, u) => [
+        end.x, lerp(-0.74, river.dry ? 0 : WATER_Y - 0.045, u), end.z + direction * (2 * t - 1) * halfWidth,
+      ]), "cutEarth");
+    }
   }
 
   const mound: RimDraw = (sheet, _trees, { x, z, r, h, rot }) => {
@@ -127,6 +122,8 @@ export function buildRim(
     hill: mound,
   };
   for (const form of planRim(tid, inner, rr, theme, gaps)) {
+    if (exits.some((exit) => Math.sign(form.x) === Math.sign(exit.x) &&
+      Math.abs(form.x) + form.r > inner && Math.abs(form.z - exit.z) < exit.width + BANK_MARGIN + form.r)) continue;
     const drawForm = rimTheme?.draw[form.kind] ?? draw[form.kind];
     drawForm(S, Tr, form, rng);
   }
