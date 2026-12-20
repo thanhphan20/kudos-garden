@@ -49,6 +49,8 @@ export const ringFor = (n: number) => {
 export const WILD = 1;
 /** Half the side of the island's ground slab. */
 export const islandHalf = (ring: number) => (ring + WILD + 0.5) * LOT + 2;
+/** Width of the decorative terrain belt round each island (see rim-plan.ts). */
+export const RIM = LOT;
 
 /**
  * Person i gets lot i, so pass ids in join order (oldest first): appending
