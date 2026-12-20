@@ -50,3 +50,5 @@ next-env.d.ts
 .mcp.json
 .playwright-mcp/
 artifacts/
+
+.superpowers/
