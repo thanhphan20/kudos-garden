@@ -14,6 +14,8 @@ for (const canvasAvailable of [true, false]) {
       await route.fulfill({ response, body: await response.body() });
     });
     await page.addInitScript(({ canvasAvailable }) => {
+      // A flag left by the old release must not suppress a new session's welcome.
+      localStorage.setItem("kudos-garden:welcome-seen", "1");
       const probe = { starts: [] as boolean[], paints: [] as number[] };
       Object.assign(window, { welcomeProbe: probe });
       const getContext = HTMLCanvasElement.prototype.getContext;
@@ -49,18 +51,43 @@ for (const canvasAvailable of [true, false]) {
   });
 }
 
-test("returning visitors skip the welcome", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("kudos-garden:welcome-seen", "1"));
-  await page.route("**/*.woff2", route => route.abort());
+test("welcome appears once per tab session and returns in a new tab", async ({ page, context }) => {
+  await context.route("**/*.woff2", route => route.abort());
   // Avoid constructing the real scene in this navigation regression test.
-  await page.addInitScript(() => {
+  await context.addInitScript(() => {
+    localStorage.setItem("kudos-garden:welcome-seen", "1");
+    Object.assign(window, { welcomeAppeared: false, startupAttempted: false });
+    new MutationObserver(() => {
+      if (document.querySelector('[aria-label="Welcome to Kudos Garden"]')) {
+        Object.assign(window, { welcomeAppeared: true });
+      }
+    }).observe(document, { childList: true, subtree: true });
     const original = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...args: unknown[]) {
-      return kind === "webgl2" ? null : Reflect.apply(original, this, [kind, ...args]);
+      if (kind === "webgl2") {
+        Object.assign(window, { startupAttempted: true });
+        return null;
+      }
+      return Reflect.apply(original, this, [kind, ...args]);
     } as typeof original;
   });
   await page.goto("/");
+  const appeared = () => page.evaluate(() => (window as unknown as { welcomeAppeared: boolean }).welcomeAppeared);
+  await expect.poll(appeared).toBe(true);
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem("kudos-garden:welcome-seen"))).toBe("1");
+  await expect(page.getByRole("region", { name: "Welcome to Kudos Garden" })).toHaveCount(0);
+
+  await page.reload();
   await expect(page.getByRole("button", { name: "Thank someone" })).toBeVisible();
+  // Wait for the startup decision to finish before checking that it skipped.
+  await expect.poll(() => page.evaluate(() => (window as unknown as { startupAttempted: boolean }).startupAttempted)).toBe(true);
+  expect(await appeared()).toBe(false);
   await expect(page.getByRole("region", { name: "Welcome to Kudos Garden" })).toHaveCount(0);
   await expect(page.locator("[inert]")).toHaveCount(0);
+
+  await page.close();
+  const nextTab = await context.newPage();
+  await nextTab.goto("/");
+  await expect.poll(() => nextTab.evaluate(() => (window as unknown as { welcomeAppeared: boolean }).welcomeAppeared)).toBe(true);
+  await nextTab.close();
 });

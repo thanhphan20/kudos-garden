@@ -21,7 +21,7 @@ export function GardenWelcome({ children, fontClassName }: { children: ReactNode
   useEffect(() => {
     let seen = seenThisPage;
     try {
-      seen ||= localStorage.getItem(seenKey) === "1";
+      seen ||= sessionStorage.getItem(seenKey) === "1";
     } catch {}
     const frame = requestAnimationFrame(() => setState(seen ? "done" : "welcome"));
     return () => cancelAnimationFrame(frame);
@@ -38,7 +38,7 @@ export function GardenWelcome({ children, fontClassName }: { children: ReactNode
     if (state !== "leaving") return;
     seenThisPage = true;
     try {
-      localStorage.setItem(seenKey, "1");
+      sessionStorage.setItem(seenKey, "1");
     } catch {}
     const hide = window.setTimeout(() => setState("done"), reduced ? 0 : exitDuration);
     return () => window.clearTimeout(hide);
