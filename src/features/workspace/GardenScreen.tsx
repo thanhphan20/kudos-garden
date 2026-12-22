@@ -1,25 +1,28 @@
 import { Suspense } from "react";
+import { Playfair_Display } from "next/font/google";
 import { Garden } from "@/features/garden2d/Garden";
 import { loadGarden } from "@/features/garden2d/loadGarden";
-import { GardenTitle } from "@/components/ui/GardenChrome";
 import { CopyInviteButton } from "./CopyInviteButton";
+import { GardenWelcome } from "./GardenWelcome";
 import { JoinPrompt } from "./JoinPrompt";
+import styles from "./garden-welcome.module.css";
+
+const welcomeFont = Playfair_Display({
+  subsets: ["latin"],
+  weight: "700",
+  variable: "--welcome-serif",
+});
 
 /** The garden page, shared by / and /[workspace]. */
 export function GardenScreen({ slug }: { slug: Promise<string> }) {
   return (
-    <Suspense
-      fallback={
-        <main className="mx-auto max-w-5xl px-4 pt-8 sm:px-8 sm:pt-12">
-          <GardenTitle />
-          <p role="status" className="sr-only">
-            Opening the garden
-          </p>
-        </main>
-      }
-    >
-      <LoadedGarden slug={slug} />
-    </Suspense>
+    <div className={styles.shell}>
+      <GardenWelcome fontClassName={welcomeFont.variable}>
+        <Suspense fallback={<p role="status" className="sr-only">Opening the garden</p>}>
+          <LoadedGarden slug={slug} />
+        </Suspense>
+      </GardenWelcome>
+    </div>
   );
 }
 

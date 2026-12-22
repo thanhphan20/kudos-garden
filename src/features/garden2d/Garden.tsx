@@ -33,7 +33,7 @@ const Garden3D = dynamic(() => import("@/features/garden3d/Garden3D"), {
   loading: () => (
     <p
       role="status"
-      className="absolute inset-0 grid place-items-center text-sm text-ink-2"
+      className="absolute inset-0 grid place-items-center text-sm"
     >
       Loading garden…
     </p>
@@ -118,7 +118,7 @@ export function Garden({
         </div>
       )}
 
-      <main className="fixed inset-0">
+      <main className="fixed inset-0 bg-[var(--garden-loading-paper,var(--paper))]">
         <div
           className={`absolute inset-0 motion-safe:transition-transform motion-safe:duration-500 ${selectedId ? "max-[560px]:-translate-y-[32dvh] min-[561px]:-translate-y-[26dvh]" : ""}`}
         >

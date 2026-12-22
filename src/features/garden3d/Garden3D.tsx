@@ -141,7 +141,7 @@ export default function Garden3D({
   const href = bannerHref(banner?.link_url ?? null);
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-white text-ink">
+    <div className="relative h-full w-full overflow-hidden bg-[var(--garden-loading-paper,var(--paper))] text-ink">
       <div ref={host} className="absolute inset-0" />
       <NoWebGL visible={failed} />
       <PlotTag ref={tag} />
