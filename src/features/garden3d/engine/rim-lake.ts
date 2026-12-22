@@ -12,6 +12,10 @@ const lawn = THEMES.lake.ground ?? "#8fc0a0";
 const turf = { solid: { ...meadow.solid, color: lawn } };
 
 const padGreen = colored("#4f9a45", "#2c6a2e", { plain: true });
+export function lakePadCenter({ x, z, r, rot }: Parameters<RimDraw>[2], i: number): [number, number] {
+  const angle = rot + i * Math.PI * 2 / 3;
+  return [x + Math.cos(angle) * r * 0.33, z + Math.sin(angle) * r * 0.33];
+}
 
 const hill: RimDraw = (S, _Tr, { x, z, r, h, rot }) => {
   S.addStatic(ball(r, { x, z, sx: 0.65, sy: h / r * 0.6, sz: 0.5, ry: rot }, 14, 8), turf);
@@ -32,16 +36,18 @@ const reeds: RimDraw = (S, _Tr, { x, z, r, h, rot }, rng) => {
   }
 };
 
-const lilyPads: RimDraw = (S, _Tr, { x, z, r, h, rot }, rng) => {
+const lilyPads: RimDraw = (S, _Tr, form, rng) => {
+  const { r, h, rot } = form;
   const y = WATER_Y + 0.015;
   const pads = [];
   for (let i = 0; i < 3; i++) {
     const angle = rot + i * Math.PI * 2 / 3;
+    const [x, z] = lakePadCenter(form, i);
     const radius = r * rng.range(0.28, 0.38);
     pads.push(cyl(radius, 0.025, {
-      x: x + Math.cos(angle) * r * 0.33,
+      x,
       y,
-      z: z + Math.sin(angle) * r * 0.33,
+      z,
       sz: 0.85,
       ry: -angle,
     }, 10));
@@ -49,8 +55,7 @@ const lilyPads: RimDraw = (S, _Tr, { x, z, r, h, rot }, rng) => {
   S.addStatic(merge(pads), padGreen);
 
   if (rng.chance(0.55)) {
-    const cx = x + Math.cos(rot) * r * 0.33;
-    const cz = z + Math.sin(rot) * r * 0.33;
+    const [cx, cz] = lakePadCenter(form, 0);
     S.addStatic(merge([
       ball(r * 0.13, { x: cx, y: y + 0.025, z: cz, sy: 0.35 }, 8, 5),
       cone(r * 0.085, h, { x: cx, y: y + 0.025, z: cz, ry: rot }, 6),

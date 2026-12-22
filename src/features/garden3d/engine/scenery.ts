@@ -211,17 +211,17 @@ function lamp(S, x, z) {
   S.addStatic(cyl(0.06, 3.2, { x, z }, 6), 'graphite');
   S.addStatic(ball(0.22, { x, y: 3.3, z }, 8, 6), 'butter');
 }
-function pond(S, P, x, z, a, b, rng, out) {
+function pond(S, P, x, z, a, b, rng, out, y = 0) {
   const pts = [];
   for (let i = 0; i < 28; i++) { const t = i / 28 * Math.PI * 2, k = 0.86 + 0.14 * Math.sin(t * 3 + 1) + 0.06 * Math.sin(t * 5); pts.push([x + Math.cos(t) * a * k, z + Math.sin(t) * b * k]); }
-  S.addStatic(slabShape(pts, 0.02, 0.04), 'water');
+  S.addStatic(slabShape(pts, y + 0.02, 0.04), 'water');
   const stones = [];
-  for (let i = 0; i < 28; i += 2) { const [px, pz] = pts[i]; stones.push(ball(0.2 + rng.f() * 0.12, { x: x + (px - x) * 1.05, y: 0.06, z: z + (pz - z) * 1.05, sy: 0.6 }, 8, 5)); }
+  for (let i = 0; i < 28; i += 2) { const [px, pz] = pts[i]; stones.push(ball(0.2 + rng.f() * 0.12, { x: x + (px - x) * 1.05, y: y + 0.06, z: z + (pz - z) * 1.05, sy: 0.6 }, 8, 5)); }
   S.addStatic(merge(stones), 'stone');
-  for (let i = 0; i < 3 + (a > 2.8 ? 2 : 0); i++) S.addStatic(cyl(0.28, 0.03, { x: x + (rng.f() - 0.5) * a * 0.9, y: 0.07, z: z + (rng.f() - 0.5) * b * 0.9 }, 10), 'olive');
+  for (let i = 0; i < 3 + (a > 2.8 ? 2 : 0); i++) S.addStatic(cyl(0.28, 0.03, { x: x + (rng.f() - 0.5) * a * 0.9, y: y + 0.07, z: z + (rng.f() - 0.5) * b * 0.9 }, 10), 'olive');
   // reeds at the back of the pond, where they hide nothing
-  for (let i = 0; i < 9; i++) { const [px, pz] = pts[(i + 17) % 28]; reed(P, x + (px - x) * 1.12, z + (pz - z) * 1.12, 1.0 + rng.f() * 0.6, rng); }
-  for (let i = 0; i < 4; i++) { const [px, pz] = pts[(i * 7 + 3) % 28]; grassClump(P, x + (px - x) * 1.18, z + (pz - z) * 1.18, 0.45, rng); }
+  for (let i = 0; i < 9; i++) { const [px, pz] = pts[(i + 17) % 28]; reed(P, x + (px - x) * 1.12, z + (pz - z) * 1.12, 1.0 + rng.f() * 0.6, rng, y); }
+  for (let i = 0; i < 4; i++) { const [px, pz] = pts[(i * 7 + 3) % 28]; grassClump(P, x + (px - x) * 1.18, z + (pz - z) * 1.18, 0.45, rng, y); }
   if (out) out.ponds.push({ x, z, a, b });
 }
 function beehives(S, x, z, rng) {

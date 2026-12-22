@@ -19,7 +19,7 @@ import type { AnimalPreview } from "../../../features/garden3d/stage";
 import { MOOD_NAMES } from "../../../features/garden3d/engine/moods";
 import { setMood, useGarden3DStore } from "../../../features/garden3d/store";
 import { ANIMALS } from "../../../features/garden3d/unlocks";
-import type { ThemeId } from "../../../features/garden3d/themes";
+import { THEMES, themeOf, type ThemeId } from "../../../features/garden3d/themes";
 import { PlotPanel } from "../../../features/plots/PlotPanel";
 import { randomFlower } from "../../../lib/ai/flower";
 import { GardenZoomControls } from "../../../components/ui/GardenOverlays";
@@ -74,12 +74,18 @@ const fakeMembers = () =>
  * islands plan). `?thanks=M` starts with M thank-yous. Without them the demo is the one-island garden.
  */
 const DEMO_THEMES: ThemeId[] = ["zen", "snow", "tropical", "oasis", "lighthouse", "greenhouse", "farm", "orchard"];
-const demoIslands = (count: number): GardenIsland[] =>
+const WILDLIFE_GROUPS = [
+  { label: "Hồ và nhiệt đới", themes: ["zen", "lake", "tropical"] },
+  { label: "Nông trại và vườn", themes: ["zen", "farm", "orchard", "meadow", "greenhouse"] },
+  { label: "Rừng và vườn thiền", themes: ["zen", "camp", "fairy", "zen"] },
+  { label: "Tuyết, ốc đảo và hải đăng", themes: ["zen", "snow", "oasis", "lighthouse"] },
+] as const satisfies readonly { label: string; themes: readonly ThemeId[] }[];
+const demoIslands = (count: number, themes: readonly ThemeId[]): GardenIsland[] =>
   Array.from({ length: count }, (_, i) => ({
     id: `isle-${i}`,
     name: `Team ${i + 1}`,
     colour: "#d9623b",
-    theme: DEMO_THEMES[i % DEMO_THEMES.length]!,
+    theme: themes[i % themes.length]!,
     created_at: new Date(Date.UTC(2026, 0, 1, i)).toISOString(),
   }));
 const demoTeams = (islands: GardenIsland[]) =>
@@ -150,8 +156,10 @@ function Tip({ kudos }: { kudos: GardenKudos[] }) {
 const button = "border border-ink bg-white/85 px-3 py-2";
 
 function Demo() {
-  const [islandCount] = useState(() => Math.min(8, demoParam("islands")));
-  const islands = useMemo(() => demoIslands(islandCount), [islandCount]);
+  const [wildlife] = useState(() => demoParam("wildlife"));
+  const themes = WILDLIFE_GROUPS[wildlife - 1]?.themes;
+  const [islandCount] = useState(() => themes?.length ?? Math.min(8, demoParam("islands")));
+  const islands = useMemo(() => demoIslands(islandCount, themes ?? DEMO_THEMES), [islandCount, themes]);
   const [members, setMembers] = useState<GardenMember[]>(() =>
     islandCount ? demoTeams(islands) : fakeMembers(),
   );
@@ -207,6 +215,23 @@ function Demo() {
         onToggleMotion={() => setPaused((p) => !p)}
       />
       <div className="absolute right-20 bottom-4 left-4 flex flex-wrap items-center justify-end gap-2 text-sm">
+        {themes && <select
+          aria-label="Nhóm đảo"
+          className={button}
+          value={wildlife}
+          onChange={event => {
+            const url = new URL(window.location.href);
+            url.searchParams.set("wildlife", event.target.value);
+            window.location.assign(url);
+          }}
+        >
+          {WILDLIFE_GROUPS.map(({ label }, i) => <option key={label} value={i + 1}>{label}</option>)}
+        </select>}
+        {themes && islands.slice(1).map(island => (
+          <button key={island.id} type="button" className={button} onClick={() => preview({ wildlife: island.id })}>
+            {THEMES[themeOf(island.theme)].label}
+          </button>
+        ))}
         <span className="bg-white/85 px-2 py-1">
           {members.filter((m) => !m.hidden).length} people, {kudos.length}{" "}
           flowers

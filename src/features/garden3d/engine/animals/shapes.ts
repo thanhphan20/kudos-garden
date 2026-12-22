@@ -3,7 +3,7 @@ import { Builder } from "../builder";
 import { turn } from "../critters";
 import { rgb } from "../palette";
 
-function painter(quality = 0.8) {
+export function painter(quality = 0.8) {
   const b = new Builder(quality) as Builder & {
     xf: ((vertex: number[]) => number[]) | null;
     outline: number;
@@ -93,6 +93,104 @@ export function frogBody() {
     egg("olive", 0.14, 0.044, side * 0.119, 0.077, 0.03, 0.039);
   }
   eyes(p, 0.145, 0.277, 0.141, 0.025);
+  return finish();
+}
+
+export function shoreBird(parrot: boolean) {
+  const p = painter(), { egg, finish } = p;
+  if (parrot) {
+    egg("#d8423d", 0, 0, 0, 0.4, 0.22, 0.22);
+    egg("#d92734", 0.29, 0.19, 0, 0.23, 0.22, 0.20);
+    egg("card", 0.42, 0.17, 0, 0.12, 0.12, 0.17);
+    egg("graphite", 0.52, 0.11, 0, 0.10, 0.13, 0.095, -0.65);
+    egg("#406db4", -0.53, -0.08, 0, 0.40, 0.05, 0.13, 0.22);
+    eyes(p, 0.42, 0.23, 0.15, 0.027);
+  } else {
+    egg("#647b8a", -0.12, 0.89, 0, 0.48, 0.22, 0.23, 0.14);
+    egg("#415969", -0.28, 0.94, 0, 0.31, 0.14, 0.25, 0.18);
+    egg("#d6e0d9", 0.25, 1.13, 0, 0.13, 0.37, 0.11, 0.26);
+    egg("#e8e8d9", 0.25, 1.48, 0, 0.10, 0.28, 0.10, -0.24);
+    egg("card", 0.34, 1.71, 0, 0.19, 0.12, 0.11);
+    egg("graphite", 0.24, 1.80, 0, 0.25, 0.035, 0.072, 0.10);
+    egg("mustard", 0.57, 1.68, 0, 0.25, 0.041, 0.049, -0.09);
+    for (const side of [-1, 1]) {
+      egg("#ad865a", -0.08, 0.47, side * 0.09, 0.031, 0.48, 0.030, 0.10);
+      egg("#ad865a", 0.03, 0.02, side * 0.09, 0.14, 0.028, 0.034);
+    }
+    eyes(p, 0.41, 1.74, 0.096, 0.025);
+  }
+  return finish();
+}
+
+export function shoreWing(side: number, dragonfly: boolean) {
+  const { egg, finish } = painter(0.65);
+  if (dragonfly) {
+    egg("#adddd9", 0.09, 0, side * 0.21, 0.065, 0.014, 0.26);
+    egg("#d6ece3", -0.09, 0, side * 0.17, 0.075, 0.013, 0.22);
+  } else {
+    egg("#d9533c", 0, 0, side * 0.16, 0.28, 0.085, 0.26);
+    egg("#edc44c", -0.075, 0.005, side * 0.36, 0.245, 0.06, 0.18);
+    egg("#437aac", -0.16, 0, side * 0.54, 0.23, 0.052, 0.24);
+  }
+  return finish();
+}
+
+export function dragonflyBody() {
+  const { egg, finish } = painter(0.6);
+  egg("#2d839a", -0.16, 0, 0, 0.32, 0.043, 0.042);
+  egg("#236d78", 0.08, 0, 0, 0.09, 0.07, 0.07);
+  for (const side of [-1, 1]) egg("#163e50", 0.17, 0.025, side * 0.048, 0.059, 0.054, 0.047);
+  return finish();
+}
+
+export function seaTurtle() {
+  const p = painter(), { egg, finish } = p;
+  egg("#49634d", 0, 0.24, 0, 0.79, 0.30, 0.51);
+  egg("#9b8455", 0, 0.42, 0, 0.69, 0.22, 0.46);
+  for (let i = 0; i < 5; i++) {
+    const x = 0.41 * Math.cos(i * Math.PI * 0.4);
+    const z = 0.27 * Math.sin(i * Math.PI * 0.4);
+    egg("#736b48", x, 0.555, z, 0.18, 0.047, 0.14);
+  }
+  egg("#557d65", 0.76, 0.23, 0, 0.21, 0.11, 0.13);
+  egg("#6b9470", 0.93, 0.28, 0, 0.23, 0.16, 0.16);
+  egg("#557d65", -0.8, 0.19, 0, 0.20, 0.06, 0.066);
+  eyes(p, 0.96, 0.32, 0.136, 0.037);
+  return finish();
+}
+
+export function turtleFin(side: number) {
+  const { egg, finish } = painter(0.65);
+  egg("#49795f", -0.14, 0, side * 0.20, 0.23, 0.068, 0.37);
+  return finish();
+}
+
+export function sandCrab() {
+  const { egg, finish } = painter(0.65);
+  egg("#b84c36", 0, 0.19, 0, 0.23, 0.14, 0.30);
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 3; i++) egg("#c26347", -0.14 + i * 0.11, 0.08, side * 0.31, 0.042, 0.05, 0.15);
+    egg("#d85e40", 0.25, 0.19, side * 0.28, 0.17, 0.087, 0.10, 0.25);
+    egg("#e58457", 0.38, 0.22, side * 0.34, 0.086, 0.045, 0.039);
+    egg("graphite", 0.12, 0.33, side * 0.10, 0.041, 0.055, 0.044);
+  }
+  return finish();
+}
+
+export function coastalFish(tropical: boolean) {
+  const { egg, finish } = painter(0.65);
+  const back = tropical ? "#137c9b" : "#315a72";
+  const flank = tropical ? "#f2ba50" : "#90bcc0";
+  egg(back, 0, 0, 0, 0.36, 0.16, 0.097);
+  egg(flank, 0.06, -0.04, 0, 0.29, 0.10, 0.105);
+  for (const side of [-1, 1]) egg("graphite", 0.24, 0.037, side * 0.066, 0.031, 0.037, 0.03);
+  return finish();
+}
+
+export function coastalFishTail(tropical: boolean) {
+  const { egg, finish } = painter(0.65);
+  const color = tropical ? "#ee9c48" : "#638d9d";
+  for (const side of [-1, 1]) egg(color, -0.16, side * 0.068, 0, 0.18, 0.057, 0.025, -side * 0.55);
   return finish();
 }
 

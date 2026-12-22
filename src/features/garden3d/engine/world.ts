@@ -137,8 +137,8 @@ class Island {
       const exitGaps = [entry, river.exit].map(p => [Math.atan2(p.z, p.x), Math.atan2(p.width + 2, inner)]);
       const gaps = [...blocked, ...exitGaps];
       const rimKey = I.tid + '|' + I.half + '|' + I.theme + '|' + gaps.map(g => g.map(value => value.toFixed(2)).join(',')).join(';');
-      if (rimKey !== this.rimKey) {
-        const rim = buildRim(I.tid, inner, rr, I.theme, gaps, river, I.ground, I.cliff);
+      if (rimKey !== this.rimKey || (fresh && I.theme === 'farm')) {
+        const rim = buildRim(I.tid, inner, rr, I.theme, gaps, river, I.ground, I.cliff, this.scenery.ponds);
         this.rim?.dispose();
         this.rim = rim;
         this.lift.add(rim.group);
@@ -414,12 +414,13 @@ class Garden {
   islandAt(x, z) { for (const i of this.islands.values()) { const [lx, lz] = i.local(x, z); if (Math.abs(lx - i.ox) <= i.half && Math.abs(lz - i.oz) <= i.half) return i; } return null; }
   // The island a view ray through the ground point g (y = 0) meets first, and where it meets its lawn: the
   // islands stand at different heights, so a raised one in front hides what is behind it.
-  islandUnder(g) {
+  islandUnder(g, includeWildlife = false) {
     let best = null;
     for (const i of this.islands.values()) {
       const y = i.lift.position.y, [x, z] = atHeight(g, y);
       const [lx, lz] = i.local(x, z);
-      if ((!best || y > best.y) && Math.abs(lx - i.ox) <= i.half && Math.abs(lz - i.oz) <= i.half) best = { isl: i, x: lx, y, z: lz };
+      const half = i.half + (includeWildlife && i.rim?.wildlifeFocus ? rimOf(i.tid) : 0);
+      if ((!best || y > best.y) && Math.abs(lx - i.ox) <= half && Math.abs(lz - i.oz) <= half) best = { isl: i, x: lx, y, z: lz };
     }
     return best;
   }
@@ -498,7 +499,7 @@ class Garden {
     const camera = view.camera;
     camera.updateMatrixWorld();
     const frustum = this.frustum.setFromProjectionMatrix(this.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    const at = this.islandUnder(view.target)?.isl;
+    const at = this.islandUnder(view.target, true)?.isl;
     if (at) this.focusTid = at.tid;
     else if (!this.islands.has(this.focusTid)) this.focusTid = 'main';
     const mainHalf = this.islands.get('main')?.half;
@@ -551,7 +552,16 @@ class Garden {
     this.life.update(dt, t, state.calm);
     this.life.walk(dt);
     const show = !this.intro || this.intro.t > 1.0;
-    for (const isl of this.islands.values()) { isl.critters.visible = show && isl.live; isl.critters.update(dt, t, !state.calm); isl.decor?.update(dt, t, state.calm); isl.scenery.motion.update(state.calm ? 0 : dt); isl.islets?.update(t, state.calm); isl.atmosphere?.update(dt, state.calm); isl.hub?.update(state.calm ? 0 : dt); }
+    for (const isl of this.islands.values()) {
+      isl.critters.visible = show && isl.live;
+      isl.critters.update(dt, t, !state.calm);
+      isl.decor?.update(dt, t, state.calm);
+      isl.scenery.motion.update(state.calm ? 0 : dt);
+      isl.islets?.update(t, state.calm);
+      isl.atmosphere?.update(dt, state.calm);
+      isl.hub?.update(state.calm ? 0 : dt);
+      isl.rim?.update(state.calm ? 0 : dt, isl.live ? view?.ppm ?? 0 : 0);
+    }
     this.lostIslets?.update(t, state.calm);
     this.drawOutlines();
   }
@@ -576,6 +586,13 @@ class Garden {
   }
   wholePoints() {
     return [...this.islands.keys()].flatMap(tid => this.fitPoints(tid));
+  }
+  wildlifePoints(tid) {
+    const rim = this.islands.get(tid)?.rim;
+    if (!rim?.wildlifeFocus) return null;
+    const { x, z } = rim.wildlifeFocus;
+    return [[-13, 0, -13], [13, 0, 13], [13, 7, -13], [-13, 7, 13]].map(([dx, y, dz]) =>
+      rim.group.localToWorld(new THREE.Vector3(x + dx, y, z + dz)).toArray());
   }
   plotPoints(pid) {
     const plot = this.plots.get(pid);

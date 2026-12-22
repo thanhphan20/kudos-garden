@@ -2,6 +2,11 @@ import * as THREE from "three";
 import { RIM } from "../layout";
 import { BANK_MARGIN, WATER_Y, type RiverPlan, type RiverPoint } from "../river";
 import { THEMES, type ThemeId } from "../themes";
+import { buildCoastalWildlife } from "./animals/coastal";
+import { EXTREME_HABITATS } from "./animals/extreme-habitats";
+import { FOREST_HABITATS } from "./animals/forest-habitats";
+import { GARDEN_HABITATS } from "./animals/garden-habitats";
+import { buildRimHabitat, type RimHabitat, type RimPond } from "./animals/rim-habitat";
 import { styleOf } from "./draw";
 import { ball } from "./kit";
 import { CAMP_RIM } from "./rim-camp";
@@ -20,7 +25,7 @@ import { FLAT_BEACH, LAWN_LIFT, splitCoast, TUCK } from "./rim-water";
 import { ZEN_RIM } from "./rim-zen";
 import { coastOf, drawCliffs, drawRiverBank, ribbon, riverToRim } from "./river-island";
 import { RNG } from "./rng";
-import { boulder } from "./scenery";
+import { boulder, pond } from "./scenery";
 import { Sheet } from "./sheet";
 import { STYLES } from "./styles";
 
@@ -36,6 +41,9 @@ const themes = new Map<string, RimTheme>([
   ["lake", LAKE_RIM], ["meadow", MEADOW_RIM], ["camp", CAMP_RIM],
   ["zen", ZEN_RIM], ["lighthouse", LIGHTHOUSE_RIM], ["greenhouse", GREENHOUSE_RIM],
 ]);
+const habitats: Partial<Record<string, (habitat: RimHabitat) => void>> = {
+  ...EXTREME_HABITATS, ...FOREST_HABITATS, ...GARDEN_HABITATS,
+};
 
 /** `tuck` runs the ribbon this far (as a share of its width) under the lawn, hiding the lawn edge's pencil line. */
 function coastRibbon(inner: Coast, outer: Coast, innerY: number, outerY: number, closed = false, tuck = 0) {
@@ -58,8 +66,13 @@ function channelStrip(start: RiverPoint, end: RiverPoint, fromY: number, toY: nu
 
 export function buildRim(
   tid: string, inner: number, rr: number, theme: string, gaps: RimGap[], river: RiverPlan,
-  ground: string | null, cliff: string[] | null,
-): { group: THREE.Group; dispose(): void } {
+  ground: string | null, cliff: string[] | null, ponds: readonly RimPond[] = [],
+): {
+  group: THREE.Group;
+  wildlifeFocus: THREE.Vector3 | undefined;
+  update(dt: number, pixelsPerMeter: number): void;
+  dispose(): void;
+} {
   const group = new THREE.Group();
   const S = new Sheet("rim:" + tid, { capacity: 8192 });
   const Tr = new Sheet("rim-trees:" + tid, { capacity: 2048 });
@@ -125,20 +138,41 @@ export function buildRim(
     hill: mound,
   };
   const draw = rimTheme?.draw ?? fallback;
-  for (const form of planRim(tid, inner, rr, theme, gaps)) {
+  const forms = planRim(tid, inner, rr, theme, gaps).filter(form => {
     if (exits.some((exit) => Math.sign(form.x) === Math.sign(exit.x) &&
-      Math.abs(form.x) + form.r > inner && Math.abs(form.z - exit.z) < exit.width + BANK_MARGIN + form.r)) continue;
-    draw[form.kind]?.(S, Tr, form, rng);
-  }
+      Math.abs(form.x) + form.r > inner && Math.abs(form.z - exit.z) < exit.width + BANK_MARGIN + form.r)) return false;
+    return true;
+  });
+  for (const form of forms) draw[form.kind]?.(S, Tr, form, rng);
 
+  const habitat = Object.hasOwn(habitats, theme) ? habitats[theme] : undefined;
+  const pondOnRim = theme === "zen" || (theme === "farm" && !ponds.length);
+  let wildlife: ReturnType<typeof buildRimHabitat> | undefined;
+  if (tid !== "main") {
+    if (ringGround && (theme === "lake" || theme === "tropical")) {
+      wildlife = buildCoastalWildlife(tid, theme, inner, rr, gaps, forms);
+    } else if (habitat) {
+      wildlife = buildRimHabitat(tid, inner, rr, gaps, forms, !!ringGround, ponds, habitat, pondOnRim ? (x, z) => {
+        const a = 2.25, b = 1.75, lift = LAWN_LIFT * 0.8;
+        pond(S, Tr, x, z, a, b, rng, null, lift);
+        return { x, z, a, b, lift };
+      } : undefined);
+    }
+  }
   for (const sheet of [S, Tr]) {
     sheet.finish();
     sheet.setReveal(1, undefined);
     group.add((sheet as Sheet & { group: THREE.Group }).group);
   }
+  if (wildlife) group.add(wildlife.group);
   return {
     group,
+    wildlifeFocus: wildlife?.focus,
+    update(dt, pixelsPerMeter) {
+      if (group.visible) wildlife?.update(dt, pixelsPerMeter);
+    },
     dispose() {
+      wildlife?.dispose();
       S.dispose();
       Tr.dispose();
       group.removeFromParent();

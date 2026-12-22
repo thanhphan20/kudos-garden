@@ -79,6 +79,7 @@ type GardenHandle = {
   busy(): boolean;
   bounds(): { minX: number; maxX: number; minZ: number; maxZ: number };
   fitPoints(tid: string): Points;
+  wildlifePoints(tid: string): Points | null;
   plotPoints(pid: string): Points | null;
   tagAnchor(pid: string): THREE.Vector3 | null;
   pickFlower(view: ViewHandle, x: number, y: number): Head | null;
@@ -106,7 +107,7 @@ export type Stage = {
   setMood(name: MoodName): void;
   dispose(): void;
 };
-export type AnimalPreview = { focus?: Animal | "island" };
+export type AnimalPreview = { focus?: Animal | "island"; wildlife?: string };
 
 export function createStage(
   host: HTMLElement,
@@ -257,8 +258,9 @@ export function createStage(
     // for checking each island by eye: canvas.__dev.garden.islands has each island's ox/oz, view.flyTo moves the camera
     Object.assign(canvas, { __dev: { garden, view, renderer } });
     canvas.addEventListener("garden-animal-preview", (event) => {
-      const { focus } = (event as CustomEvent<AnimalPreview>).detail;
-      if (focus === "island") frameAll(state.calm ? 0 : 0.7);
+      const { focus, wildlife } = (event as CustomEvent<AnimalPreview>).detail;
+      if (wildlife) frameOn(garden.wildlifePoints(wildlife));
+      else if (focus === "island") frameAll(state.calm ? 0 : 0.7);
       else if (focus) {
         const subject = animals.subject(focus);
         if (subject) {
