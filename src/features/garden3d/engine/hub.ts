@@ -206,17 +206,44 @@ export function buildHubMotion(river, colours: string[], avoid: number[]) {
   lanterns.setAttribute("tint", new THREE.InstancedBufferAttribute(new Float32Array(tint), 3));
   const lanternMesh = add(new THREE.Mesh(lanterns, material(/* glsl */`
   varying vec3 vTint;
+  float cover(float distanceToEdge) {
+    float feather = max(0.003, 0.5 * fwidth(distanceToEdge));
+    return 1.0 - smoothstep(-feather, feather, distanceToEdge);
+  }
   void main() {
     vec2 p = brushUv * 2.0 - 1.0;
     float night = clamp(uSky.z + uSky.y * 0.5, 0.0, 1.0);
-    float body = 1.0 - smoothstep(0.86, 1.0, length(p / vec2(0.36, 0.46)));
-    float rim = smoothstep(0.62, 0.86, length(p / vec2(0.36, 0.46))) * body;
-    float cap = step(abs(p.x), 0.2) * step(abs(p.y - 0.5), 0.06);
-    float halo = pow(1.0 - smoothstep(0.0, 1.0, length(p)), 2.0) * (0.12 + 0.5 * night);
-    vec3 lit = mix(vTint * uGrade, mix(vTint, vec3(1.0, 0.92, 0.7), 0.45) * 1.15, night);
-    vec3 ink = mix(lit, vec3(0.2, 0.17, 0.15), max(rim * 0.7, cap));
-    vec3 c = mix(vec3(1.0, 0.82, 0.5), ink, max(body, cap));
-    gl_FragColor = vec4(c, max(max(body, cap) * (0.9 + 0.1 * grain()), halo));
+
+    // A paper shell with rounded shoulders, tapering down to its open hoop.
+    float width = mix(0.30, 0.49, smoothstep(-0.43, 0.32, p.y));
+    vec2 face = vec2(abs(p.x) - width + 0.16, abs(p.y - 0.05) - 0.37);
+    float paperEdge = length(max(face, 0.0)) + min(max(face.x, face.y), 0.0) - 0.16;
+    float body = cover(paperEdge);
+    float seam = body * (1.0 - cover(paperEdge + 0.035));
+    float ribDistance = abs(abs(p.x) - width * 0.54);
+    float ribs = cover(ribDistance - 0.017) * body;
+    float heat = 1.0 - smoothstep(0.07, 0.74, length(vec2(p.x * 1.65, p.y + 0.27)));
+    vec3 honey = vec3(1.0, 0.58, 0.20);
+    vec3 paper = mix(vTint, honey, 0.28) * mix(uGrade, vec3(1.0), night * 0.60);
+    paper = mix(paper, vec3(1.0, 0.83, 0.48), heat * (0.42 + night * 0.38));
+    paper *= (0.80 + 0.20 * grain()) * mix(0.78, 1.0, smoothstep(-0.43, 0.18, p.x));
+    vec3 frame = vec3(0.33, 0.17, 0.10);
+    paper = mix(paper, frame, max(seam * 0.78, ribs * 0.40));
+
+    // The dark underside and its warm inner rim frame the burner.
+    float opening = length((p - vec2(0.0, -0.43)) / vec2(0.30, 0.105));
+    float hoop = cover((opening - 1.0) * 0.105);
+    float hollow = cover((opening - 0.73) * 0.105);
+    vec3 base = mix(honey * 0.86, frame, hollow);
+    float flameWidth = mix(0.085, 0.015, smoothstep(-0.44, -0.22, p.y));
+    float flame = cover((length((p - vec2(0.0, -0.34)) / vec2(flameWidth, 0.13)) - 1.0) * 0.085);
+    vec3 c = mix(paper, base, hoop);
+    c = mix(c, vec3(1.0, 0.89, 0.54), flame * 0.96);
+    float shape = max(body, hoop);
+    float halo = (1.0 - smoothstep(0.26, 0.95, length(p - vec2(0.0, -0.15)))) * (0.06 + 0.20 * night);
+    float alpha = shape + halo * (1.0 - shape);
+    c = mix(honey, c, shape / max(alpha, 0.001));
+    gl_FragColor = vec4(c, alpha);
   }`, /* glsl */`
   attribute vec4 orbit;
   attribute vec3 tint;
@@ -228,7 +255,7 @@ export function buildHubMotion(river, colours: string[], avoid: number[]) {
   void main() {
     float a = orbit.x + phase * orbit.w;
     vec3 c = vec3(cos(a) * orbit.y, orbit.z + 0.7 * sin(phase * 0.5 + orbit.x * 3.0), sin(a) * orbit.y);
-    vec3 p = c + max(1.5, 6.0 * uUpp) * (uViewR * position.x + uViewU * position.y);
+    vec3 p = c + max(1.5, 8.0 * uUpp) * (uViewR * position.x + uViewU * position.y);
     brushUv = uv;
     vTint = tint;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
