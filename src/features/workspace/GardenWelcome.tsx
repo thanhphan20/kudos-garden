@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useGardenReducedMotion } from "@/features/garden3d/store";
 import { FLOWER_GROWTH_MS, WelcomeFlowers } from "./WelcomeFlowers";
 import styles from "./garden-welcome.module.css";
+import { GardenStartupContext } from "./garden-startup";
 
 const seenKey = "kudos-garden:welcome-seen";
 const exitDuration = 480;
@@ -47,7 +48,9 @@ export function GardenWelcome({ children, fontClassName }: { children: ReactNode
 
   return (
     <>
-      <div inert={showing}>{children}</div>
+      <GardenStartupContext value={state === "done"}>
+        <div inert={showing}>{children}</div>
+      </GardenStartupContext>
       {showing && (
         <section
           className={`${styles.welcome} ${fontClassName}`}

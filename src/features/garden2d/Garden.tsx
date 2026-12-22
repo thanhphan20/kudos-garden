@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import dynamic from "next/dynamic";
+import { useGardenStartupReady } from "@/features/workspace/garden-startup";
 import { useRouter } from "next/navigation";
 import { AskDialog, Dialog, Dock } from "@/components/ui";
 import { GardenTitle } from "@/components/ui/GardenChrome";
@@ -66,6 +67,9 @@ export function Garden({
   inviteButton?: ReactNode;
   joinPrompt?: ReactNode;
 }) {
+  // Scene construction and shader compilation block the main thread. Wait for
+  // both the flower animation and the welcome's exit before importing 3D.
+  const startupReady = useGardenStartupReady();
   const router = useRouter();
   const [panel, setPanel] = useState<OpenPanel | null>(null);
   const [paused, setPaused] = useState(false);
@@ -122,15 +126,21 @@ export function Garden({
         <div
           className={`absolute inset-0 motion-safe:transition-transform motion-safe:duration-500 ${selectedId ? "max-[560px]:-translate-y-[32dvh] min-[561px]:-translate-y-[26dvh]" : ""}`}
         >
-          <Garden3D
-            islands={islands}
-            members={members}
-            kudos={kudos}
-            banner={banner}
-            selectedId={selectedId}
-            onSelectPlot={selectPlot}
-            paused={paused}
-          />
+          {startupReady ? (
+            <Garden3D
+              islands={islands}
+              members={members}
+              kudos={kudos}
+              banner={banner}
+              selectedId={selectedId}
+              onSelectPlot={selectPlot}
+              paused={paused}
+            />
+          ) : (
+            <p role="status" className="absolute inset-0 grid place-items-center text-sm">
+              Loading garden…
+            </p>
+          )}
           <GardenOverlays
             kudos={kudos}
             namesById={namesById}
