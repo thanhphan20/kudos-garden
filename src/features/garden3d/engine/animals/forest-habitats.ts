@@ -57,12 +57,12 @@ function deer(h: RimHabitat, fairy: boolean, along: number, across: number, size
   }));
   const phase = h.rng.range(0, TAU);
   animal.animate(t => {
-    const u = t * 0.13 + phase;
+    const u = t * 0.27 + phase;
     // Slow strolls alternate with grazing; phase speed eases to zero at each stop.
     const motion = u + 0.85 * Math.sin(u);
     const walking = (1 + Math.cos(u)) / 2;
-    h.place(animal.body, along + Math.sin(motion) * 0.75, across + Math.cos(motion) * 0.018,
-      0.015, Math.cos(motion), -Math.sin(motion) * 0.2);
+    h.place(animal.body, along + Math.sin(motion) * 3.3, across + Math.cos(motion) * 0.065,
+      0.015, Math.cos(motion) * 3.3, -Math.sin(motion) * 0.87);
     head.rotation.z = -0.72 * (1 - walking);
     head.rotation.y = Math.sin(t * 0.37 + phase) * 0.13;
     legs.forEach((leg, i) => { leg.rotation.z = Math.sin(t * 3.6 + phase + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.23 * walking; });
@@ -70,6 +70,8 @@ function deer(h: RimHabitat, fairy: boolean, along: number, across: number, size
 }
 
 function camp(h: RimHabitat) {
+  const rocks = h.zone(["granitePeak", "rock"]);
+  const pines = h.zone(["pine"]);
   // Use the existing painted goat kit; its body is authored about the rear hip.
   const geometry = goatGeometries({ fur: "oat", patch: "skinD", horns: true });
   geometry.body.translate(-0.2, 0.42, 0);
@@ -81,7 +83,7 @@ function camp(h: RimHabitat) {
       egg("soft", -0.47, 0.06, 0.35, 0.36, 0.19, 0.32);
       return finish();
     });
-    h.place(rock.body, along, 0.32, 0, 1, 0);
+    rocks.place(rock.body, along, 0.32, 0, 1, 0);
     const goat = h.animal("camp-goat", () => geometry.body, 1.8);
     const head = goat.part("head", () => geometry.head);
     head.position.set(0.27, 0.62, 0);
@@ -92,7 +94,8 @@ function camp(h: RimHabitat) {
       leg.position.set(x, 0.40, side * 0.085);
     }
     goat.animate(t => {
-      h.place(goat.body, along, 0.32, 0.40, i ? -1 : 1, 0);
+      const step = t * 0.85 + i;
+      rocks.place(goat.body, along + Math.sin(step) * 0.45, 0.32, 0.40, Math.cos(step), 0);
       head.rotation.z = -0.22 + Math.sin(t * 0.65 + i * 2) * 0.23;
       head.rotation.y = Math.sin(t * 0.34 + i) * 0.25;
       tail.rotation.z = Math.sin(t * 2.5 + i) * 0.16;
@@ -117,8 +120,8 @@ function camp(h: RimHabitat) {
     const phase = h.rng.range(0, TAU);
     squirrel.animate(t => {
       const u = t * 0.42 + phase, scurry = Math.max(0, Math.sin(u));
-      h.place(squirrel.body, 0.2 + i * 3.8 + Math.sin(u) * 0.5, 0.35,
-        Math.abs(Math.sin(t * 8 + phase)) * 0.09 * scurry, Math.cos(u), 0);
+      pines.place(squirrel.body, -2 + i * 4.5 + Math.sin(u) * 2.4, 0.35 + Math.cos(u) * 0.06,
+        Math.abs(Math.sin(t * 8 + phase)) * 0.09 * scurry, 2.4 * Math.cos(u), -0.8 * Math.sin(u));
       squirrel.body.rotation.z = Math.sin(t * 7 + phase) * 0.07 * scurry;
     });
   }
@@ -133,7 +136,7 @@ function camp(h: RimHabitat) {
     egg("kraft", 0, -0.025, 0, 0.17, 0.035, 0.15);
     return finish();
   });
-  h.place(owl.body, -0.3, 0.39, 1.36, 1, 0);
+  h.zone(["pine"]).place(owl.body, -0.3, 0.39, 1.36, 1, 0);
   owl.animate(t => {
     head.rotation.y = lids.rotation.y = Math.sin(t * 0.48) * 0.65;
     lids.visible = t % 5.7 > 5.48;
@@ -141,8 +144,10 @@ function camp(h: RimHabitat) {
 }
 
 function fairy(h: RimHabitat) {
+  const groves = h.zone(["giantMushroom", "mossMound"]);
+  const crystals = h.zone(["crystal"]);
   deer(h, true, -2.3, 0.22, 1.75);
-  deer(h, true, 2.7, 0.32, 1.3);
+  deer(groves, true, 2.7, 0.32, 1.3);
   for (let i = 0; i < 4; i++) {
     const moth = h.animal("fairy-moth", () => {
       const { egg, finish } = painter(0.65);
@@ -154,8 +159,8 @@ function fairy(h: RimHabitat) {
     const phase = h.rng.range(0, TAU);
     moth.animate(t => {
       const u = t * 0.55 + phase;
-      h.place(moth.body, -4 + i * 2.6 + Math.cos(u) * 0.55, 0.27 + Math.sin(u) * 0.07,
-        1.05 + Math.sin(u * 2) * 0.35, -Math.sin(u), Math.cos(u));
+      groves.place(moth.body, -4 + i * 2.6 + Math.cos(u) * 2.5, 0.27 + Math.sin(u) * 0.11,
+        1.05 + Math.sin(u * 2) * 0.35, -2.5 * Math.sin(u), 1.47 * Math.cos(u));
       wings.forEach((w, j) => { w.rotation.x = (j ? 1 : -1) * Math.sin(t * 16 + phase) * 0.8; });
     });
   }
@@ -169,14 +174,14 @@ function fairy(h: RimHabitat) {
     const phase = h.rng.range(0, TAU);
     fly.animate(t => {
       const u = t * 0.36 + phase;
-      h.place(fly.body, -4.3 + i * 1.4 + Math.sin(u) * 0.3, 0.30 + Math.cos(u * 1.3) * 0.08,
+      crystals.place(fly.body, -4.3 + i * 1.4 + Math.sin(u) * 1.5, 0.30 + Math.cos(u * 1.3) * 0.08,
         0.6 + (i % 3) * 0.3 + Math.sin(u * 2) * 0.16, Math.cos(u), -Math.sin(u));
       fly.body.scale.setScalar(0.65 + 0.35 * (1 + Math.sin(t * 2.1 + phase)) / 2);
     });
   }
   for (let i = 0; i < 2; i++) {
     const snail = h.animal("fairy-snail", snailBody, 1.4, true);
-    snail.animate(t => h.place(snail.body, -1 + i * 3 + Math.sin(t * 0.028 + i) * 0.35, 0.15, 0.01, Math.cos(t * 0.028 + i), 0));
+    snail.animate(t => groves.place(snail.body, -1 + i * 3 + Math.sin(t * 0.05 + i) * 0.9, 0.15, 0.01, Math.cos(t * 0.05 + i), 0));
   }
 }
 
@@ -221,13 +226,14 @@ function zen(h: RimHabitat) {
       });
     }
   }
+  const bamboo = h.zone(["bamboo", "karst"]);
   for (let i = 0; i < 3; i++) {
     const bird = h.animal("zen-sparrow", () => birdBody(false), 1.15, true);
     const phase = h.rng.range(0, TAU);
     bird.animate(t => {
       const u = t * 0.5 + phase, hop = Math.max(0, Math.sin(t * 4 + phase));
-      h.place(bird.body, -3.8 + i * 3.5 + Math.sin(u) * 0.35, 0.18 + i * 0.035,
-        hop * hop * 0.12, Math.cos(u), 0);
+      bamboo.place(bird.body, -3.8 + i * 3.5 + Math.sin(u) * 2, 0.18 + i * 0.035 + Math.cos(u) * 0.035,
+        hop * hop * 0.12, 2 * Math.cos(u), -0.47 * Math.sin(u));
       bird.body.rotation.z = hop < 0.05 ? -0.16 * Math.sin(t * 3 + phase) ** 2 : 0;
     });
   }

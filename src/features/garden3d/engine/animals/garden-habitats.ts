@@ -5,7 +5,7 @@ import type { RimHabitat } from "./rim-habitat";
 import { beeBody, birdBody, fowlBody, fowlFoot, hedgehogBody, painter, snailBody, wing } from "./shapes";
 
 // Small animals share the open front of the belt with the larger silhouettes.
-const overview = new Set(["garden-sheep", "garden-hen", "garden-squirrel", "garden-rabbit"]);
+const overview = new Set(["garden-sheep", "garden-hen", "garden-squirrel", "garden-rabbit", "garden-fruit-bird"]);
 
 function mammal(kind: "sheep" | "rabbit" | "squirrel") {
   const { egg, finish } = painter(0.8);
@@ -44,10 +44,11 @@ function ladybug() {
 function ground(h: RimHabitat, key: string, geo: () => BufferGeometry, x: number, z: number, size: number, speed = 0.15, hop = false) {
   const a = h.animal(key, geo, size, !overview.has(key));
   const phase = h.rng.range(0, Math.PI * 2);
+  const span = key === "garden-snail" || key === "garden-ladybug" ? 0.9 : 2.1;
   a.animate(t => {
-    const u = t * speed + phase, walk = Math.sin(u);
+    const u = t * speed * 2 + phase, walk = Math.sin(u);
     const y = hop ? Math.pow(Math.max(0, Math.sin(t * 3 + phase)), 2) * 0.17 * Math.abs(Math.cos(u)) : 0;
-    h.place(a.body, x + walk * 0.7, z + Math.cos(u) * 0.025, y, Math.cos(u), -Math.sin(u) * 0.035);
+    h.place(a.body, x + walk * span, z + Math.cos(u) * 0.055, y, Math.cos(u) * span, -Math.sin(u) * 0.74);
     a.body.rotation.z = hop ? 0 : Math.sin(t * 2 + phase) * 0.025;
   });
   return a;
@@ -64,7 +65,7 @@ function pollinators(h: RimHabitat, butterfly: boolean, count: number, offset = 
     const wings = [-1, 1].map(s => insect.part(`garden-${butterfly ? "butterfly" : "bee"}-wing-${s}`, () => wing(s, !butterfly, butterfly)));
     insect.animate(t => {
       const u = t * (butterfly ? 0.58 : 0.8) + phase;
-      h.place(insect.body, x + Math.cos(u) * 0.65, 0.27 + Math.sin(u * 1.3) * 0.07, 0.85 + Math.sin(u * 2) * 0.25, -Math.sin(u), Math.cos(u * 1.3) * 0.13);
+      h.place(insect.body, x + Math.cos(u) * 2.4, 0.27 + Math.sin(u) * 0.10, 0.95 + Math.sin(u * 2) * 0.35, -Math.sin(u) * 2.4, Math.cos(u) * 1.34);
       wings.forEach((w, j) => { w.rotation.x = (j ? 1 : -1) * Math.sin(t * (butterfly ? 15 : 43) + phase) * 0.9; });
     });
   }
@@ -89,9 +90,11 @@ function birds(h: RimHabitat, airborne = false) {
 
 export const GARDEN_HABITATS = {
   farm(h: RimHabitat) {
+    const yard = h.zone(["hayBale", "hedge"]);
+    const pasture = h.zone(["fieldHill"]);
     for (let i = 0; i < 5; i++) {
       const chick = i > 1;
-      const bird = ground(h, chick ? "garden-chick" : "garden-hen", () => fowlBody(chick), -3.8 + i * 0.65, 0.19 + (i % 2) * 0.055, chick ? 1.25 : 1.6, 0.2);
+      const bird = ground(yard, chick ? "garden-chick" : "garden-hen", () => fowlBody(chick), -2.7 + i * 1.15, 0.19 + (i % 2) * 0.055, chick ? 1.25 : 1.6, 0.2);
       const feet = [-1, 1].map(s => {
         const foot = bird.part("garden-fowl-foot", fowlFoot);
         foot.position.set(0, 0.18, s * 0.085);
@@ -100,7 +103,7 @@ export const GARDEN_HABITATS = {
       });
       bird.animate(t => feet.forEach((f, j) => { f.rotation.z = Math.sin(t * 5 + i + j * Math.PI) * 0.28; }));
     }
-    for (let i = 0; i < 2; i++) ground(h, "garden-sheep", () => mammal("sheep"), 2.5 + i * 1.8, 0.28, 1.8, 0.065);
+    for (let i = 0; i < 2; i++) ground(pasture, "garden-sheep", () => mammal("sheep"), -1.9 + i * 3.8, 0.28, 1.8, 0.17);
     const pond = h.ponds[0];
     if (pond) for (let i = 0; i < 3; i++) {
       const duck = h.animal("garden-mallard", () => duckGeometries({ body: "oat", head: "moss", wing: "skinD" }).body, 1.8, true);
@@ -110,24 +113,26 @@ export const GARDEN_HABITATS = {
         duck.body.rotation.y = -Math.atan2(Math.cos(u) * pond.b, -Math.sin(u) * pond.a);
       });
     }
-    birds(h, true);
+    birds(h.zone(["hedge"]), true);
   },
   orchard(h: RimHabitat) {
-    for (let i = 0; i < 2; i++) ground(h, "garden-squirrel", () => mammal("squirrel"), -2.8 + i * 4.4, 0.3, 1.25, 0.36, true);
-    birds(h);
-    pollinators(h, false, 3);
+    const trees = h.zone(["fruitTree", "autumnTree"]);
+    for (let i = 0; i < 2; i++) ground(trees, "garden-squirrel", () => mammal("squirrel"), -2.8 + i * 4.4, 0.3, 1.25, 0.36, true);
+    birds(h.zone(["autumnTree", "fruitTree"]));
+    pollinators(h.zone(["orchardHill"]), false, 3);
     for (let i = 0; i < 2; i++) ground(h, "garden-hedgehog", hedgehogBody, -4 + i * 8, 0.17, 1.5, 0.055);
   },
   meadow(h: RimHabitat) {
-    pollinators(h, true, 4);
-    pollinators(h, false, 3, 0.8);
+    pollinators(h.zone(["flowerHill"]), true, 4, 0, false);
+    pollinators(h.zone(["flowerHill"]), false, 3, 0.8);
     for (let i = 0; i < 3; i++) ground(h, "garden-rabbit", () => mammal("rabbit"), -3 + i * 2.8, 0.19, 1.35, 0.24, true);
-    birds(h);
+    birds(h.zone(["loneTree"]), true);
   },
   greenhouse(h: RimHabitat) {
-    for (let i = 0; i < 3; i++) ground(h, "garden-ladybug", ladybug, -3 + i * 2.8, 0.18, 1.8, 0.09);
-    pollinators(h, false, 3);
-    pollinators(h, true, 3, 0.5, false);
+    const rows = h.zone(["cropRows"]);
+    for (let i = 0; i < 3; i++) ground(rows, "garden-ladybug", ladybug, -3 + i * 2.8, 0.18, 1.8, 0.09);
+    pollinators(h.zone(["cropRows", "terrace"]), false, 3);
+    pollinators(h.zone(["terrace"]), true, 3, 0.5, false);
     for (let i = 0; i < 2; i++) ground(h, "garden-snail", snailBody, -2 + i * 4.7, 0.15, 1.6, 0.022);
   },
 } satisfies Partial<Record<ThemeId, (habitat: RimHabitat) => void>>;

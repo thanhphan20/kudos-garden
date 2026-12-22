@@ -70,24 +70,25 @@ function foot(length: number, color: string, hoof = false) {
 }
 
 /** Ellipses stay on the flat land; the eased clock gives each walk a browsing pause. */
-function roam(h: RimHabitat, animal: Animal, x: number, across: number, speed: number, span = 0.65, hop = false) {
+function roam(h: RimHabitat, animal: Animal, x: number, across: number, speed: number, span = 2.3, hop = false) {
   const phase = h.rng.range(0, TAU);
   animal.animate(t => {
     const clock = t * speed + phase;
     const u = clock + 0.85 * Math.sin(clock);
     const activity = (1 + 0.85 * Math.cos(clock)) / 1.85;
     const bounce = hop ? Math.max(0, Math.sin(t * 5 + phase)) ** 2 * 0.18 * activity : 0;
-    h.place(animal.body, x + Math.sin(u) * span, across + Math.cos(u) * 0.018, bounce,
-      Math.cos(u) * span, -Math.sin(u) * 0.018 * RIM);
+    h.place(animal.body, x + Math.sin(u) * span, across + Math.cos(u) * 0.048, bounce,
+      Math.cos(u) * span, -Math.sin(u) * 0.048 * RIM);
   });
   return phase;
 }
 
 function walkingFox(h: RimHabitat, fennec: boolean, x: number, across: number) {
   const key = fennec ? "extreme-fennec" : "extreme-arctic-fox";
-  const animal = h.animal(key, () => fox(fennec), fennec ? 1.1 : 1.35, fennec);
+  const animal = h.animal(key, () => fox(fennec), fennec ? 1.1 : 1.35);
   animal.body.name = fennec ? "Fennec fox foraging in sand" : "Arctic fox patrolling the snow";
-  const phase = roam(h, animal, x, across, 0.19);
+  const speed = 0.29;
+  const phase = roam(h, animal, x, across, speed, 4.2);
   const tail = animal.part("tail", () => foxTail(fennec));
   tail.position.set(-0.40, 0.42, 0);
   const legs = [-1, 1].flatMap(s => [-0.29, 0.23].map((x, i) => {
@@ -96,7 +97,7 @@ function walkingFox(h: RimHabitat, fennec: boolean, x: number, across: number) {
     return { leg, offset: (i + (s > 0 ? 1 : 0)) * Math.PI };
   }));
   animal.animate(t => {
-    const activity = (1 + 0.85 * Math.cos(t * 0.19 + phase)) / 1.85;
+    const activity = (1 + 0.85 * Math.cos(t * speed + phase)) / 1.85;
     legs.forEach(({ leg, offset }) => { leg.rotation.z = Math.sin(t * 5 + phase + offset) * 0.4 * activity; });
     tail.rotation.y = Math.sin(t * 2 + phase) * 0.22;
   });
@@ -106,7 +107,8 @@ function browsingHerd(h: RimHabitat, camel: boolean) {
   for (let i = 0; i < 2; i++) {
     const a = h.animal(camel ? "extreme-camel" : "extreme-reindeer", () => ungulate(camel, false), i ? 1.0 : 1.3);
     a.body.name = camel ? "Dromedary browsing the oasis margin" : "Reindeer grazing on tundra";
-    const phase = roam(h, a, -2.3 + i * 4.6, 0.21 + i * 0.12, 0.075, 0.85);
+    const speed = camel ? 0.18 : 0.24;
+    const phase = roam(h, a, -2.2 + i * 4.4, 0.21 + i * 0.12, speed, 3.5);
     const head = a.part("head", () => ungulate(camel, true));
     head.position.set(0.40, 1.03, 0);
     const legs = [-1, 1].flatMap(s => [-0.57, 0.35].map((x, j) => {
@@ -115,7 +117,7 @@ function browsingHerd(h: RimHabitat, camel: boolean) {
       return { leg, offset: (j + (s > 0 ? 1 : 0)) * Math.PI };
     }));
     a.animate(t => {
-      const activity = (1 + 0.85 * Math.cos(t * 0.075 + phase)) / 1.85;
+      const activity = (1 + 0.85 * Math.cos(t * speed + phase)) / 1.85;
       head.rotation.z = -0.12 - (1 - activity) * (camel ? 1.0 : 1.35);
       head.rotation.y = Math.sin(t * 0.4 + phase) * 0.1;
       legs.forEach(({ leg, offset }) => { leg.rotation.z = Math.sin(t * 2 + phase + offset) * 0.23 * activity; });
@@ -214,41 +216,44 @@ function seal() {
 
 export const EXTREME_HABITATS = {
   snow(h: RimHabitat) {
-    browsingHerd(h, false);
-    walkingFox(h, false, 0.3, 0.37);
+    browsingHerd(h.zone(["pine", "drift"]), false);
+    walkingFox(h.zone(["iceSpike", "snowPeak"]), false, 0.3, 0.37);
     for (let i = 0; i < 2; i++) {
       const a = h.animal("extreme-snow-hare", hare, 1.2, true);
       a.body.name = "Snow hare hopping and nibbling";
-      roam(h, a, -4.4 + i * 8.5, 0.17, 0.16, 0.6, true);
+      roam(h, a, -3.5 + i * 7, 0.17, 0.31, 2.4, true);
     }
     const owl = h.animal("extreme-snowy-owl", () => snowyOwl(false), 1.5, true);
     owl.body.name = "Snowy owl watching the tundra";
-    h.place(owl.body, 3.5, 0.40, 0, -1, 0);
+    h.zone(["pine", "iceSpike"]).place(owl.body, 3.5, 0.40, 0, -1, 0);
     const head = owl.part("head", () => snowyOwl(true));
     head.position.y = 0.57;
     owl.animate(t => { head.rotation.y = Math.sin(t * 0.45) * 0.9; });
   },
   oasis(h: RimHabitat) {
-    browsingHerd(h, true);
-    walkingFox(h, true, 0.2, 0.18);
+    browsingHerd(h.zone(["palm", "dune"]), true);
+    walkingFox(h.zone(["dune", "mesa"]), true, 0.2, 0.18);
     for (let i = 0; i < 2; i++) {
       const lizard = h.animal("extreme-sand-lizard", sandLizard, 1.1, true);
       lizard.body.name = "Sand lizard basking and darting";
       const phase = h.rng.range(0, TAU);
       lizard.animate(t => {
         const u = t * 0.38 + phase, dart = Math.sin(u) ** 7;
-        h.place(lizard.body, -4 + i * 7.5 + dart * 0.6, 0.39, 0, Math.cos(u), 0);
+        h.place(lizard.body, -3.5 + i * 7 + dart * 2.2, 0.39, 0, Math.cos(u), 0);
         lizard.body.rotation.z = Math.sin(t * 13 + phase) * 0.025 * Math.abs(dart);
       });
     }
+    const shade = h.zone(["palm", "cactus"]);
     for (let i = 0; i < 3; i++) {
       const bird = h.animal("extreme-oasis-bird", () => birdBody(false), 1.1, true);
       bird.body.name = "Desert bird pecking in palm shade";
-      roam(h, bird, -1.3 + i * 1.25, 0.31, 0.27, 0.32, true);
+      roam(shade, bird, -2 + i * 2, 0.31, 0.42, 1.7, true);
       bird.animate(t => { bird.body.rotation.z = Math.max(0, Math.sin(t * 2.3 + i)) * -0.3; });
     }
   },
   lighthouse(h: RimHabitat) {
+    const tidePools = h.zone(["headland", "rock"], 0.42);
+    const inlet = h.zone([], 0.81);
     for (let i = 0; i < 3; i++) {
       const gull = h.animal("extreme-gull", () => seaBird(false), 1.2);
       gull.body.name = "Gull circling above the coast";
@@ -266,7 +271,7 @@ export const EXTREME_HABITATS = {
     }
     const bird = h.animal("extreme-cormorant", () => seaBird(true), 1.5, true);
     bird.body.name = "Cormorant drying its wings";
-    h.place(bird.body, -3.6, 0.40, 0.03, 1, 0.3);
+    tidePools.place(bird.body, -3.6, 0.40, 0.03, 1, 0.3);
     const wings = [-1, 1].map(s => bird.part(`wing-${s}`, () => seaWing(s, true)));
     bird.animate(t => wings.forEach((w, j) => {
       w.position.y = 0.4;
@@ -278,7 +283,7 @@ export const EXTREME_HABITATS = {
       crab.body.name = "Tide-pool crab scuttling along the shore";
       const phase = h.rng.range(0, TAU);
       crab.animate(t => {
-        h.place(crab.body, -2.2 + i * 1.5 + Math.sin(t * 0.7 + phase) * 0.28, 0.40 + (i % 2) * 0.02, 0, 0, 1);
+        tidePools.place(crab.body, -2.2 + i * 1.5 + Math.sin(t * 0.9 + phase) * 1.0, 0.40 + (i % 2) * 0.02, 0, 0, 1);
         crab.body.rotation.z = Math.sin(t * 12 + phase) * 0.035;
       });
     }
@@ -296,8 +301,8 @@ export const EXTREME_HABITATS = {
       });
       a.animate(t => {
         const u = t * 0.14;
-        if (i) h.place(a.body, 3.7, 0.36, Math.sin(t * 1.3) * 0.012, -1, 0.2);
-        else h.place(a.body, Math.sin(u) * 4.8, 0.79 + Math.cos(u) * 0.06, WATER_Y - 0.20 + Math.sin(t * 1.8) * 0.035, 4.8 * Math.cos(u), -0.06 * RIM * Math.sin(u));
+        if (i) inlet.place(a.body, 3.7, 0.36, Math.sin(t * 1.3) * 0.012, -1, 0.2);
+        else inlet.place(a.body, Math.sin(u) * 6.5, 0.80 + Math.cos(u) * 0.055, WATER_Y - 0.20 + Math.sin(t * 1.8) * 0.035, 6.5 * Math.cos(u), -0.055 * RIM * Math.sin(u));
         fins.forEach((fin, j) => { fin.rotation.x = (j ? 1 : -1) * Math.sin(t * (i ? 0.8 : 3)) * (i ? 0.08 : 0.35); });
       });
     }

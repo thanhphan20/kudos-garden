@@ -1,4 +1,4 @@
-import { MathUtils, Group, Object3D, type BufferGeometry } from "three";
+import { MathUtils, Group, type Object3D, type BufferGeometry } from "three";
 import { RIM } from "../../layout";
 import { WATER_Y } from "../../river";
 import { Builder } from "../builder";
@@ -9,7 +9,7 @@ import { WATER_SHORE, type RimForm, type RimGap } from "../rim-plan";
 import { FLAT_BEACH } from "../rim-water";
 import { RNG } from "../rng";
 import { face } from "./raptors";
-import { rimHabitatSite, wildlifeCast, wildlifeScene } from "./rim-habitat";
+import { wildlifeCast, wildlifeScene, wildlifeSites } from "./rim-habitat";
 import {
   coastalFish, coastalFishTail, dragonflyBody, frogBody, sandCrab, seaTurtle,
   shoreBird, shoreWing, turtleFin,
@@ -18,7 +18,8 @@ import {
 const { clamp, lerp } = MathUtils;
 const TAU = Math.PI * 2;
 type Cast = ReturnType<typeof wildlifeCast>;
-type Coast = ReturnType<typeof rimHabitatSite>;
+type Sites = ReturnType<typeof wildlifeSites>;
+type Coast = ReturnType<Sites["add"]>;
 
 function loop(coast: Coast, body: Object3D, phase: number, span: number, band: number, width: number, y: number) {
   coast.place(body, span * Math.sin(phase), band + width * Math.cos(phase), y, span * Math.cos(phase), -RIM * width * Math.sin(phase));
@@ -48,7 +49,7 @@ function ducks(wildlife: Cast, coast: Coast, phase: number) {
     body.scale.setScalar(size);
     wildlife.poses.push(t => {
       const a = phase + t * 0.34 - i * 0.22;
-      loop(coast, body, a, 5.7, 0.83, 0.057, WATER_Y + 0.032 + Math.sin(t * 5 - i) * 0.014);
+      loop(coast, body, a, 6.7, 0.83, 0.057, WATER_Y + 0.032 + Math.sin(t * 5 - i) * 0.014);
       wake.scale.z = 0.85 + 0.14 * Math.sin(t * 5 - i);
     });
   }
@@ -87,17 +88,19 @@ function flying(wildlife: Cast, coast: Coast, parrot: boolean, phase: number) {
   }
 }
 
-function lakeShore(wildlife: Cast, detail: Cast, coast: Coast, forms: RimForm[], phase: number) {
-  ducks(wildlife, coast, phase);
+function lakeShore(wildlife: Cast, detail: Cast, sites: Sites, forms: RimForm[], phase: number) {
+  ducks(wildlife, sites.add(["reeds"], 0.83), phase);
+  const bank = sites.add(["reeds", "willow"], 0.65);
+  const lilies = sites.add(["lilyPads"], 0.75);
   const heron = wildlife.body("heron", () => shoreBird(false));
   heron.scale.setScalar(1.55);
   wildlife.poses.push(t => {
     const step = t * 0.40 + phase;
-    coast.place(heron, -4.2 + 0.52 * Math.sin(step), 0.686, WATER_Y + 0.012, 0.7, 0.45);
+    bank.place(heron, -2 + 2.3 * Math.sin(step), 0.707 + 0.039 * Math.cos(step), WATER_Y + 0.012, 2.3 * Math.cos(step), -0.52 * Math.sin(step));
     heron.rotation.z = -Math.pow((1 + Math.sin(step)) * 0.5, 8) * 0.67;
   });
   const pads = forms.filter(form => form.kind === "lilyPads")
-    .sort((a, b) => coast.distance(a.x, a.z) - coast.distance(b.x, b.z)).slice(0, 2);
+    .sort((a, b) => lilies.distance(a.x, a.z) - lilies.distance(b.x, b.z)).slice(0, 2);
   for (const [i, pad] of pads.entries()) {
     const frog = detail.body("frog", frogBody);
     const [ax, az] = lakePadCenter(pad, 0), [bx, bz] = lakePadCenter(pad, 1);
@@ -111,10 +114,13 @@ function lakeShore(wildlife: Cast, detail: Cast, coast: Coast, forms: RimForm[],
       face(frog, (bx - ax) * (back ? -1 : 1), (bz - az) * (back ? -1 : 1));
     });
   }
-  flying(detail, coast, false, phase);
+  flying(detail, lilies, false, phase);
 }
 
-function tropicalShore(wildlife: Cast, detail: Cast, coast: Coast, phase: number) {
+function tropicalShore(wildlife: Cast, detail: Cast, sites: Sites, phase: number) {
+  const beach = sites.add([], 0.56);
+  const tide = sites.add(["rock"], 0.47);
+  const palms = sites.add(["palm"], 0.3);
   const turtle = wildlife.body("sea turtle", seaTurtle);
   turtle.scale.setScalar(1.36);
   const fins = [-1, 1].flatMap(side => [0.40, -0.52].map(x => {
@@ -128,7 +134,7 @@ function tropicalShore(wildlife: Cast, detail: Cast, coast: Coast, phase: number
     const across = 0.56 + Math.sin(a) * 0.285;
     const swim = clamp((across - WATER_SHORE) / 0.13, 0, 1);
     const y = WATER_Y * clamp((across - FLAT_BEACH) / (WATER_SHORE - FLAT_BEACH), 0, 1);
-    coast.place(turtle, 3.1 * Math.cos(a), across, y - swim * 0.28, -3.1 * Math.sin(a), RIM * 0.285 * Math.cos(a));
+    beach.place(turtle, 4.5 * Math.cos(a), across, y - swim * 0.28, -4.5 * Math.sin(a), RIM * 0.285 * Math.cos(a));
     for (const { fin, side, back } of fins) {
       const stroke = Math.sin(t * 4 + (back ? Math.PI : 0) + side * (1 - swim));
       fin.rotation.y = side * (0.32 + 0.36 * stroke);
@@ -140,12 +146,12 @@ function tropicalShore(wildlife: Cast, detail: Cast, coast: Coast, phase: number
     crab.scale.setScalar(1.45);
     detail.poses.push(t => {
       const a = t * 1.30 + phase + i * 1.9;
-      const along = -4.7 + i * 3.9 + Math.sin(a) * 0.85;
-      coast.place(crab, along, 0.46 + i * 0.045, -0.028 - i * 0.022, 0, 1);
+      const along = -4 + i * 3.6 + Math.sin(a) * 1.55;
+      tide.place(crab, along, 0.46 + i * 0.045, -0.028 - i * 0.022, 0, 1);
       crab.rotation.z = Math.sin(t * 15 + i) * 0.07;
     });
   }
-  flying(wildlife, coast, true, phase);
+  flying(wildlife, palms, true, phase);
 }
 
 export function buildCoastalWildlife(tid: string, theme: "lake" | "tropical", half: number, radius: number, gaps: RimGap[], forms: RimForm[]) {
@@ -153,12 +159,10 @@ export function buildCoastalWildlife(tid: string, theme: "lake" | "tropical", ha
   group.name = "coastal wildlife";
   const wildlife = wildlifeCast(group, "large wildlife");
   const detail = wildlifeCast(group, "small wildlife");
-  const coast = rimHabitatSite(tid, half, radius, gaps, forms, true);
-  const anchor = new Object3D();
-  coast.place(anchor, 0, 0.63, 0, 1, 0);
+  const sites = wildlifeSites(tid, half, radius, gaps, forms, true);
   const phase = new RNG("coastal wildlife:" + tid).range(0, TAU);
-  if (theme === "lake") lakeShore(wildlife, detail, coast, forms, phase);
-  else tropicalShore(wildlife, detail, coast, phase);
-  fish(detail, coast, theme === "tropical", phase);
-  return wildlifeScene(group, wildlife, detail, anchor);
+  if (theme === "lake") lakeShore(wildlife, detail, sites, forms, phase);
+  else tropicalShore(wildlife, detail, sites, phase);
+  fish(detail, sites.add([], 0.8), theme === "tropical", phase);
+  return wildlifeScene(group, wildlife, detail, sites.anchors);
 }

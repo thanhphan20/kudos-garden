@@ -70,6 +70,7 @@ export function buildRim(
 ): {
   group: THREE.Group;
   wildlifeFocus: THREE.Vector3 | undefined;
+  wildlifeAnchors: readonly THREE.Vector3[];
   update(dt: number, pixelsPerMeter: number): void;
   dispose(): void;
 } {
@@ -168,6 +169,7 @@ export function buildRim(
   return {
     group,
     wildlifeFocus: wildlife?.focus,
+    wildlifeAnchors: wildlife?.anchors ?? [],
     update(dt, pixelsPerMeter) {
       if (group.visible) wildlife?.update(dt, pixelsPerMeter);
     },

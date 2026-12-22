@@ -43,6 +43,8 @@ describe("buildRim", () => {
         return matrix;
       });
       expect(rim.wildlifeFocus).toBeDefined();
+      const [first, ...otherAnchors] = rim.wildlifeAnchors;
+      expect(otherAnchors.some(anchor => anchor.distanceTo(first!) >= 16)).toBe(true);
       expect(meshes.some(mesh => mesh.count > 0)).toBe(true);
       expect(detail.children.length).toBeGreaterThan(0);
       const before = matrices();
@@ -71,6 +73,27 @@ describe("buildRim", () => {
       rim.dispose();
     }
   });
+
+  it.each(["farm", "orchard", "snow"])("covers visible ground as the %s animals roam", theme => {
+    const river = planRiver(1, 2);
+    const rim = buildRim("team", river.half, 9.5, theme, [], theme === "farm" ? river : dryRiver(river), null, null);
+    try {
+      const meshes = rim.group.getObjectByName("large wildlife")!.children as InstancedMesh[];
+      const matrix = new Matrix4();
+      const positions = () => meshes.map(mesh => {
+        mesh.getMatrixAt(0, matrix);
+        return new Vector3().setFromMatrixPosition(matrix);
+      });
+      const start = positions();
+      const travel = Array.from({ length: 6 }, () => {
+        rim.update(2, 4);
+        return positions().map((point, i) => Math.hypot(point.x - start[i]!.x, point.z - start[i]!.z));
+      });
+      expect(Math.max(...travel.flat())).toBeGreaterThan(3);
+    } finally {
+      rim.dispose();
+    }
+  }, 60_000);
 
   it("joins both wet lake mouths to the surrounding ring at water level", () => {
     const river = planRiver(1, 2);

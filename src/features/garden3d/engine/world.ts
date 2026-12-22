@@ -589,10 +589,11 @@ class Garden {
   }
   wildlifePoints(tid) {
     const rim = this.islands.get(tid)?.rim;
-    if (!rim?.wildlifeFocus) return null;
-    const { x, z } = rim.wildlifeFocus;
-    return [[-13, 0, -13], [13, 0, 13], [13, 7, -13], [-13, 7, 13]].map(([dx, y, dz]) =>
-      rim.group.localToWorld(new THREE.Vector3(x + dx, y, z + dz)).toArray());
+    if (!rim?.wildlifeAnchors.length) return null;
+    rim.group.updateWorldMatrix(true, false);
+    return rim.wildlifeAnchors.flatMap(({ x, z }) =>
+      [[-8, 0, -8], [8, 0, 8], [8, 8, -8], [-8, 8, 8]].map(([dx, y, dz]) =>
+        new THREE.Vector3(x + dx, y, z + dz).applyMatrix4(rim.group.matrixWorld).toArray()));
   }
   plotPoints(pid) {
     const plot = this.plots.get(pid);
