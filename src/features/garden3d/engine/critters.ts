@@ -658,7 +658,13 @@ class Critters {
     this.geos.clear();
     this.list = []; this.ducks = [];
   }
-  dispose() { this.clear(); this.group.removeFromParent(); }
+  dispose() {
+    this.clear();
+    const shadow = this.shadow.mesh();
+    shadow.geometry.dispose();
+    shadow.material.dispose();
+    this.group.removeFromParent();
+  }
   // a new island: new animals, as many as it has room for
   populate(sc, nav, wild, many = false, salt = 0, lots = []) {
     this.clear();
@@ -751,6 +757,8 @@ class Critters {
     if (!this.nav) return;
     for (const c of this.list) c.update(dt, t, c.field ? c.field.nav : this.nav, c.field ? null : this.home, c.field ? c.field.spots : this.spots, moving);
     for (const d of this.ducks) d.update(dt, moving);
+    // Keep animal behavior continuous when an island comes back into focus.
+    if (!this.group.visible) return;
     this.paint();
     const sh = this.shadow;
     sh.clear();

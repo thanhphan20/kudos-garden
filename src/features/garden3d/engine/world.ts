@@ -266,6 +266,9 @@ class Garden {
     this.plots = new Map();
     this.islands = new Map();
     this.focusTid = 'main';
+    this.frustum = new THREE.Frustum();
+    this.viewProjection = new THREE.Matrix4();
+    this.cullSphere = new THREE.Sphere();
     this.bobT = 0;                                    // the islands' bobbing clock: it stops with the motion
     this.life = new Life(this.root);
     this.life.islandAt = (x, z) => this.islandAt(x, z);
@@ -494,21 +497,26 @@ class Garden {
   cull(view) {
     const camera = view.camera;
     camera.updateMatrixWorld();
-    const frustum = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const frustum = this.frustum.setFromProjectionMatrix(this.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const at = this.islandUnder(view.target)?.isl;
     if (at) this.focusTid = at.tid;
     else if (!this.islands.has(this.focusTid)) this.focusTid = 'main';
     const mainHalf = this.islands.get('main')?.half;
     for (const isl of this.islands.values()) {
-      const onScreen = frustum.intersectsSphere(new THREE.Sphere(new THREE.Vector3(isl.ox, isl.oy, isl.oz), isl.half * 1.45));
+      this.cullSphere.center.set(isl.ox, isl.oy, isl.oz);
+      this.cullSphere.radius = isl.half * 1.45;
+      const onScreen = frustum.intersectsSphere(this.cullSphere);
       const focused = isl.tid === this.focusTid;
       // The view fits the main island. Scale its fit zoom by the size of this island.
       const islandFit = view.fitPpm * (mainHalf ?? isl.half) / isl.half;
       isl.cull(onScreen, focused);
       isl.batchPlotDetails(onScreen && !this.intro && (!focused || view.ppm < islandFit * 0.98));
     }
-    if (this.lostIslets) this.lostIslets.group.visible = this.lostIslets.positions.some(([x, y, z, w]) =>
-      frustum.intersectsSphere(new THREE.Sphere(new THREE.Vector3(x, y, z), w * 1.6 + 3)));
+    if (this.lostIslets) this.lostIslets.group.visible = this.lostIslets.positions.some(([x, y, z, w]) => {
+      this.cullSphere.center.set(x, y, z);
+      this.cullSphere.radius = w * 1.6 + 3;
+      return frustum.intersectsSphere(this.cullSphere);
+    });
   }
 
   update(dt, t, now, view) {

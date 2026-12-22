@@ -19,6 +19,29 @@ const members = (n: number) =>
 const islandFor = (n: number) => buildModel(members(n), [], Date.now()).islands[0]!;
 
 describe("the small farm", () => {
+  it("updates hidden animals and rebuilds their pose and shadows when they reappear", () => {
+    const nav = new engine.NavGrid(30);
+    nav.each(() => 1);
+    const critters = new engine.Critters(new THREE.Group());
+    critters.populate({ half: 30, ponds: [], home: null }, nav, 2);
+    const update = vi.spyOn(critters.list[0], "update");
+    const paint = vi.spyOn(critters, "paint");
+    const flush = vi.spyOn(critters.shadow, "flush");
+
+    critters.visible = false;
+    critters.update(0.05, 0.05, true);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(paint).not.toHaveBeenCalled();
+    expect(flush).not.toHaveBeenCalled();
+
+    critters.visible = true;
+    critters.update(0.05, 0.1, true);
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(paint).toHaveBeenCalledTimes(1);
+    expect(flush).toHaveBeenCalledTimes(1);
+    critters.dispose();
+  });
+
   it("has one paddock, farmyard and corral, clear of the river and the windmill", () => {
     for (const n of [1, 10, 30, 60]) {
       const island = islandFor(n);

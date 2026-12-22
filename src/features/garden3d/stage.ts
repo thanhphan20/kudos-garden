@@ -139,6 +139,7 @@ export function createStage(
 
   const coarse = window.matchMedia("(pointer: coarse)").matches;
   const scene = new THREE.Scene();
+  scene.matrixWorldAutoUpdate = false;
   const view = new (View as unknown as new (c: HTMLCanvasElement) => ViewHandle)(canvas);
   seesStrokes(view.camera);
   const sun = new (Sun as unknown as new (r: THREE.WebGLRenderer) => { render(s: THREE.Scene, c: THREE.Camera, v: ViewHandle, redraw: boolean, sky: THREE.Scene): void; rt: THREE.WebGLRenderTarget })(renderer);
@@ -452,6 +453,8 @@ export function createStage(
     const redraw = state.calm || shadowKey !== shadow.key || now - shadow.at >= 1000 / 15;
     if (redraw) Object.assign(shadow, { key: shadowKey, at: now });
     sky.update(view, dt, wind, state.calm);
+    // The shadow and color passes share the same scene transforms.
+    scene.updateMatrixWorld();
     sun.render(scene, view.camera, view, redraw, sky.scene);
     // The view slid under a still pointer: what it points at may have changed.
     if (moving && hover.inside && !view.dragging) point();

@@ -92,21 +92,12 @@ const demoParam = (name: string) => {
   return Math.max(0, Number(new URLSearchParams(window.location.search).get(name)) || 0);
 };
 
-/** `total` thank-yous shared round; `first` of them, if given, all go to the first person. */
-function fakeKudos(
-  members: GardenMember[],
-  total: number,
-  first: number | null,
-): GardenKudos[] {
+/** `total` thank-yous shared round. */
+function fakeKudos(members: GardenMember[], total: number): GardenKudos[] {
   const visible = members.filter((member) => !member.hidden);
   const rng = new RNG(42);
   return Array.from({ length: total }, (_, i) => {
-    const to =
-      first === null
-        ? visible[i % visible.length]!
-        : i < first
-          ? visible[0]!
-          : visible[1 + (i % (visible.length - 1))]!;
+    const to = visible[i % visible.length]!;
     return {
       id: `kudos-${i}`,
       to_member: to.id,
@@ -166,7 +157,7 @@ function Demo() {
   );
   const [total, setTotal] = useState(() => demoParam("thanks"));
   const kudos = useMemo(
-    () => [...fakeKudos(members, total, null), ...(islandCount ? bridgeKudos(members, islands) : [])],
+    () => [...fakeKudos(members, total), ...(islandCount ? bridgeKudos(members, islands) : [])],
     [members, total, islandCount, islands],
   );
   const [selectedId, setSelectedId] = useState<string>();
@@ -208,7 +199,6 @@ function Demo() {
         banner={banner}
         selectedId={selectedId}
         onSelectPlot={setSelectedId}
-        onHoverFlower={() => {}}
         paused={paused}
       />
       <Tip kudos={kudos} />
